@@ -751,18 +751,28 @@ html, body {
         finishAnswer('⚙ 관리자에서 Gemini 무료 API 키를 먼저 입력해 주세요.', userText);
         return;
       }
-      const model = settings.geminiModel || 'gemini-3.8-flash';
-      req = fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(settings.geminiKey), {
-        method: 'POST',
-        signal: ctrl ? ctrl.signal : undefined,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: sys + '\n\n어르신 말씀: ' + userText }] }]
-        })
-      }).then(function (r) { return r.json(); }).then(function (d) {
-        if (d.error) throw new Error(d.error.message || 'Gemini 오류');
-        return d.candidates[0].content.parts[0].text.trim();
+      const primary = settings.geminiModel || 'gemini-3.8-flash';
+      const candidates = [primary, 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(function (m, i, a) {
+        return a.indexOf(m) === i;
       });
+      const callGemini = function (idx) {
+        const model = candidates[idx];
+        return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(settings.geminiKey), {
+          method: 'POST',
+          signal: ctrl ? ctrl.signal : undefined,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: sys + '\n\n어르신 말씀: ' + userText }] }]
+          })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d.error) {
+            if (idx + 1 < candidates.length) return callGemini(idx + 1);
+            throw new Error(d.error.message || 'Gemini 오류');
+          }
+          return d.candidates[0].content.parts[0].text.trim();
+        });
+      };
+      req = callGemini(0);
     }
     req.then(function (ans) { clearTimeout(reqTimer); finishAnswer(ans, userText); })
       .catch(function (err) {
