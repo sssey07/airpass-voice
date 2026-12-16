@@ -547,10 +547,19 @@ html, body {
     }
     stopAll();
     liveActive = true; liveIn = ''; liveOut = '';
+    let connectTimer = null;
     const AC = window.AudioContext || window.webkitAudioContext;
     capCtx = new AC(); playCtx = new AC({ sampleRate: 24000 }); nextPlay = playCtx.currentTime;
+    try { if (capCtx.state === 'suspended') capCtx.resume(); } catch (e) {}
+    try { if (playCtx.state === 'suspended') playCtx.resume(); } catch (e) {}
     setState('thinking', '실시간 음성 연결 중...');
     setBubble('잠시만요, 말씀 들을 준비를 하고 있어요...');
+
+    connectTimer = setTimeout(function () {
+      if (liveActive && !liveReady) {
+        fallbackToTts('실시간 음성 연결이 지연되어 기존 음성(TTS)으로 전환했어요.');
+      }
+    }, 6000);
 
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       .then(function (stream) {
@@ -571,7 +580,13 @@ html, body {
           };
           liveWs.onmessage = function (ev) {
             let m; try { m = JSON.parse(String(ev.data)); } catch (e) { return; }
+            if (m.error) {
+              clearTimeout(connectTimer);
+              fallbackToTts('Gemini Live 오류(' + (m.error.message || m.error.code || '') + ')로 TTS로 전환했어요.');
+              return;
+            }
             if (m.setupComplete) {
+              clearTimeout(connectTimer);
               liveReady = true;
               const src = capCtx.createMediaStreamSource(liveStream);
               capProc = capCtx.createScriptProcessor(4096, 1, 1);
@@ -591,10 +606,14 @@ html, body {
             if (sc.modelTurn && sc.modelTurn.parts) sc.modelTurn.parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) { setState('speaking'); playPcm24(p.inlineData.data); } });
             if (sc.turnComplete) { liveIn = ''; liveOut = ''; if (!playSources.length) setState('listening'); }
           };
-          liveWs.onerror = function () { fallbackToTts('Gemini Live 한도 또는 연결 문제로 TTS로 전환했어요.'); };
+          liveWs.onerror = function () { clearTimeout(connectTimer); fallbackToTts('Gemini Live 연결 문제로 TTS로 전환했어요.'); };
           liveWs.onclose = function (ev) {
-            if (liveActive && (ev.code === 1008 || ev.code === 1011)) fallbackToTts('Gemini Live 한도에 도달해 TTS로 전환했어요.');
-            else if (liveActive) { stopLive(); setState('idle'); }
+            clearTimeout(connectTimer);
+            if (liveActive && !liveReady) {
+              fallbackToTts('Gemini Live 연결 종료(' + ev.code + ')로 TTS로 전환했어요.');
+            } else if (liveActive && (ev.code === 1008 || ev.code === 1011)) {
+              fallbackToTts('Gemini Live 한도에 도달해 TTS로 전환했어요.');
+            } else if (liveActive) { stopLive(); setState('idle'); }
           };
         } else {
           fetch('https://api.openai.com/v1/realtime/client_secrets', {
@@ -609,6 +628,7 @@ html, body {
               if (m.type === 'session.created') {
                 liveWs.send(JSON.stringify({ type: 'session.update', session: { type: 'realtime', instructions: LIVE_SYS, audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, transcription: { model: 'gpt-4o-mini-transcribe' }, turn_detection: { type: 'server_vad' } }, output: { format: { type: 'audio/pcm', rate: 24000 }, voice: 'coral' } } } }));
               } else if (m.type === 'session.updated' && !liveReady) {
+                clearTimeout(connectTimer);
                 liveReady = true;
                 const src = capCtx.createMediaStreamSource(liveStream);
                 capProc = capCtx.createScriptProcessor(4096, 1, 1);
@@ -628,14 +648,17 @@ html, body {
               else if (m.type === 'response.done') { liveOut = ''; if (!playSources.length) setState('listening'); }
               else if (m.type === 'error') { fallbackToTts('GPT Live 한도 또는 연결 문제로 TTS로 전환했어요.'); }
             };
-            liveWs.onerror = function () { fallbackToTts('GPT Live 한도 또는 연결 문제로 TTS로 전환했어요.'); };
+            liveWs.onerror = function () { clearTimeout(connectTimer); fallbackToTts('GPT Live 연결 문제로 TTS로 전환했어요.'); };
             liveWs.onclose = function (ev) {
-              if (liveActive && (ev.code === 1008 || ev.code === 1011)) fallbackToTts('GPT Live 한도에 도달해 TTS로 전환했어요.');
+              clearTimeout(connectTimer);
+              if (liveActive && !liveReady) fallbackToTts('GPT Live 연결 종료(' + ev.code + ')로 TTS로 전환했어요.');
+              else if (liveActive && (ev.code === 1008 || ev.code === 1011)) fallbackToTts('GPT Live 한도에 도달해 TTS로 전환했어요.');
               else if (liveActive) { stopLive(); setState('idle'); }
             };
           });
         }
       }).catch(function () {
+        clearTimeout(connectTimer);
         stopLive(); setState('idle');
         showToast('마이크 권한을 허용해 주세요.', 4500);
       });
@@ -813,7 +836,7 @@ html, body {
   setTimeout(function () {
     if (settings.provider === 'gemini_live' || settings.provider === 'openai_live') {
       if ((settings.provider === 'gemini_live' && settings.geminiKey) || (settings.provider === 'openai_live' && settings.openaiKey)) {
-        startVoice();
+        setBubble('반가워요! 아래 마이크 버튼을 한 번 누르시면 바로 실시간 음성 대화가 시작됩니다.');
       }
       return;
     }
