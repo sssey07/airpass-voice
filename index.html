@@ -610,7 +610,7 @@ html, body {
           liveWs.onopen = function () {
             liveWs.send(JSON.stringify({
               setup: {
-                model: 'models/gemini-4-live',
+                model: 'models/gemini-2.5-flash-native-audio-latest',
                 generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } } },
                 inputAudioTranscription: {}, outputAudioTranscription: {},
                 realtimeInputConfig: { activityHandling: 'START_OF_ACTIVITY_INTERRUPTS' },
