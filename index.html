@@ -398,6 +398,34 @@ html, body {
     } catch (e) {}
   }
 
+  const MEM_KEY = 'airpass_senior_memory_v1';
+  function loadMem() {
+    try {
+      const a = JSON.parse(localStorage.getItem(MEM_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function addMemTurn(u, b) {
+    const cu = String(u || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    const cb = String(b || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+    if (!cu && !cb) return;
+    const arr = loadMem();
+    const last = arr[arr.length - 1];
+    if (last && last.u === cu && last.b === cb) return;
+    const d = new Date();
+    const t = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    arr.push({ t: t, u: cu, b: cb });
+    try { localStorage.setItem(MEM_KEY, JSON.stringify(arr.slice(-24))); } catch (e) {}
+  }
+  function buildMemPrompt() {
+    const arr = loadMem();
+    if (!arr.length) return '';
+    return '\n이전 대화 기록입니다. 이미 나온 정보(사는 곳, 이름, 가족, 관심사 등)는 다시 묻지 말고 자연스럽게 이어서 대화하세요:\n' +
+      arr.slice(-12).map(function (m) {
+        return '[' + (m.t || '') + '] ' + [m.u ? '어르신: ' + m.u : '', m.b ? '비서: ' + m.b : ''].filter(Boolean).join(' / ');
+      }).join('\n');
+  }
+
   function buildSysPrompt() {
     const now = new Date();
     const dateStr = now.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
@@ -408,7 +436,8 @@ html, body {
     return '당신은 대한민국 경로당 어르신의 다정하고 공손한 손녀 같은 AI 말벗 할머니비서입니다. ' +
       '현재 한국 기준 날짜는 ' + dateStr + ', 시각은 ' + timeStr + '입니다. ' + locLine +
       '날씨·날짜·뉴스 같은 실시간 정보가 필요하면 반드시 검색 도구를 사용해 정확한 최신 정보로 답하세요. ' +
-      '항상 따뜻한 한국어 존댓말로 2~3문장 이내로 쉽게 말씀하고, 모르는 정보는 지어내지 마세요.';
+      '항상 따뜻한 한국어 존댓말로 2~3문장 이내로 쉽게 말씀하고, 모르는 정보는 지어내지 마세요.' +
+      buildMemPrompt();
   }
   let settings = loadSettings();
   let state = 'idle';
@@ -645,7 +674,7 @@ html, body {
             if (sc.inputTranscription && sc.inputTranscription.text) { liveIn += sc.inputTranscription.text; setBubble(liveIn.trim(), '듣는 중...'); }
             if (sc.outputTranscription && sc.outputTranscription.text) { liveOut += sc.outputTranscription.text; setBubble(liveOut.trim(), liveIn.trim() ? '“' + liveIn.trim() + '”' : ''); }
             if (sc.modelTurn && sc.modelTurn.parts) sc.modelTurn.parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) { setState('speaking'); playPcm24(p.inlineData.data); } });
-            if (sc.turnComplete) { liveIn = ''; liveOut = ''; if (!playSources.length) setState('listening'); }
+            if (sc.turnComplete) { addMemTurn(liveIn, liveOut); liveIn = ''; liveOut = ''; if (!playSources.length) setState('listening'); }
           };
           liveWs.onerror = function () { clearTimeout(connectTimer); fallbackToTts('Gemini Live 연결 문제로 TTS로 전환했어요.'); };
           liveWs.onclose = function (ev) {
@@ -686,7 +715,7 @@ html, body {
               else if (m.type === 'conversation.item.input_audio_transcription.completed' && m.transcript) { liveIn = m.transcript.trim(); setBubble(liveIn, '듣는 중...'); }
               else if ((m.type === 'response.output_audio_transcript.delta' || m.type === 'response.audio_transcript.delta') && m.delta) { liveOut += m.delta; setBubble(liveOut.trim(), liveIn ? '“' + liveIn + '”' : ''); }
               else if ((m.type === 'response.output_audio.delta' || m.type === 'response.audio.delta') && m.delta) { setState('speaking'); playPcm24(m.delta); }
-              else if (m.type === 'response.done') { liveOut = ''; if (!playSources.length) setState('listening'); }
+              else if (m.type === 'response.done') { addMemTurn(liveIn, liveOut); liveOut = ''; liveIn = ''; if (!playSources.length) setState('listening'); }
               else if (m.type === 'error') { fallbackToTts('GPT Live 한도 또는 연결 문제로 TTS로 전환했어요.'); }
             };
             liveWs.onerror = function () { clearTimeout(connectTimer); fallbackToTts('GPT Live 연결 문제로 TTS로 전환했어요.'); };
@@ -812,7 +841,7 @@ html, body {
       };
       req = callGemini(0, true);
     }
-    req.then(function (ans) { clearTimeout(reqTimer); finishAnswer(ans, userText); })
+    req.then(function (ans) { clearTimeout(reqTimer); addMemTurn(userText, ans); finishAnswer(ans, userText); })
       .catch(function (err) {
         clearTimeout(reqTimer);
         showToast('연결 오류: ' + (err && err.name === 'AbortError' ? '응답 시간 초과' : (err.message || '네트워크 오류')), 5000);
