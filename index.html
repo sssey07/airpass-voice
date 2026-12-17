@@ -357,10 +357,28 @@ html, body {
       <label><input type="checkbox" id="greetOnStart"><span>열자마자 첫인사 후 바로 듣기</span></label>
       <label><input type="checkbox" id="autoListen"><span>답변 후 자동으로 다시 듣기</span></label>
     </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+      <button type="button" class="btn-ghost" id="memViewBtn" style="font-size:14px;padding:8px 12px;">📜 대화 기록 보기 (<span id="memCount">0</span>건)</button>
+      <button type="button" class="btn-ghost" id="memClearBtn" style="font-size:14px;padding:8px 12px;">🧹 기억 지우기</button>
+    </div>
     <p class="hint">설정과 API 키는 이 브라우저에 자동 저장됩니다. 모바일 브라우저에서 마이크를 쓰려면 HTTPS 주소(예: 닷홈 호스팅)로 열어야 음성 인식이 작동합니다.</p>
     <div class="modal-foot">
       <button type="button" class="btn-ghost" id="settingsCancel">닫기</button>
       <button type="button" class="btn-primary" id="settingsSave">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="memoryModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
+    <div class="modal-head">
+      <h2>📜 저장된 대화 기록</h2>
+      <button type="button" class="modal-x" id="memModalX">✕</button>
+    </div>
+    <div id="memListBox" style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn-ghost" id="memModalClear">전체 지우기</button>
+      <button type="button" class="btn-primary" id="memModalClose">닫기</button>
     </div>
   </div>
 </div>
@@ -895,6 +913,69 @@ html, body {
     stopAll();
     askAI(v);
   });
+  const memCountEl = document.getElementById('memCount');
+  const memModal = document.getElementById('memoryModal');
+  const memListBox = document.getElementById('memListBox');
+  function updateMemCount() {
+    if (memCountEl) memCountEl.textContent = String(loadMem().length);
+  }
+  function renderMemList() {
+    if (!memListBox) return;
+    const list = loadMem();
+    memListBox.innerHTML = '';
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'padding:28px 12px;text-align:center;color:#94a3b8;font-size:15px;';
+      empty.textContent = '아직 저장된 대화 기록이 없어요.';
+      memListBox.appendChild(empty);
+      return;
+    }
+    list.slice().reverse().forEach(function (item) {
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;';
+      const tm = document.createElement('div');
+      tm.style.cssText = 'font-size:12px;color:#64748b;font-weight:700;';
+      tm.textContent = item.t || '';
+      card.appendChild(tm);
+      if (item.u) {
+        const u = document.createElement('div');
+        u.style.cssText = 'font-size:15px;color:#0f172a;';
+        u.textContent = '어르신: ' + item.u;
+        card.appendChild(u);
+      }
+      if (item.b) {
+        const b = document.createElement('div');
+        b.style.cssText = 'font-size:15px;color:#1d4ed8;';
+        b.textContent = '비서: ' + item.b;
+        card.appendChild(b);
+      }
+      memListBox.appendChild(card);
+    });
+  }
+  const origOpenModal = openModal;
+  openModal = function () {
+    updateMemCount();
+    origOpenModal();
+  };
+  document.getElementById('memViewBtn').addEventListener('click', function () {
+    renderMemList();
+    memModal.hidden = false;
+  });
+  document.getElementById('memClearBtn').addEventListener('click', function () {
+    try { localStorage.removeItem(MEM_KEY); } catch (e) {}
+    updateMemCount();
+    showToast('저장된 대화 기억을 지웠어요.', 3000);
+  });
+  document.getElementById('memModalX').addEventListener('click', function () { memModal.hidden = true; });
+  document.getElementById('memModalClose').addEventListener('click', function () { memModal.hidden = true; });
+  document.getElementById('memModalClear').addEventListener('click', function () {
+    try { localStorage.removeItem(MEM_KEY); } catch (e) {}
+    updateMemCount();
+    renderMemList();
+    showToast('저장된 대화 기억을 지웠어요.', 3000);
+  });
+  memModal.addEventListener('click', function (ev) { if (ev.target === memModal) memModal.hidden = true; });
+
   adminBtn.addEventListener('click', openModal);
   engineBadge.addEventListener('click', openModal);
   document.getElementById('settingsClose').addEventListener('click', function () { modal.hidden = true; });
