@@ -91,8 +91,8 @@
 .onl-me-title { font-weight: 900; font-size: 1.05rem; }
 .onl-my-score { font-weight: 900; color: #fde047; }
 .onl-me-meta { font-size: 0.82rem; color: #cbd5e1; font-weight: 700; }
-.onl-hand { display: flex; gap: 0.25rem; justify-content: center; flex-wrap: wrap; min-height: 6.2rem; align-items: center; }
-.onl-hcard { width: clamp(50px, 6.9rem, 170px); transition: transform 0.08s; }
+.onl-hand { display: flex; gap: 0.25rem; justify-content: center; flex-wrap: wrap; min-height: 7rem; align-items: center; }
+.onl-hand .hw-card.onl-hcard { width: clamp(50px, 6.9rem, 170px); transition: transform 0.08s; }
 .onl-hcard.playable { cursor: pointer; box-shadow: 0 0 0 3px #fde047, 0 4px 10px rgba(0, 0, 0, 0.5); }
 .onl-hcard.playable:hover { transform: translateY(-6%); }
 .onl-hcard.playable:active { transform: scale(0.96); }
