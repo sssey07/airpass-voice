@@ -91,7 +91,7 @@
     var st = null;
     var POINTS = null;
 
-    function shop() { return window.MaeumShop || null; }
+    function shop() { return window.MaeumGameWallet || window.MaeumShop || null; }
     function addPoints(n, reason) { if (shop()) shop().addPoints(n, reason); }
 
     function newGame(silent) {

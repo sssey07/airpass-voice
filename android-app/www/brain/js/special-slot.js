@@ -118,7 +118,7 @@
       spinCount: 0,
       freeBanner: ''
     };
-    function shop() { return window.MaeumShop || null; }
+    function shop() { return window.MaeumGameWallet || window.MaeumShop || null; }
     function points() { return shop() ? shop().getPoints() : 0; }
     function lineBet() { return BET_LEVELS[st.betIdx]; }
     function totalBet() { return lineBet() * PAYLINES.length; }

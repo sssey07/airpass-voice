@@ -96,7 +96,7 @@
       showRank: false, pendingSeed: false
     };
 
-    function shop() { return window.MaeumShop || null; }
+    function shop() { return window.MaeumGameWallet || window.MaeumShop || null; }
     function points() { return shop() ? shop().getPoints() : 0; }
     function spend(n) { return shop() ? shop().spendPoints(n, '섯다 베팅') : false; }
     function add(n) { if (shop()) shop().addPoints(n, '섯다 승리'); }

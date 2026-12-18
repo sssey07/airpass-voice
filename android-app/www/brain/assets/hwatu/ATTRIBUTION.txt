@@ -1,0 +1,11 @@
+마음On 화투패 그림 — 출처 및 라이선스 (ATTRIBUTION)
+==============================================================
+- 파일: brain/assets/hwatu/*.svg (48장 앞면 + bonus.svg)
+- 원본: Wikimedia Commons "Category:SVG Hwatu"
+        https://commons.wikimedia.org/wiki/Category:SVG_Hwatu
+- 제작: Louie Mantia, Jr. · Marcus Richert · Spenĉjo
+- 배포 저장소: https://github.com/ctbot000/go-stop-game (assets/cards/)
+- 라이선스: CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/
+- 변경 사항: 파일명을 마음On 카드 id로 변경, bonus.svg는 12월 쌍피에 '보너스' 배지 추가(파생물, 동일 CC BY-SA 4.0),
+            back.svg(카드 뒷면)는 마음On 자체 제작.
+- 이 그림은 CC BY-SA 4.0 조건에 따라 재배포되며, 2차적 저작물도 동일 라이선스를 따릅니다.

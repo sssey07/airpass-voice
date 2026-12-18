@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   
-  <script src="../audio-bridge.js"></script><meta charset="UTF-8" />
+  <script src="../audio-bridge.js"></script><script src="../maeum-edition.js"></script><script src="../maeum-points.js"></script><meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>마음온 · 스마트 활력테이블 v6</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -570,6 +570,9 @@
           <p id="diagVoiceQuoteText" class="text-xs lg:text-sm font-bold text-emerald-800 bg-emerald-50/80 px-3.5 py-2 rounded-xl border border-emerald-200/80">
             🔊 음성 안내 문구: "환하고 생기 넘치는 미소가 아주 좋아요! 오늘 하루도 기운차고 즐겁게 보내세요."
           </p>
+          <div id="diagPointReward" class="hidden rounded-xl bg-amber-50 px-4 py-2.5 border-2 border-amber-300 text-amber-900 text-sm lg:text-base font-black text-center">
+            🌱 오늘의 건강체크 참여 보상 +500P가 적립되었습니다! (하루 1회)
+          </div>
           <div class="rounded-xl bg-sky-50/90 px-4 py-2.5 border border-sky-200/90 flex flex-col gap-0.5">
             <span id="diagGaze10StageTitle" class="text-xs lg:text-sm font-black text-sky-900">
               👁️ 시선 반응 체크 결과 (10단계 중 9단계 · 매우 민첩한 초점 전환)
@@ -2256,6 +2259,23 @@
       });
     }
 
+    /* v2.7: 오늘의 건강체크(생체인식) 측정 완료 시 참여 누적 포인트 +500P (하루 1회) */
+    function awardHealthCheckParticipation() {
+      var banner = document.getElementById('diagPointReward');
+      if (banner) banner.classList.add('hidden');
+      try {
+        var MP = window.MaeumPoints;
+        if (!MP) return 0;
+        if (!MP.claimDailySlot('health_check')) return 0;
+        var s = MP.addParticipation(MP.AWARD_HEALTH || 500, '오늘의 건강체크(생체인식) 측정 완료');
+        if (banner) {
+          banner.textContent = '🌱 오늘의 건강체크 참여 보상 +' + (MP.AWARD_HEALTH || 500) + 'P가 적립되었습니다! (현재 참여 누적 포인트 ' + Number(s.points || 0).toLocaleString('ko-KR') + '점)';
+          banner.classList.remove('hidden');
+        }
+        return MP.AWARD_HEALTH || 500;
+      } catch (e) { return 0; }
+    }
+
     function showFinalDiagnosisResultModal(gazeHitCount = 0) {
       el.timerBadge.textContent = '전체 측정 완료 (정지)';
       el.btnRestart.innerHTML = '<span>↻</span><span>다시 30초 측정</span>';
@@ -2374,6 +2394,8 @@
         ansGrade: ansGradeObj.text,
         gazeReactionMs: state.gazeReactionMs
       });
+
+      awardHealthCheckParticipation();
 
       const stageCircle = el.diagStageCircle || document.getElementById('diagStageCircle');
       const weatherEmoji = el.diagWeatherEmoji || document.getElementById('diagWeatherEmoji');

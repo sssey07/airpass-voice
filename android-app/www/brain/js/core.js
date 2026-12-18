@@ -291,6 +291,15 @@
     if (ptsBadge) ptsBadge.classList.toggle('hidden', !isSpecial);
     if (isSpecial && window.MaeumShop) window.MaeumShop.refreshHud();
 
+    // v2.7 법적 적용 버전: 스페셜 게임 상단에 '게임 코인 = 재미·기록용 점수 (상품 교환·할인 불가)' 표시
+    var edNotice = $('gEditionNotice');
+    if (edNotice) {
+      var safeOn = (window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe');
+      var showEd = safeOn && isSpecial;
+      edNotice.classList.toggle('hidden', !showEd);
+      if (showEd) edNotice.textContent = '🪙 게임 코인 · 재미·기록용 점수 (상품 교환·할인 불가)';
+    }
+
     // 소개 오버레이 채우기
     var ov = $('introOverlay');
     $('introTitle').textContent = content.name;
@@ -305,6 +314,16 @@
     meta.push('<span class="cc-chip">No.' + content.no + '</span>');
     $('introMeta').innerHTML = meta.join('');
     $('introHow').innerHTML = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
+    // v2.7: 실제 화투패 그림(CC BY-SA 4.0) 출처 표기 — 고스톱·섯다 소개 모달
+    var creditEl = $('introCredit');
+    if (creditEl) {
+      var showCredit = (content.id === 'sp01' || content.id === 'sp02');
+      creditEl.classList.toggle('hidden', !showCredit);
+      if (showCredit) {
+        creditEl.innerHTML = '🀄 ' + esc((window.HWATU_ART && window.HWATU_ART.attributionText) || '화투패 그림: Louie Mantia, Jr. · Marcus Richert · Spenĉjo — Wikimedia Commons Category:SVG Hwatu — CC BY-SA 4.0') +
+          ' · <span class="ic-url">commons.wikimedia.org/wiki/Category:SVG_Hwatu</span>';
+      }
+    }
     var shots = $('introShots');
     var ts = content.thumbs || [];
     if (content.special && window.SPECIAL_PREVIEW && window.SPECIAL_PREVIEW[content.id]) {
@@ -350,6 +369,27 @@
     }
   }
 
+  function awardAifitParticipation(content) {
+    if (!content || content.sec === 'special') return 0;
+    try {
+      var MP = window.MaeumPoints;
+      if (MP) {
+        if (!MP.claimDailySlot('aifit_' + content.id)) return 0;
+        if (window.MaeumShop && window.MaeumShop.addPoints) {
+          window.MaeumShop.addPoints(200, '아이핏 9988 참여 완료: ' + content.name);
+        } else {
+          MP.addParticipation(MP.AWARD_AIFIT || 200, '아이핏 9988 참여 완료: ' + content.name);
+        }
+        return 200;
+      }
+      if (window.MaeumShop && window.MaeumShop.addPoints) {
+        window.MaeumShop.addPoints(200, '아이핏 9988 참여 완료: ' + content.name);
+        return 200;
+      }
+    } catch (e) {}
+    return 0;
+  }
+
   function finishGame(res) {
     res = res || {};
     if (state.session) { state.session.destroy(); state.session = null; }
@@ -361,6 +401,15 @@
     $('resultScore').innerHTML = res.scoreText != null ? res.scoreText : (res.score != null ? (res.score + '점') : '');
     var msg = res.msg || '';
     if (state.opts.measure) msg = (msg ? msg + ' · ' : '') + '건강나이 측정 기록이 저장되었습니다.';
+    // v2.7: 아이핏 9988 핸디형(뇌운동·몸운동·힐링·플레이) 1회 참여 완료 시 참여 누적 포인트 +200P (콘텐츠별 하루 1회)
+    var earned = awardAifitParticipation(state.content);
+    if (earned > 0) msg = (msg ? msg + ' · ' : '') + '🌱 아이핏 9988 참여 보상 +' + earned + 'P 적립!';
+    if ((window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe') && state.content && state.content.sec === 'special') {
+      msg = (msg ? msg + ' · ' : '') + '🪙 게임 코인은 재미·기록용 점수입니다 (상품 교환·할인 불가).';
+    }
+    if (state.content && (state.content.id === 'sp01' || state.content.id === 'sp02')) {
+      msg = (msg ? msg + ' · ' : '') + '🀄 화투패 그림: Louie Mantia, Jr. · Marcus Richert · Spenĉjo — Wikimedia Commons Category:SVG Hwatu — CC BY-SA 4.0';
+    }
     $('resultMsg').textContent = msg;
     if (res.speak !== false) speak((res.title || '참 잘했어요') + (res.score != null ? ', ' + res.score + '점' : ''));
     sfx('win');
