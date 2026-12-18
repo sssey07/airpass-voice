@@ -1,0 +1,94 @@
+{
+  "name": "마음On 테이블 — 시니어 케어 (1~4인 고스톱 테이블 v2.8)",
+  "short_name": "마음On 테이블",
+  "description": "마음On 테이블 v2.8 원 기획안 — 1~4인 고스톱 테이블 모드(2인 앞·뒤 마주보기 · 3인 3면 · 4인 상·하·좌·우 4면 회전 + 내 차례 패 가림막), TV 리모컨, 건강체크, 에어패스 두뇌 튼튼 놀이(아이핏 9988 89종 + 도전 리얼 플레이존 고스톱·섯다·슬롯), 이모비티 제휴 상품 364종 포인트 할인 쇼핑몰(지 다이내믹스 통신판매 사업자 정보), AIRPASS 할머니비서",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "fullscreen",
+    "minimal-ui"
+  ],
+  "orientation": "landscape",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1e6b57",
+  "categories": [
+    "health",
+    "lifestyle",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "마음On 큰글씨 TV 리모컨",
+      "short_name": "TV 리모컨",
+      "url": "./remote/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "마음On 오늘의 건강체크 (스마트 활력테이블)",
+      "short_name": "건강체크",
+      "url": "./vital/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "에어패스 두뇌 튼튼 놀이 (AIFIT 9988)",
+      "short_name": "두뇌 놀이",
+      "url": "./brain/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "할머니비서 대화하기 (AIRPASS)",
+      "short_name": "할머니비서",
+      "url": "./grandma/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
