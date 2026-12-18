@@ -1,6 +1,6 @@
 /* ============================================================
    maeum-points.js — 마음On v2.7 공용 포인트/게임코인 저장소
-   - 참여 누적 포인트(쇼핑몰 할인용) : localStorage 'maeumon_special_points_v1'
+   - 참여 누적 포인트(🏬 마음온 백화점 할인용) : localStorage 'maeumon_special_points_v1'
    - 게임 코인(법적 적용 버전 전용)   : localStorage 'maeumon_game_coins_v1'
    - 참여 보상 1일 1회 기록           : localStorage 'maeumon_participation_awards_v1'
    ※ 홈(index.html) · 건강체크(vital) · 두뇌놀이(brain) 어디서든 같은 키를 읽는다.
@@ -45,7 +45,7 @@
     } catch (e) {}
   }
 
-  /* ---------- 참여 누적 포인트(쇼핑몰 할인용) ---------- */
+  /* ---------- 참여 누적 포인트(🏬 마음온 백화점 할인용) ---------- */
   function defaultPoints() {
     return { points: 0, totalEarned: 0, usedOrders: 0, orders: [], adminPin: '1234', lastSeedDate: '' };
   }
@@ -126,7 +126,7 @@
   };
 
   /* ---------- 게임 지갑 어댑터 ----------
-     원 기획안(proto) : 게임 지갑 = 쇼핑몰 포인트(MaeumShop) 그대로
+     원 기획안(proto) : 게임 지갑 = 🏬 마음온 백화점 포인트(MaeumShop) 그대로
      법적 적용(safe)  : 게임 지갑 = 별도 '게임 코인' (상품 할인 · 참여 포인트와 완전 분리) */
   function gameWallet() {
     if (!isSafe()) {

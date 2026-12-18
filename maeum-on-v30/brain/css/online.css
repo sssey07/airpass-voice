@@ -1,0 +1,220 @@
+/* ============================================================
+   online.css — 마음On v2.9 🌐 온라인 대전 · 📱 QR 패 컨트롤러 (테이블 화면)
+   brain.css 의 html { font-size: clamp(11px, 1.85vh, 44px) } rem 스케일을 따른다.
+   ============================================================ */
+.onl-stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+
+.onl-wrap {
+  position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column;
+  background: radial-gradient(circle at 50% 35%, #14532d 0%, #0b3b20 55%, #052e16 100%);
+  color: #f8fafc; padding: 0.35rem 0.6rem 0.5rem; gap: 0.3rem; overflow: hidden;
+}
+
+/* ---------- 상단 바 ---------- */
+.onl-topbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-shrink: 0; flex-wrap: wrap; }
+.onl-tb-left, .onl-tb-right { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.onl-logo { font-size: 1.15rem; font-weight: 900; }
+.onl-logo small { font-size: 0.72em; font-weight: 800; opacity: 0.85; margin-left: 0.2rem; }
+.onl-badge { padding: 0.05rem 0.6rem; border-radius: 999px; font-weight: 900; font-size: 0.85rem; }
+.onl-badge.host { background: #b45309; }
+.onl-badge.guest { background: #1d4ed8; }
+.onl-room { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 0.08rem 0.7rem; font-weight: 800; font-size: 0.95rem; }
+.onl-room b { color: #fde047; font-size: 1.2em; letter-spacing: 0.06em; }
+.onl-conn { border-radius: 999px; padding: 0.08rem 0.65rem; font-weight: 900; font-size: 0.88rem; white-space: nowrap; }
+.onl-conn.st-connected, .onl-conn.st-local { background: #166534; color: #dcfce7; }
+.onl-conn.st-waiting, .onl-conn.st-connecting, .onl-conn.st-retrying { background: #78350f; color: #fde68a; }
+.onl-conn.st-error, .onl-conn.st-rejected, .onl-conn.st-closed { background: #7f1d1d; color: #fecaca; }
+.onl-meseat { font-size: 0.92rem; font-weight: 800; color: #d1fae5; }
+.onl-meseat b { color: #fde047; }
+.onl-btn { border: none; border-radius: 0.7rem; padding: 0.25rem 0.8rem; font-weight: 900; font-size: 0.9rem; cursor: pointer; font-family: inherit; }
+.onl-btn.ghost { background: rgba(255, 255, 255, 0.12); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.3); }
+.onl-btn:active { transform: translateY(1px); }
+
+/* ---------- 좌석 스트립 (온라인) ---------- */
+.onl-seats { display: flex; gap: 0.35rem; flex-shrink: 0; overflow-x: auto; }
+.onl-seat {
+  flex: 1 1 0; min-width: 0; background: rgba(255, 255, 255, 0.08); border-radius: 0.8rem;
+  padding: 0.18rem 0.45rem; display: flex; flex-direction: column; gap: 0.04rem;
+  border-left: 0.35rem solid var(--sc, #64748b); outline: 2px solid transparent;
+}
+.onl-seat.is-me { background: rgba(255, 255, 255, 0.17); }
+.onl-seat.is-turn { outline: 3px solid #fde047; }
+.onl-seat.offline { opacity: 0.6; }
+.onl-seat-top { display: flex; align-items: center; gap: 0.2rem; flex-wrap: wrap; }
+.onl-seat-name { font-weight: 900; font-size: 0.95rem; white-space: nowrap; }
+.onl-tag { font-size: 0.68rem; font-weight: 900; border-radius: 999px; padding: 0 0.35rem; }
+.onl-tag.me { background: #fde047; color: #713f12; }
+.onl-tag.voice { background: #7c3aed; color: #fff; }
+.onl-tag.off { background: #dc2626; color: #fff; }
+.onl-seat-score { font-weight: 900; font-size: 1.05rem; color: #fde047; }
+.onl-seat-score small { font-size: 0.72em; color: #fca5a5; }
+.onl-turn-chip { background: #fde047; color: #713f12; font-size: 0.7rem; border-radius: 999px; padding: 0 0.4rem; font-weight: 900; }
+.onl-seat-meta { font-size: 0.72rem; color: #cbd5e1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onl-seat-got { display: flex; gap: 2px; height: 1.5rem; align-items: center; overflow: hidden; }
+.onl-mini { width: 0.95rem; aspect-ratio: 2 / 3; flex-shrink: 0; display: block; }
+.onl-mini svg { width: 100%; height: 100%; display: block; }
+.onl-none { font-size: 0.75rem; color: #94a3b8; }
+
+/* ---------- 가운데 (바닥 + 턴) ---------- */
+.onl-center {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.12rem;
+  background: rgba(0, 0, 0, 0.22); border-radius: 0.9rem; padding: 0.22rem 0.5rem 0.25rem;
+}
+.onl-floor-head { font-size: 0.9rem; font-weight: 900; color: #bbf7d0; display: flex; gap: 0.4rem; align-items: center; justify-content: center; flex-wrap: wrap; }
+.onl-chip { background: rgba(0, 0, 0, 0.4); border-radius: 999px; padding: 0 0.5rem; }
+.onl-chip.gold { color: #fde047; }
+.onl-floor { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 0.15rem; align-items: center; justify-content: center; overflow: hidden; }
+.onl-floor .hw-card.floor { width: clamp(32px, 4.8rem, 150px); }
+.onl-floor.big .hw-card.floor { width: clamp(32px, 5.2rem, 140px); }
+.onl-pile { position: relative; display: flex; margin-right: 0.5rem; margin-bottom: 0.55rem; }
+.onl-pile .hw-card.pile { width: clamp(26px, 3.3rem, 90px); margin-left: -1.6rem; }
+.onl-pile .hw-card.pile:first-child { margin-left: 0; }
+.onl-pile-badge { position: absolute; left: 50%; bottom: -1rem; transform: translateX(-50%); font-size: 0.72rem; font-weight: 900; color: #fde047; white-space: nowrap; }
+.onl-banner {
+  text-align: center; font-weight: 900; font-size: 1.2rem; padding: 0.12rem 0.5rem; border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.12); flex-shrink: 0;
+}
+.onl-banner.mine { background: #15803d; color: #fff; animation: onlPulse 1s infinite alternate; }
+.onl-banner.decide { background: #b45309; }
+.onl-banner.done { background: #334155; }
+@keyframes onlPulse { from { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.0); } to { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0.4); } }
+.onl-msg { text-align: center; font-weight: 800; font-size: 0.98rem; color: #fef9c3; background: rgba(0, 0, 0, 0.3); border-radius: 0.5rem; padding: 0.05rem 0.5rem; min-height: 1.3rem; flex-shrink: 0; }
+
+/* ---------- 내 손패 (온라인) ---------- */
+.onl-me {
+  flex-shrink: 0; background: rgba(255, 255, 255, 0.08); border-radius: 0.9rem;
+  padding: 0.18rem 0.5rem 0.28rem; display: flex; flex-direction: column; gap: 0.12rem;
+  border: 2px solid transparent;
+}
+.onl-me.my-turn { border-color: #fde047; }
+.onl-me-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.onl-me-title { font-weight: 900; font-size: 1.05rem; }
+.onl-my-score { font-weight: 900; color: #fde047; }
+.onl-me-meta { font-size: 0.82rem; color: #cbd5e1; font-weight: 700; }
+.onl-hand { display: flex; gap: 0.25rem; justify-content: center; flex-wrap: wrap; min-height: 7rem; align-items: center; }
+.onl-hand .hw-card.onl-hcard { width: clamp(50px, 6.9rem, 170px); transition: transform 0.08s; }
+.onl-hcard.playable { cursor: pointer; box-shadow: 0 0 0 3px #fde047, 0 4px 10px rgba(0, 0, 0, 0.5); }
+.onl-hcard.playable:hover { transform: translateY(-6%); }
+.onl-hcard.playable:active { transform: scale(0.96); }
+.onl-hand:not(.active) .onl-hcard { opacity: 0.82; }
+.onl-shake-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.onl-shake-btn { background: #7c3aed; color: #fff; border: 2px solid #c4b5fd; border-radius: 0.6rem; font-weight: 900; font-size: 0.95rem; padding: 0.1rem 0.7rem; cursor: pointer; font-family: inherit; }
+
+/* ---------- 로비 ---------- */
+.onl-lobby { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.45rem; text-align: center; padding: 0.4rem; overflow: auto; }
+.onl-lobby-title { font-size: 1.7rem; font-weight: 900; }
+.onl-lobby-room { font-size: 1.4rem; font-weight: 900; }
+.onl-lobby-room b { color: #fde047; letter-spacing: 0.12em; font-size: 1.3em; background: rgba(0, 0, 0, 0.35); padding: 0.05rem 0.5rem; border-radius: 0.6rem; }
+.onl-lobby-desc { font-size: 1rem; color: #d1fae5; line-height: 1.5; }
+.onl-lobby-seats { display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center; }
+.onl-seat-chip { border-radius: 999px; padding: 0.15rem 0.8rem; font-weight: 900; font-size: 0.95rem; background: rgba(0, 0, 0, 0.3); }
+.onl-seat-chip.on { background: #166534; color: #dcfce7; }
+.onl-seat-chip.off { color: #cbd5e1; }
+.onl-lobby-count { font-size: 1.2rem; font-weight: 900; }
+.onl-lobby-count b { color: #fde047; font-size: 1.3em; }
+.onl-lobby-wait { font-size: 0.98rem; color: #bbf7d0; font-weight: 800; }
+.onl-big-btn {
+  border: none; border-radius: 1rem; padding: 0.5rem 1.6rem; font-size: 1.35rem; font-weight: 900;
+  cursor: pointer; color: #fff; background: linear-gradient(135deg, #16a34a, #15803d);
+  box-shadow: 0 4px 0 #14532d; font-family: inherit;
+}
+.onl-big-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #14532d; }
+.onl-big-btn:disabled { filter: grayscale(0.7); opacity: 0.55; cursor: default; }
+.onl-big-btn.ghost { background: rgba(255, 255, 255, 0.14); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.3); font-size: 1.05rem; padding: 0.35rem 1rem; }
+
+/* ---------- 모달 ---------- */
+.onl-modal { position: absolute; inset: 0; z-index: 40; background: rgba(2, 6, 23, 0.74); display: flex; align-items: center; justify-content: center; padding: 0.5rem; }
+.onl-modal-card {
+  background: #fff; color: #1f2937; border-radius: 1.1rem; padding: 0.8rem 1.2rem;
+  max-width: min(92%, 52rem); max-height: 96%; overflow: auto; display: flex; flex-direction: column;
+  gap: 0.35rem; align-items: center; text-align: center; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.onl-modal-card.compact { padding: 0.6rem 1.4rem; }
+.onl-modal-title { font-size: 1.6rem; font-weight: 900; color: #b45309; }
+.onl-modal-sub { font-size: 1rem; font-weight: 700; color: #475569; }
+.onl-notes { display: flex; flex-wrap: wrap; gap: 0.25rem; justify-content: center; }
+.onl-note-chip { background: #fef3c7; color: #92400e; border-radius: 999px; padding: 0.08rem 0.55rem; font-size: 0.9rem; font-weight: 800; }
+.onl-calc-line { font-size: 1rem; font-weight: 800; color: #334155; }
+.onl-big-pts { font-size: 1.6rem; font-weight: 900; color: #16a34a; }
+.onl-modal-btns { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; justify-content: center; }
+.onl-mbtn { font-size: 1.35rem; font-weight: 900; border-radius: 0.9rem; border: none; padding: 0.5rem 1.3rem; cursor: pointer; color: #fff; display: flex; flex-direction: column; align-items: center; line-height: 1.15; min-width: 8.5rem; font-family: inherit; }
+.onl-mbtn small { font-size: 0.78rem; font-weight: 700; opacity: 0.92; }
+.onl-mbtn.stop { background: linear-gradient(135deg, #16a34a, #15803d); }
+.onl-mbtn.go { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+.onl-mbtn.newround { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.onl-wait-next { font-size: 0.98rem; font-weight: 800; color: #475569; }
+
+/* ---------- QR 테이블 화면 ---------- */
+.qr-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 24% minmax(0, 1fr) 24%; gap: 0.45rem; }
+.qr-card {
+  background: #fff; color: #0f172a; border-radius: 1rem; padding: 0.5rem 0.55rem;
+  display: flex; flex-direction: column; align-items: center; gap: 0.28rem; text-align: center; overflow: hidden;
+}
+.qr-card-title { font-size: 1.02rem; font-weight: 900; color: #14532d; line-height: 1.25; }
+.qr-box { width: min(100%, 12.5rem); aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 0.6rem; border: 2px solid #e2e8f0; padding: 4px; }
+.qr-box img, .qr-box canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; }
+.qr-code-line { font-size: 1.1rem; font-weight: 900; }
+.qr-code-line b { color: #b45309; font-size: 1.5em; letter-spacing: 0.15em; background: #fef3c7; padding: 0.02rem 0.45rem; border-radius: 0.5rem; }
+.qr-url-line { font-size: 0.66rem; color: #64748b; word-break: break-all; font-weight: 700; line-height: 1.25; }
+.qr-tip { font-size: 0.82rem; color: #334155; line-height: 1.4; font-weight: 700; }
+.qr-count { font-size: 1.05rem; font-weight: 900; color: #14532d; margin-top: auto; }
+.qr-count b { font-size: 1.3em; color: #b45309; }
+.qr-center {
+  min-height: 0; display: flex; flex-direction: column; gap: 0.2rem; background: rgba(0, 0, 0, 0.22);
+  border-radius: 1rem; padding: 0.35rem 0.6rem; position: relative;
+}
+.qr-center .onl-floor .hw-card.floor { width: clamp(36px, 7rem, 210px); }
+.qr-center .onl-pile .hw-card.pile { width: clamp(32px, 6rem, 180px); margin-left: -2.4rem; }
+.qr-center .onl-banner { font-size: 1.8rem; padding: 0.25rem 0.5rem; }
+.qr-center .onl-msg { font-size: 1.2rem; }
+.qr-center .onl-floor-head { font-size: 1.15rem; }
+.qr-after-end { display: flex; gap: 0.5rem; justify-content: center; padding: 0.2rem; flex-wrap: wrap; }
+.qr-seats { display: flex; flex-direction: column; gap: 0.3rem; min-height: 0; overflow: hidden; }
+.qr-seat {
+  background: rgba(255, 255, 255, 0.08); border-radius: 0.8rem; padding: 0.18rem 0.45rem;
+  border-left: 0.4rem solid var(--sc, #64748b); display: flex; flex-direction: column; gap: 0.04rem;
+  flex: 1; min-height: 0; overflow: hidden; outline: 2px solid transparent;
+}
+.qr-seat.off { opacity: 0.65; }
+.qr-seat.is-turn { outline: 3px solid #fde047; }
+.qr-seat-head { display: flex; justify-content: space-between; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.qr-seat-name { font-weight: 900; font-size: 1rem; }
+.qr-seat-status { font-size: 0.8rem; font-weight: 900; color: #bbf7d0; }
+.qr-seat.off .qr-seat-status { color: #cbd5e1; }
+.qr-seat-score { font-weight: 900; font-size: 1.15rem; color: #fde047; }
+.qr-turn-chip { background: #fde047; color: #713f12; font-size: 0.68rem; border-radius: 999px; padding: 0 0.4rem; font-weight: 900; }
+.qr-seat-meta { font-size: 0.72rem; color: #cbd5e1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qr-seat-got { display: flex; gap: 2px; height: 1.5rem; overflow: hidden; align-items: center; }
+.qr-seat-lock { font-size: 0.78rem; font-weight: 800; color: #fca5a5; background: rgba(0, 0, 0, 0.3); border-radius: 0.4rem; padding: 0 0.4rem; align-self: flex-start; }
+
+/* ---------- 메뉴 (QR 인원 선택 · 온라인 로비) ---------- */
+.onl-menu-card { gap: 0.5rem; }
+.onl-count-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.onl-lobby-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; width: 100%; }
+.onl-lobby-card { border-radius: 1rem; padding: 0.7rem 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; align-items: center; color: #fff; }
+.onl-lobby-card.host { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.onl-lobby-card.guest { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
+.onl-lobby-card-title { font-size: 1.3rem; font-weight: 900; }
+.onl-lobby-card-sub { font-size: 0.85rem; font-weight: 700; opacity: 0.95; }
+.onl-count-btns { display: flex; gap: 0.4rem; }
+.onl-count-btns button { font-size: 1.2rem; font-weight: 900; border: none; border-radius: 0.7rem; padding: 0.35rem 1rem; cursor: pointer; background: #fff; color: #1e3a8a; font-family: inherit; }
+.onl-join-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; justify-content: center; }
+.onl-room-input {
+  width: 6rem; font-size: 1.4rem; font-weight: 900; letter-spacing: 0.15em; text-align: center;
+  border-radius: 0.7rem; border: 2px solid #fff; padding: 0.2rem 0.3rem; font-family: inherit;
+}
+.onl-join-row .onl-big-btn { font-size: 1.05rem; padding: 0.35rem 0.9rem; }
+.onl-conn-line { font-size: 1.2rem; font-weight: 900; }
+
+/* ---------- QR 인원 선택 버튼 (고스톱 시작 화면 안) ---------- */
+.gt-online-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; width: 100%; }
+.gt-online-btn {
+  display: flex; align-items: center; gap: 0.55rem; text-align: left; border: none; border-radius: 1rem;
+  padding: 0.5rem 0.8rem; cursor: pointer; color: #fff; font-family: inherit;
+}
+.gt-online-btn.qr { background: linear-gradient(135deg, #0d9488, #0f766e); box-shadow: 0 4px 0 #115e59; }
+.gt-online-btn.online { background: linear-gradient(135deg, #e11d48, #be123c); box-shadow: 0 4px 0 #881337; }
+.gt-online-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+.gt-online-ico { font-size: 1.9rem; line-height: 1; }
+.gt-online-btn b { display: block; font-size: 1.22rem; font-weight: 900; line-height: 1.15; }
+.gt-online-btn small { display: block; font-size: 0.8rem; font-weight: 700; opacity: 0.95; line-height: 1.25; }

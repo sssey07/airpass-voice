@@ -1,9 +1,10 @@
 /* ============================================================
-   shop.js v2.7 — 마음On 스페셜 포인트 지갑 · 할인 쇼핑몰 · 히든 관리자 백도어
+   shop.js v3.0 — 🏬 마음온 백화점 (포인트 지갑 · 할인 백화점 · 상품 상세 설명 이미지 · 히든 관리자 백도어)
    - 누적 포인트: 10 포인트 = 1원
    - 할인 혜택: 처음 3회 주문까지 최대 100% 할인, 4회차부터 최대 30% 할인
    - 기본 상품: 이모비티 통합전용 컬렉션 제휴 상품 364종 (emoviti-products.js)
    - 통신판매 사업자 정보 푸터(기본: 지 다이내믹스) + 관리자 메뉴에서 수정·저장
+   - v3.0: 모든 상품에 이모비티 상세 설명 이미지(detailImage) + 규격·브랜드·품번 표시
    - 상품관리: 숨겨진 ⚙ 아이콘(또는 제목 5번 터치) → 관리자 번호(기본 1234)
    - 상품 등록/수정/삭제/품절 · CSV·JSON 일괄 등록(100개 이상) · 주문/초기화
    저장소: localStorage
@@ -119,7 +120,9 @@
         soldOut: !!p.soldOut,
         itemNo: p.itemNo || '',
         spec: p.spec || '',
-        brand: p.brand || ''
+        brand: p.brand || '',
+        detailImage: p.detailImage || '',
+        supplier: p.supplier || ''
       };
     });
   }
@@ -157,6 +160,7 @@
     if (x.category == null) x.category = '기타';
     if (x.desc == null) x.desc = '';
     if (x.image == null) x.image = '';
+    if (x.detailImage == null) x.detailImage = '';
     return x;
   }
   function loadProducts() {
@@ -418,7 +422,7 @@
     try { document.dispatchEvent(new CustomEvent('maeum-points-change', { detail: { points: state.points } })); } catch (e) {}
   }
 
-  /* ---------------- 쇼핑몰 UI ---------------- */
+  /* ---------------- 🏬 마음온 백화점 UI ---------------- */
   var view = 'shop';          /* shop | detail | orders | pin | admin */
   var detailId = null;
   var detailDiscount = null;
@@ -479,10 +483,10 @@
   }
 
   function headerHtml() {
-    var title = SAFE ? '🛒 참여 포인트 할인 쇼핑몰' : '🛒 포인트 할인 쇼핑몰';
+    var title = '🏬 마음온 백화점';
     var note = SAFE
-      ? '<div class="shop-edition-note safe">🌱 <b>참여 누적 포인트</b>는 오늘의 건강체크(+500P)와 아이핏 9988 참여(+200P)로만 적립됩니다. 🪙 게임 코인은 상품 할인에 사용할 수 없습니다.</div>'
-      : '<div class="shop-edition-note proto">🎮 고스톱·섯다·슬롯머신에서 딴 포인트와 건강 활동 참여 포인트가 함께 적립됩니다 (10P = 1원).</div>';
+      ? '<div class="shop-edition-note safe">🏬 <b>마음온 백화점</b> — 🌱 <b>활동 포인트</b>는 오늘의 건강체크(+500P)와 아이핏 9988 참여(+200P)로 쌓입니다. 🪙 고스톱·섯다·슬롯머신의 게임 코인은 재미·기록용이며 상품 할인에 사용할 수 없습니다.</div>'
+      : '<div class="shop-edition-note proto">🏬 <b>마음온 백화점</b> — 🎮 고스톱·섯다·슬롯머신에서 딴 포인트와 건강 활동 참여 포인트가 함께 적립됩니다 (10P = 1원).</div>';
     return '<div class="shop-top">' +
       '<div class="shop-title" data-action="title-tap">' + title + '</div>' +
       '<div class="shop-points-wrap"><span class="shop-points-label">' + (SAFE ? '보유 참여 포인트' : '보유 포인트') + '</span> <span id="shopPoints" class="shop-points">' + fmt(state.points) + ' P</span></div>' +
@@ -522,7 +526,7 @@
       '</footer>';
   }
 
-  /* ----- 쇼핑 목록 ----- */
+  /* ----- 🏬 백화점 상품 목록 ----- */
   function shopBodyHtml() {
     var cats = [];
     products.forEach(function (p) { if (cats.indexOf(p.category) === -1) cats.push(p.category); });
@@ -555,7 +559,7 @@
     return h;
   }
 
-  /* ----- 상품 상세 / 할인 주문 ----- */
+  /* ----- 상품 상세 / 상품 상세 설명 / 할인 주문 ----- */
   function detailBodyHtml() {
     var p = null;
     for (var i = 0; i < products.length; i++) if (products[i].id === detailId) { p = products[i]; break; }
@@ -566,7 +570,7 @@
     var usedP = d * POINTS_PER_WON;
     var finalP = p.price - d;
     var h = '<div class="shop-content detail-view">';
-    h += '<div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 쇼핑 목록</button></div>';
+    h += '<div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 🏬 백화점 상품 목록</button></div>';
     if (lastOrder) {
       h += '<div class="order-success">' +
         '<div class="os-icon">✅</div>' +
@@ -575,7 +579,7 @@
         '<div class="os-line">상품 <b>' + esc(lastOrder.name) + '</b></div>' +
         '<div class="os-line">판매가 ' + won(lastOrder.price) + ' → 할인 <b>-' + won(lastOrder.discountWon) + '</b> → 최종 결제 <b class="os-final">' + won(lastOrder.finalPrice) + '</b></div>' +
         '<div class="os-line">사용 포인트 <b>-' + fmt(lastOrder.usedPoints) + ' P</b> · 남은 포인트 <b>' + fmt(state.points) + ' P</b></div>' +
-        '<div class="os-actions"><button class="shop-btn primary" data-action="back-shop">🛒 쇼핑 계속하기</button><button class="shop-btn ghost" data-action="orders">📋 주문내역 보기</button></div>' +
+        '<div class="os-actions"><button class="shop-btn primary" data-action="back-shop">🏬 백화점 계속하기</button><button class="shop-btn ghost" data-action="orders">📋 주문내역 보기</button></div>' +
         '</div>';
     }
     h += '<div class="detail-card">' +
@@ -621,7 +625,30 @@
       '<div class="db-sum final"><span>최종 결제액</span><b id="sumFinal">' + won(finalP) + '</b></div>' +
       '</div>' +
       '<button id="orderBtn" class="shop-btn order" data-action="place-order" data-id="' + esc(p.id) + '"' + ((p.soldOut || maxWon <= 0) ? ' disabled' : '') + '>🧾 주문하기 · 최종 결제 ' + won(finalP) + '</button>' +
-      '<div class="db-note">* 이 쇼핑몰은 마음On ' + (SAFE ? '참여 누적 ' : '') + '포인트로 상품을 할인받는 주문 화면입니다. 주문 시 포인트가 차감되고 할인 사용 횟수가 1회 늘어납니다.</div>' +
+      '<div class="db-note">* 마음온 백화점은 마음On ' + (SAFE ? '활동 ' : '') + '포인트로 상품을 할인받는 주문 화면입니다. 주문 시 포인트가 차감되고 할인 사용 횟수가 1회 늘어납니다.</div>' +
+      '</div>';
+    /* v3.0 — 이모비티 상품 상세 설명(detail_img) + 규격·브랜드·품번을 상세 페이지 하단에 크게 표시 */
+    var dImg = p.detailImage || '';
+    h += '<div class="detail-desc-section" id="detailDescSection">' +
+      '<div class="dds-head"><span class="dds-title">📋 상품 상세 설명</span><span class="dds-sub">' + esc(p.name) + '</span></div>' +
+      '<div class="dds-info">' +
+        (p.brand ? '<div class="dds-info-row"><span>브랜드</span><b>' + esc(p.brand) + '</b></div>' : '') +
+        (p.spec ? '<div class="dds-info-row"><span>규격</span><b>' + esc(p.spec) + '</b></div>' : '') +
+        (p.itemNo ? '<div class="dds-info-row"><span>품번</span><b>' + esc(p.itemNo) + '</b></div>' : '') +
+        '<div class="dds-info-row"><span>분류</span><b>' + esc(p.category || '기타') + '</b></div>' +
+      '</div>';
+    if (dImg) {
+      h += '<div class="dds-img-wrap">' +
+        '<img class="dds-img" id="ddsDetailImg" src="' + esc(dImg) + '" alt="' + esc(p.name) + ' 상품 상세 설명" loading="lazy" ' +
+        'onerror="this.style.display=\'none\';var fb=document.getElementById(\'ddsImgFallback\');if(fb){fb.style.display=\'flex\';}" />' +
+        '<div class="dds-img-fallback" id="ddsImgFallback" style="display:none">🖼️ 상세 설명 이미지를 불러오지 못했습니다.<br>위 규격·브랜드 정보를 확인해 주세요.</div>' +
+        '</div>';
+    } else {
+      h += '<div class="dds-img-fallback show">🖼️ 등록된 상세 설명 이미지가 없습니다.<br>위 규격·브랜드 정보를 확인해 주세요.</div>';
+    }
+    h += '<div class="dds-text">' + esc(p.desc || '') +
+      ((p.spec || p.brand || p.itemNo) ? '<br>규격 ' + esc(p.spec || '-') + ' · 브랜드 ' + esc(p.brand || '-') + (p.itemNo ? ' · 품번 ' + esc(p.itemNo) : '') : '') +
+      '<br><span class="dds-src">상품 정보·이미지 출처: 이모비티 통합전용 컬렉션 제휴몰</span></div>' +
       '</div>';
     h += '</div>';
     return h;
@@ -645,7 +672,7 @@
 
   /* ----- 주문 내역 ----- */
   function ordersBodyHtml() {
-    var h = '<div class="shop-content"><div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 쇼핑 목록</button></div>';
+    var h = '<div class="shop-content"><div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 🏬 백화점 상품 목록</button></div>';
     h += '<div class="orders-head"><div class="oh-title">📋 주문 내역 (' + state.orders.length + '건)</div>' +
       '<div class="oh-stat">사용 포인트 <b>' + fmt(state.orders.reduce(function (a, o) { return a + o.usedPoints; }, 0)) + ' P</b> · 받은 할인 <b>' + won(state.orders.reduce(function (a, o) { return a + o.discountWon; }, 0)) + '</b> · 할인 혜택 ' + (3 - Math.min(3, state.usedOrders)) + '/3회 남음</div></div>';
     if (!state.orders.length) h += '<div class="shop-empty">아직 주문 내역이 없습니다.</div>';
@@ -674,7 +701,7 @@
       '<button class="pin-key" data-action="pin-key" data-key="0">0</button>' +
       '<button class="pin-key ok" data-action="pin-key" data-key="ok">확인</button>';
     h += '</div>';
-    h += '<button class="shop-btn ghost" data-action="back-shop" style="margin-top:0.6rem">← 쇼핑몰로 돌아가기</button>';
+    h += '<button class="shop-btn ghost" data-action="back-shop" style="margin-top:0.6rem">← 🏬 마음온 백화점으로 돌아가기</button>';
     h += '</div></div>';
     return h;
   }
@@ -711,7 +738,7 @@
       '<button class="shop-chip' + (adminTab === 'biz' ? ' active' : '') + '" data-action="admin-tab" data-tab="biz">🏢 통신판매 사업자 정보 설정</button>' +
       '<button class="shop-chip' + (adminTab === 'settings' ? ' active' : '') + '" data-action="admin-tab" data-tab="settings">🔑 관리자 번호 변경</button>' +
       '</div>' +
-      '<button class="shop-btn ghost" data-action="back-shop">← 쇼핑몰로</button></div>';
+      '<button class="shop-btn ghost" data-action="back-shop">← 🏬 마음온 백화점으로</button></div>';
 
     if (adminTab === 'add') h += adminAddHtml();
     else if (adminTab === 'list') h += adminListHtml();
@@ -814,7 +841,7 @@
 
   function adminSettingsHtml() {
     var h = '<div class="admin-card"><div class="ac-title">🔑 관리자 번호 변경</div>';
-    h += '<div class="bulk-help">기본 관리자 번호는 <b>1234</b>입니다. 쇼핑몰 화면 오른쪽 위의 작은 <b>⚙</b> 아이콘(또는 쇼핑몰 제목 5번 터치)을 누르면 관리자 번호를 물어봅니다.</div>';
+    h += '<div class="bulk-help">기본 관리자 번호는 <b>1234</b>입니다. 마음온 백화점 화면 오른쪽 위의 작은 <b>⚙</b> 아이콘(또는 백화점 제목 5번 터치)을 누르면 관리자 번호를 물어봅니다.</div>';
     h += '<div class="form-grid">' +
       '<label class="fld"><span>현재 관리자 번호</span><input id="pinCur" type="password" inputmode="numeric" maxlength="8" placeholder="현재 번호" /></label>' +
       '<label class="fld"><span>새 관리자 번호 (숫자 4자리)</span><input id="pinNew" type="password" inputmode="numeric" maxlength="8" placeholder="새 번호 4자리" /></label>' +
@@ -828,8 +855,8 @@
 
   function adminBizHtml() {
     var b = bizInfo;
-    var h = '<div class="admin-card"><div class="ac-title">🏢 통신판매 사업자 정보 설정 <span class="ac-sub">쇼핑몰 하단 푸터에 표시됩니다</span></div>';
-    h += '<div class="bulk-help">전자상거래법에 따른 <b>통신판매 사업자 정보</b>입니다. 기본값은 <b>지 다이내믹스</b>로 설정되어 있으며, 아래 내용을 바꾸고 저장하면 쇼핑몰 하단 푸터에 바로 반영됩니다.</div>';
+    var h = '<div class="admin-card"><div class="ac-title">🏢 통신판매 사업자 정보 설정 <span class="ac-sub">마음온 백화점 하단 푸터에 표시됩니다</span></div>';
+    h += '<div class="bulk-help">전자상거래법에 따른 <b>통신판매 사업자 정보</b>입니다. 기본값은 <b>지 다이내믹스</b>로 설정되어 있으며, 아래 내용을 바꾸고 저장하면 마음온 백화점 하단 푸터에 바로 반영됩니다.</div>';
     h += '<div class="form-grid">' +
       '<label class="fld"><span>상호 *</span><input id="bizCompany" type="text" value="' + esc(b.company) + '" /></label>' +
       '<label class="fld"><span>사업자등록번호 *</span><input id="bizRegNo" type="text" value="' + esc(b.regNo) + '" /></label>' +
@@ -839,7 +866,7 @@
       '<label class="fld"><span>고객센터 이메일 (선택)</span><input id="bizEmail" type="text" placeholder="예) help@example.com" value="' + esc(b.email || '') + '" /></label>' +
       '<label class="fld wide"><span>사업장 소재지 *</span><input id="bizAddress" type="text" value="' + esc(b.address) + '" /></label>' +
       '</div>';
-    h += '<div class="biz-preview"><div class="bp-label">쇼핑몰 하단 푸터 미리보기</div>' + bizFooterHtml() + '</div>';
+    h += '<div class="biz-preview"><div class="bp-label">마음온 백화점 하단 푸터 미리보기</div>' + bizFooterHtml() + '</div>';
     h += '<div class="form-actions"><button class="shop-btn primary" data-action="save-biz">💾 통신판매 사업자 정보 저장</button>' +
       '<button class="shop-btn ghost" data-action="reset-biz">기본값(지 다이내믹스) 복원</button></div>';
     h += '<div class="pin-msg" id="bizMsg"></div></div>';
@@ -1016,7 +1043,7 @@
       saveBizInfo(bizData);
       render();
       var bm = document.getElementById('bizMsg');
-      if (bm) { bm.textContent = '✅ 통신판매 사업자 정보가 저장되었습니다. 쇼핑몰 하단 푸터에 반영됩니다.'; bm.className = 'pin-msg good'; }
+      if (bm) { bm.textContent = '✅ 통신판매 사업자 정보가 저장되었습니다. 마음온 백화점 하단 푸터에 반영됩니다.'; bm.className = 'pin-msg good'; }
       sfx('good'); toast('통신판매 사업자 정보를 저장했습니다.');
       return;
     }

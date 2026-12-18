@@ -139,7 +139,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '법적 적용 v2.7-safe' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음온 백화점 v3.0' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -159,12 +159,12 @@
       if (notice) {
         notice.className = 'zone-notice playzone' + (SAFE ? ' safe' : '');
         notice.innerHTML = SAFE
-          ? '🪙 고스톱·섯다·슬롯머신의 점수는 <b>재미·기록용 게임 코인</b>입니다 — 상품 교환·할인 불가. 쇼핑몰에는 건강 활동으로 적립한 참여 누적 포인트만 사용할 수 있습니다.'
-          : '🎮 고스톱·섯다·슬롯머신에서 딴 포인트가 쇼핑몰 할인 포인트(10P = 1원)로 그대로 적립됩니다!';
+          ? '🪙 고스톱·섯다·슬롯머신의 점수는 <b>재미·기록용 게임 코인</b>입니다 — 상품 교환·할인 불가. 🏬 마음온 백화점에는 건강 활동으로 적립한 <b>활동 포인트</b>만 사용할 수 있습니다.'
+          : '🎮 고스톱·섯다·슬롯머신에서 딴 포인트가 🏬 마음온 백화점 할인 포인트(10P = 1원)로 그대로 적립됩니다!';
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 법적 적용 상용 버전 — 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다.';
+      notice.innerHTML = '🪙 <b>마음온 백화점 v3.0</b> — 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
     }
     updateTabCounts();
   }
@@ -174,9 +174,9 @@
       '<div class="pz-left"><div class="pz-title">🎯 도전 리얼 플레이존</div>' +
       '<div class="pz-sub">' + (SAFE
         ? '🪙 게임 코인은 재미·기록용 점수 (상품 교환·할인 불가) — 열심히 놀고 기록에 도전해 보세요!'
-        : '고스톱 · 섯다 · 슬롯머신에서 딴 포인트로 쇼핑몰 상품을 할인받아 보세요! (10P = 1원)') + '</div>' +
+        : '고스톱 · 섯다 · 슬롯머신에서 딴 포인트로 🏬 마음온 백화점 상품을 할인받아 보세요! (10P = 1원)') + '</div>' +
       '<div class="pz-credit">🀄 화투패 그림: Louie Mantia, Jr. · Marcus Richert · Spenĉjo — Wikimedia Commons Category:SVG Hwatu — CC BY-SA 4.0</div></div>' +
-      '<button type="button" class="pz-shop-btn" onclick="window.MaeumShop && window.MaeumShop.open()">🛒 포인트 쇼핑하기</button>' +
+      '<button type="button" class="pz-shop-btn" onclick="window.MaeumShop && window.MaeumShop.open()">🏬 노력한 포인트로 백화점 가기</button>' +
       '</div>';
   }
 

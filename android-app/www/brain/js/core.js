@@ -284,7 +284,7 @@
     ui.setInfo('');
     ui.setTime('');
 
-    // ⭐ 스페셜 게임: 상단에 [🛒 포인트 쇼핑하기] 버튼 + 보유 포인트 배지 항상 표시
+    // ⭐ 스페셜 게임: 상단에 [🏬 노력한 포인트로 백화점 가기] 버튼 + 보유 포인트 배지 항상 표시
     var shopBtn = $('gShopBtn'), ptsBadge = $('gPointsBadge');
     var isSpecial = content.sec === 'special';
     if (shopBtn) shopBtn.classList.toggle('hidden', !isSpecial);

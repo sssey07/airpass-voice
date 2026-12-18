@@ -400,7 +400,7 @@
       else if (act === 'open-shop') { if (shop()) shop().open(); }
     };
 
-    /* 포인트가 바뀌면(쇼핑몰 주문 등) 사이드 표시 갱신 */
+    /* 포인트가 바뀌면(마음온 백화점 주문 등) 사이드 표시 갱신 */
     document.addEventListener('maeum-points-change', function () {
       if (!document.body.contains(body)) return;
       if (st.spinning) return;

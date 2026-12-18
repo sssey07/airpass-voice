@@ -360,7 +360,7 @@
           '</div>';
       }
       h += '<div class="sd-rules"><b>족보 순위</b><br>38광땡 &gt; 18·13광땡 &gt; 장땡~1땡 &gt; 알리 &gt; 독사 &gt; 구삥 &gt; 장삥 &gt; 장사 &gt; 세륙 &gt; 갑오(9끗) &gt; 8끗~1끗 &gt; 망통<br><b>특수</b> · 암행어사(4월열끗+7월열끗 → 13·18광땡 잡기) · 땡잡이(3광+7월열끗 → 1~9땡 잡기) · 구사(4+9 → 알리 이하와 재경기) · 멍텅구리 구사(4열끗+9열끗 → 9땡 이하와 재경기)</div>' +
-        '<button class="sd-shop-inline" data-sd-act="open-shop">🛒 포인트 쇼핑하기</button>' +
+        '<button class="sd-shop-inline" data-sd-act="open-shop">🏬 노력한 포인트로 백화점 가기</button>' +
         '</div></div>';
       return h;
     }
@@ -505,7 +505,7 @@
           title: s && s.winnerPid === 'me' ? '🏆 섯다 승리!' : '🃏 섯다 게임 끝',
           icon: s && s.winnerPid === 'me' ? '🏆' : '🃏',
           scoreText: s ? (s.winnerPid === 'me' ? '+' + fmt(s.pot) + ' P' : '판돈 ' + fmt(s.pot) + ' P') : '',
-          msg: '보유 포인트: ' + fmt(points()) + ' P (10P = 1원) · 포인트 쇼핑몰에서 할인받으세요!',
+          msg: '보유 포인트: ' + fmt(points()) + ' P (10P = 1원) · 🏬 마음온 백화점에서 할인받으세요!',
           speak: false
         });
       } else if (act === 'open-rank') {

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">마음On 온라인</string>
-    <string name="title_activity_main">마음On 온라인</string>
-    <string name="package_name">com.maeumon.care.online</string>
-    <string name="custom_url_scheme">com.maeumon.care.online</string>
+    <string name="app_name">마음On 백화점</string>
+    <string name="title_activity_main">마음On 백화점</string>
+    <string name="package_name">com.maeumon.care.v30</string>
+    <string name="custom_url_scheme">com.maeumon.care.v30</string>
 </resources>
