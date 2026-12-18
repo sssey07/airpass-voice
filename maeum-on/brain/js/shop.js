@@ -14,9 +14,9 @@
 (function () {
   'use strict';
 
-  var POINTS_KEY = 'maeumon_special_points_v1';
-  var PRODUCTS_KEY = 'maeumon_shop_products_v2';
-  var BIZ_KEY = 'maeumon_business_info_v1';
+  var POINTS_KEY = (window.MaeumPoints && window.MaeumPoints.PKEY) || 'maeumon_special_points_v1';
+  var PRODUCTS_KEY = (window.MaeumPoints && window.MaeumPoints.SAFE ? 'maeumon_shop_products_safe_v2' : 'maeumon_shop_products_v2');
+  var BIZ_KEY = (window.MaeumPoints && window.MaeumPoints.SAFE ? 'maeumon_business_info_safe_v1' : 'maeumon_business_info_v1');
   var SAFE = (window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe');
   var FULL_DISCOUNT_LIMIT = 3;
   var POINTS_PER_WON = 10;          /* 10 포인트 = 1원 */
