@@ -64,7 +64,7 @@
 .onl-chip { background: rgba(0, 0, 0, 0.4); border-radius: 999px; padding: 0 0.5rem; }
 .onl-chip.gold { color: #fde047; }
 .onl-floor { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 0.15rem; align-items: center; justify-content: center; overflow: hidden; }
-.onl-floor .hw-card.floor { width: clamp(28px, 3.7rem, 100px); }
+.onl-floor .hw-card.floor { width: clamp(32px, 4.8rem, 150px); }
 .onl-floor.big .hw-card.floor { width: clamp(32px, 5.2rem, 140px); }
 .onl-pile { position: relative; display: flex; margin-right: 0.5rem; margin-bottom: 0.55rem; }
 .onl-pile .hw-card.pile { width: clamp(26px, 3.3rem, 90px); margin-left: -1.6rem; }
@@ -91,8 +91,8 @@
 .onl-me-title { font-weight: 900; font-size: 1.05rem; }
 .onl-my-score { font-weight: 900; color: #fde047; }
 .onl-me-meta { font-size: 0.82rem; color: #cbd5e1; font-weight: 700; }
-.onl-hand { display: flex; gap: 0.25rem; justify-content: center; flex-wrap: wrap; min-height: 5.6rem; align-items: center; }
-.onl-hcard { width: clamp(46px, 6.2rem, 150px); transition: transform 0.08s; }
+.onl-hand { display: flex; gap: 0.25rem; justify-content: center; flex-wrap: wrap; min-height: 6.2rem; align-items: center; }
+.onl-hcard { width: clamp(50px, 6.9rem, 170px); transition: transform 0.08s; }
 .onl-hcard.playable { cursor: pointer; box-shadow: 0 0 0 3px #fde047, 0 4px 10px rgba(0, 0, 0, 0.5); }
 .onl-hcard.playable:hover { transform: translateY(-6%); }
 .onl-hcard.playable:active { transform: scale(0.96); }
