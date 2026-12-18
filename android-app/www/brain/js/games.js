@@ -228,6 +228,11 @@
   };
   MAP.p47 = function (body, ui, s) { E.herdSheep(body, ui, s, { duration: 60, sheep: 8 }); };
 
+  /* ==================== ⭐ 스페셜 게임 3종 (콘텐츠 목록 최상단) ==================== */
+  MAP.sp01 = function (body, ui, s) { window.SPECIAL_GOSTOP.start(body, ui, s); };
+  MAP.sp02 = function (body, ui, s) { window.SPECIAL_SEOTDA.start(body, ui, s); };
+  MAP.sp03 = function (body, ui, s) { window.SPECIAL_SLOT.start(body, ui, s); };
+
   window.startEngine = function (id, body, ui, s, opts) {
     var fn = MAP[id];
     if (typeof fn !== 'function') {

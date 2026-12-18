@@ -9,6 +9,29 @@
 
   var state = { tab: 'all', sub: null };
 
+  /* ⭐ 스페셜 게임 카드/소개 화면 미리보기 (실제 화투패·슬롯 심볼 벡터) */
+  window.SPECIAL_PREVIEW = (function () {
+    function hw(id, cls) { return '<span class="sp-card ' + (cls || '') + '">' + window.HWATU_ART.svg(id) + '</span>'; }
+    function slotSym(name) {
+      var S = window.SPECIAL_SLOT;
+      return '<span class="sp-sym">' + ((S && S._symbolSvg) ? S._symbolSvg(name) : '') + '</span>';
+    }
+    return {
+      sp01: {
+        thumb: function () { return '<div class="sp-thumb sp-gostop">' + hw('m01_gwang') + hw('m08_gwang') + hw('m03_hong') + '<span class="sp-stamp">고!</span></div>'; },
+        intro: function () { return '<div class="sp-intro sp-gostop">' + hw('m01_gwang') + hw('m03_gwang') + hw('m08_gwang') + hw('m11_gwang') + hw('m12_gwang') + '<div class="sp-intro-cap">실제 화투 48장 + 보너스 쌍피 · 정식 룰 고스톱</div></div>'; }
+      },
+      sp02: {
+        thumb: function () { return '<div class="sp-thumb sp-seotda">' + hw('m03_gwang') + hw('m08_gwang') + '<span class="sp-stamp">38광땡!</span></div>'; },
+        intro: function () { return '<div class="sp-intro sp-seotda">' + hw('m03_gwang') + hw('m08_gwang') + hw('m10_yeol') + hw('m01_gwang') + '<div class="sp-intro-cap">1~10월 20장 · 정식 족보(광땡~망통) · 2~3인 AI 대전</div></div>'; }
+      },
+      sp03: {
+        thumb: function () { return '<div class="sp-thumb sp-slot"><div class="sp-reel-row">' + slotSym('seven') + slotSym('diamond') + slotSym('wild') + '</div></div>'; },
+        intro: function () { return '<div class="sp-intro sp-slot"><div class="sp-reel-row">' + slotSym('seven') + slotSym('seven') + slotSym('seven') + slotSym('wild') + slotSym('scatter') + '</div><div class="sp-intro-cap">5릴 × 3단 · 9페이라인 · WILD·SCATTER · 프리 스핀</div></div>'; }
+      }
+    };
+  })();
+
   var TAB_INFO = {
     all: { color: '#1e293b' },
     brain: { color: '#c9471f' },
@@ -48,7 +71,22 @@
     });
   }
 
+  function specialCardHtml(c) {
+    var color = A.colorOf(c);
+    var prev = (window.SPECIAL_PREVIEW && window.SPECIAL_PREVIEW[c.id]) ? window.SPECIAL_PREVIEW[c.id].thumb() : '';
+    var chips = (c.cgs || []).slice(0, 2).map(function (g) { return '<span class="cc-chip">' + esc(g) + '</span>'; }).join('');
+    return '<div class="cc cc-special" role="button" tabindex="0" data-id="' + c.id + '" style="--ac:' + color + '">' +
+      '<div class="cc-thumb special">' + prev +
+      '<span class="cc-special-badge">' + esc(c.badge || '⭐ 스페셜 게임') + '</span>' +
+      '<span class="cc-no">' + (c.no || 1) + '</span>' +
+      '<span class="cc-play">▶ 놀기</span></div>' +
+      '<div class="cc-body"><div class="cc-name">' + esc(c.name) + '</div>' +
+      '<div class="cc-sub"><span class="cc-chip main" style="--ac:' + color + '">' + esc(c.cat) + '</span>' + chips + '</div></div>' +
+      '</div>';
+  }
+
   function cardHtml(c) {
+    if (c.special) return specialCardHtml(c);
     var color = A.colorOf(c);
     var thumb = (c.thumbs && c.thumbs[0]) ? 'assets/thumbs/' + esc(c.thumbs[0]) : '';
     var mainChip = (c.cgs && c.cgs.length) ? '<span class="cc-chip main" style="--ac:' + color + '">' + esc(c.cgs[0]) + '</span>' : '';
@@ -111,6 +149,7 @@
 
   function init() {
     refreshTTSButtons();
+    if (window.MaeumShop) window.MaeumShop.refreshHud();
     var tabs = document.getElementById('tabs');
     tabs.querySelectorAll('.tab').forEach(function (t) {
       t.addEventListener('click', function () {

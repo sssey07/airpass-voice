@@ -24,13 +24,16 @@
         <div class="brand-title">🧩 에어패스 두뇌 튼튼 놀이 <span class="brand-sub">AIFIT 9988</span></div>
       </div>
       <div class="tb-right">
+        <span id="listPointsBadge" class="g-points-badge">💎 0 P</span>
+        <button class="tb-btn tb-shop" onclick="MaeumShop.open()" title="포인트 할인 쇼핑몰">🛒 포인트 쇼핑하기</button>
         <button id="ttsToggle" class="tb-btn" onclick="toggleTTS()" title="음성 안내 켜기/끄기">🔊 음성 안내</button>
         <button class="tb-btn" onclick="toggleFullscreen()" title="전체 화면">⛶ 전체화면</button>
       </div>
     </header>
 
     <nav class="tabs" id="tabs" role="tablist">
-      <button class="tab active" data-tab="all">✨ 전체 <small>89</small></button>
+      <button class="tab active" data-tab="all">✨ 전체 <small>92</small></button>
+      <button class="tab t-special" data-tab="special">⭐ 스페셜 게임 <small>3</small></button>
       <button class="tab t-brain" data-tab="brain">🧠 뇌운동 <small>18</small></button>
       <button class="tab t-body" data-tab="body">💪 몸운동 <small>13</small></button>
       <button class="tab t-healing" data-tab="healing">🌿 힐링 <small>11</small></button>
@@ -56,6 +59,8 @@
         <span id="gScore" class="g-score"></span>
         <span id="gTime" class="g-time"></span>
       </div>
+      <button id="gShopBtn" class="g-btn g-shop-btn hidden" onclick="MaeumShop.open()">🛒 포인트 쇼핑하기</button>
+      <span id="gPointsBadge" class="g-points-badge hidden">💎 0 P</span>
       <button id="gTtsBtn" class="g-btn" onclick="toggleTTS()">🔊</button>
       <button class="g-btn home-btn" onclick="goHome()">🏠 홈으로</button>
     </header>
@@ -102,9 +107,14 @@
 
   <script src="js/data.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/hwatu-art.js"></script>
+  <script src="js/shop.js"></script>
   <script src="js/engines-quiz.js"></script>
   <script src="js/engines-arcade.js"></script>
   <script src="js/engines-arcade2.js"></script>
+  <script src="js/special-gostop.js"></script>
+  <script src="js/special-seotda.js"></script>
+  <script src="js/special-slot.js"></script>
   <script src="js/games.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -9,16 +9,19 @@
   CONTENTS.forEach(function (c) { byId[c.id] = c; });
 
   var SECTION_INFO = {
+    special: { label: '스페셜 게임', color: '#b45309', emoji: '⭐' },
     brain:   { label: '뇌운동', color: '#c9471f', emoji: '🧠' },
     body:    { label: '몸운동', color: '#c2507c', emoji: '💪' },
     healing: { label: '힐링', color: '#80350e', emoji: '🌿' },
     play:    { label: '플레이', color: '#1e9ccb', emoji: '🎮' }
   };
   var CAT_COLOR = {
+    '스페셜': '#b45309',
     '전두엽': '#DE3F18', '두정엽': '#2E9BC6', '측두엽': '#EE8A12', '후두엽': '#4CA94C',
     '인지복합형': '#E9578E', '신체기능형': '#9366BC'
   };
   var CAT_EMOJI = {
+    '스페셜': '⭐',
     '전두엽': '🧠', '두정엽': '📐', '측두엽': '💬', '후두엽': '👁️',
     '인지복합형': '🤹', '신체기능형': '🏃'
   };
@@ -254,6 +257,7 @@
   /* ---------------- 게임 열기 / 시작 / 종료 ---------------- */
   function badgeOf(c) {
     if (!c) return '';
+    if (c.special) return c.badge || '⭐ 스페셜 게임';
     if (c.sec === 'brain' || c.sec === 'body') return (CAT_EMOJI[c.cat] || '') + ' ' + c.cat;
     return (SECTION_INFO[c.sec] || { emoji: '' }).emoji + ' ' + (SECTION_INFO[c.sec] || { label: '' }).label;
   }
@@ -280,6 +284,13 @@
     ui.setInfo('');
     ui.setTime('');
 
+    // ⭐ 스페셜 게임: 상단에 [🛒 포인트 쇼핑하기] 버튼 + 보유 포인트 배지 항상 표시
+    var shopBtn = $('gShopBtn'), ptsBadge = $('gPointsBadge');
+    var isSpecial = content.sec === 'special';
+    if (shopBtn) shopBtn.classList.toggle('hidden', !isSpecial);
+    if (ptsBadge) ptsBadge.classList.toggle('hidden', !isSpecial);
+    if (isSpecial && window.MaeumShop) window.MaeumShop.refreshHud();
+
     // 소개 오버레이 채우기
     var ov = $('introOverlay');
     $('introTitle').textContent = content.name;
@@ -296,12 +307,17 @@
     $('introHow').innerHTML = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
     var shots = $('introShots');
     var ts = content.thumbs || [];
-    shots.className = 'intro-shots' + (ts.length === 1 ? ' one' : '');
-    shots.innerHTML = ts.map(function (t) { return '<img src="assets/thumbs/' + esc(t) + '" alt="' + esc(content.name) + ' 매뉴얼 그림" />'; }).join('');
-    // 그림을 못 불러오면 영역을 줄여 글자가 보이게
-    shots.querySelectorAll('img').forEach(function (img) {
-      img.onerror = function () { img.style.display = 'none'; };
-    });
+    if (content.special && window.SPECIAL_PREVIEW && window.SPECIAL_PREVIEW[content.id]) {
+      shots.className = 'intro-shots one special';
+      shots.innerHTML = window.SPECIAL_PREVIEW[content.id].intro();
+    } else {
+      shots.className = 'intro-shots' + (ts.length === 1 ? ' one' : '');
+      shots.innerHTML = ts.map(function (t) { return '<img src="assets/thumbs/' + esc(t) + '" alt="' + esc(content.name) + ' 매뉴얼 그림" />'; }).join('');
+      // 그림을 못 불러오면 영역을 줄여 글자가 보이게
+      shots.querySelectorAll('img').forEach(function (img) {
+        img.onerror = function () { img.style.display = 'none'; };
+      });
+    }
     ov.classList.remove('hidden');
     state.introShown = true;
     if (state.opts.measure) ui.setInfo('📊 건강나이 측정 모드');
