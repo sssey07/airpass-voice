@@ -1,5 +1,5 @@
 /* 마음On 안드로이드 PWA — Service Worker (앱 껍데기 오프라인 캐시) */
-const CACHE_VERSION = 'maeum-on-pwa-v1.1.0';
+const CACHE_VERSION = 'maeum-on-pwa-v1.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -19,7 +19,12 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL).catch(() => { /* 일부 파일이 없어도 설치는 계속 */ }))
+      .then((cache) => Promise.all(APP_SHELL.map((url) =>
+        // HTTP 캐시를 건너뛰고 항상 새 파일로 캐시를 채운다
+        fetch(new Request(url, { cache: 'reload' }))
+          .then((res) => (res && res.ok ? cache.put(url, res) : null))
+          .catch(() => null)
+      )))
       .then(() => self.skipWaiting())
   );
 });
