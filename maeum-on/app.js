@@ -63,7 +63,11 @@
       const br = $('homeChipBridge');
       if (br && window.Remote) {
         const R = window.Remote;
-        if (R.bridgeOk) { br.className = 'chip ok'; br.textContent = '🛰 리모컨 PC 브릿지 연결됨'; }
+        if (R.usbAvailable && R.usbAvailable()) {
+          if (R.usbOk) { br.className = 'chip ok'; br.textContent = '🔌 USB-C IR 동글 연결됨'; }
+          else { br.className = 'chip warn'; br.textContent = '🔌 USB-C IR 동글 · 꽂고 리모컨 설정에서 연결'; }
+        }
+        else if (R.bridgeOk) { br.className = 'chip ok'; br.textContent = '🛰 리모컨 PC 브릿지 연결됨'; }
         else if (R.stConfigured() && R.stOk) { br.className = 'chip ok'; br.textContent = '📡 SmartThings 연결됨' + (R.stName ? ' · ' + R.stName : ''); }
         else if (R.state && R.state.route === 'preview') { br.className = 'chip'; br.textContent = '👀 리모컨 미리보기 모드'; }
         else { br.className = 'chip warn'; br.textContent = '🛰 리모컨 연결 안 됨 (리모컨 설정에서 연결)'; }
@@ -311,6 +315,26 @@
     lg_tv: 'LG TV', smb_universal: '중소기업 TV', iptv_kt: 'IPTV KT', iptv_sk: 'IPTV SK', iptv_lgu: 'IPTV LG U+'
   };
 
+  /* ---- USB-C IR 동글 (안드로이드 앱 네이티브 플러그인 UsbIr) ---- */
+  const USB_ACTION_KEY = {
+    power_on: 'power', power_off: 'power', mute: 'mute',
+    vol_up: 'vol_up', vol_down: 'vol_down', ch_up: 'ch_up', ch_down: 'ch_down',
+    ch_prev: 'back', ok: 'ok', confirm: 'ok', enter: 'ok',
+    input: 'source', input_tv: 'source',
+    input_hdmi1: 'hdmi1', input_hdmi2: 'hdmi2', input_hdmi3: 'hdmi3', input_hdmi4: 'hdmi4',
+    input_dvi: 'dvi', input_vga: 'vga'
+  };
+  const USB_LEARN_KEYS = [
+    ['power', '전원'], ['vol_up', '소리 +'], ['vol_down', '소리 −'], ['mute', '조용히'],
+    ['ch_up', '채널 ▲'], ['ch_down', '채널 ▼'], ['ok', '확인'], ['back', '이전/뒤로'],
+    ['source', '외부입력'], ['0', '숫자 0'], ['1', '숫자 1'], ['2', '숫자 2'], ['3', '숫자 3'],
+    ['4', '숫자 4'], ['5', '숫자 5'], ['6', '숫자 6'], ['7', '숫자 7'], ['8', '숫자 8'], ['9', '숫자 9']
+  ];
+  function usbKeyLabel(key) {
+    const hit = USB_LEARN_KEYS.find((kv) => kv[0] === key);
+    return hit ? hit[1] : key;
+  }
+
   function defaultBridgeUrl() {
     try {
       if (location.port === '8765' && /^https?:$/.test(location.protocol)) return location.origin;
@@ -361,6 +385,8 @@
     bridgeOk: false,
     bridgeInfo: null,
     bridgeTried: false,
+    usbOk: false,
+    usbInfo: null,
     stOk: false,
     stName: '',
     editingFavIndex: -1,
@@ -375,7 +401,7 @@
         favorites: clone(RM_DEFAULT_FAVORITES), voiceOn: true, route: 'auto',
         bridgeUrl: defaultBridgeUrl(), stToken: '', stDevice: '',
         powerOn: false, channel: '9', channelName: 'KBS1', inputLabel: 'HDMI 1',
-        volume: 20, lastAction: '', logs: []
+        volume: 20, lastAction: '', logs: [], usbLearned: {}
       };
       try {
         const raw = localStorage.getItem(RM_KEY);
@@ -522,6 +548,9 @@
       on('rmStTest', () => this.stCheck());
       on('rmIrFind', () => this.findIrPort());
       on('rmIrTest', () => this.testIrCode());
+      on('rmUsbCheck', () => this.usbCheck());
+      on('rmUsbLearn', () => this.usbLearn());
+      on('rmUsbForget', () => this.usbForgetLearned());
 
       // 자주 보는 채널 편집
       const favEdit = $('rmFavEdit');
@@ -626,6 +655,9 @@
       pill.className = 'rm-pill';
       if (s.route === 'preview') {
         pill.textContent = '👀 미리보기 모드 (화면만 바뀜)';
+      } else if (s.route === 'usb' || (s.route === 'auto' && this.usbAvailable())) {
+        if (this.usbOk) { pill.classList.add('ok'); pill.textContent = '● USB-C IR 동글 연결됨' + (this.usbInfo && this.usbInfo.model ? ' · ' + this.usbInfo.model : ''); }
+        else { pill.classList.add('warn'); pill.textContent = '● USB-C IR 동글 · 동글을 꽂고 ⚙ 설정에서 [동글 연결 확인]'; }
       } else if (s.route === 'smartthings' || (s.route === 'auto' && !this.bridgeOk && this.stConfigured())) {
         if (this.stConfigured() && this.stOk) { pill.classList.add('ok'); pill.textContent = '● SmartThings 연결됨' + (this.stName ? ' · ' + this.stName : ''); }
         else if (this.stConfigured()) { pill.classList.add('warn'); pill.textContent = '● SmartThings · 연결 확인을 눌러 주세요'; }
@@ -641,6 +673,149 @@
         pill.textContent = '● 연결 안 됨 · ⚙ 리모컨 설정에서 브릿지나 SmartThings를 연결하세요';
       }
       if (window.Home) Home.updateChips();
+    },
+
+    /* ---- USB-C IR 동글 (안드로이드 앱 전용 · PC 없이 직접 송신) ---- */
+    usbPlugin() {
+      try {
+        const C = window.Capacitor;
+        if (C && C.Plugins && C.Plugins.UsbIr) return C.Plugins.UsbIr;
+      } catch (e) {}
+      return null;
+    },
+    usbAvailable() { return !!this.usbPlugin(); },
+    usbLearnedMap() {
+      if (!this.state.usbLearned || typeof this.state.usbLearned !== 'object') this.state.usbLearned = {};
+      return this.state.usbLearned;
+    },
+    usbKeysFor(action, value) {
+      if (action === 'channel') {
+        const digits = String(value || '').replace(/[^0-9]/g, '').slice(0, 3).split('');
+        return digits.length ? digits.concat(['ok']) : [];
+      }
+      const k = USB_ACTION_KEY[action];
+      return k ? [k] : [];
+    },
+    renderUsbState(msg) {
+      const stEl = $('rmUsbState');
+      if (!stEl) return;
+      if (this.usbOk) {
+        stEl.className = 'mo-state ok';
+        stEl.textContent = '✅ ' + (msg || '동글 준비됨');
+      } else {
+        stEl.className = 'mo-state err';
+        stEl.textContent = '⚠ ' + (msg || 'USB-C 동글이 연결되지 않았습니다.');
+      }
+    },
+    async usbCheck() {
+      const stEl = $('rmUsbState');
+      const p = this.usbPlugin();
+      if (!p) {
+        if (stEl) { stEl.className = 'mo-state'; stEl.textContent = '웹 버전에서는 USB-C 동글을 직접 쓸 수 없어요. 안드로이드 앱(APK)에서만 사용할 수 있습니다.'; }
+        return false;
+      }
+      if (stEl) { stEl.className = 'mo-state'; stEl.textContent = 'USB-C IR 동글을 찾는 중… (권한 창이 뜨면 [허용]을 눌러 주세요)'; }
+      try {
+        const r = await p.connect();
+        this.usbInfo = r || null;
+        this.usbOk = !!(r && r.ok && r.connected);
+        this.renderUsbState(r && r.message);
+        this.updateRoutePill();
+        if (this.usbOk || (r && r.found)) this.log('USB-C 동글: ' + ((r && r.message) || '확인'));
+        return this.usbOk;
+      } catch (err) {
+        this.usbOk = false;
+        const msg = (err && err.message) || String(err);
+        if (stEl) { stEl.className = 'mo-state err'; stEl.textContent = '❌ ' + msg; }
+        this.updateRoutePill();
+        this.log('USB-C 동글 오류: ' + msg);
+        return false;
+      }
+    },
+    async usbEnsure() {
+      if (!this.usbAvailable()) return false;
+      if (this.usbOk) return true;
+      return await this.usbCheck();
+    },
+    async usbSend(action, value) {
+      const p = this.usbPlugin();
+      if (!p) throw new Error('USB-C 플러그인을 사용할 수 없습니다 (안드로이드 앱에서만 동작)');
+      const keys = this.usbKeysFor(action, value);
+      if (!keys.length) throw new Error('USB-C 동글에서 지원하지 않는 동작입니다: ' + action);
+      const proto = this.currentProtocol();
+      const learned = this.usbLearnedMap();
+      const sent = [];
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const lr = learned[proto + ':' + key];
+        if (lr && Array.isArray(lr.timings) && lr.timings.length > 4) {
+          await p.sendIr({ timings: lr.timings, freq: lr.freq || 38000 });
+          sent.push(key + '(학습)');
+        } else {
+          await p.sendKey({ protocol: proto, key: key });
+          sent.push(key);
+        }
+        if (i < keys.length - 1) await new Promise((res) => setTimeout(res, 60));
+      }
+      this.usbOk = true;
+      return { ok: true, via: 'usb', keys: sent, commands: sent };
+    },
+    async usbLearn() {
+      const p = this.usbPlugin();
+      const stEl = $('rmUsbLearnState');
+      if (!p) { if (stEl) { stEl.className = 'mo-state err'; stEl.textContent = '안드로이드 앱(APK)에서만 학습할 수 있어요.'; } return; }
+      if (!this.usbOk) { const ok = await this.usbCheck(); if (!ok) { if (stEl) { stEl.className = 'mo-state err'; stEl.textContent = '먼저 USB-C 동글을 연결해 주세요.'; } return; } }
+      const keySel = $('rmUsbLearnKey');
+      const key = (keySel && keySel.value) || 'power';
+      if (stEl) { stEl.className = 'mo-state'; stEl.textContent = '📡 리모컨을 동글 정면 10cm 안쪽으로 향하고 [' + usbKeyLabel(key) + '] 버튼을 눌러 주세요… (6초)'; }
+      try {
+        const r = await p.learnIr({ timeoutMs: 6000 });
+        const timings = (r && r.timings) || [];
+        if (!timings.length) throw new Error('학습된 신호가 없습니다');
+        const proto = this.currentProtocol();
+        this.usbLearnedMap()[proto + ':' + key] = { timings: timings, freq: 38000, ts: Date.now() };
+        this.save();
+        this.usbOk = true;
+        if (stEl) { stEl.className = 'mo-state ok'; stEl.textContent = '✅ 학습 완료: ' + usbKeyLabel(key) + ' (' + timings.length + '개 타이밍) — 이제 이 버튼은 학습한 신호로 송신합니다.'; }
+        this.log('USB-C 학습 완료 [' + (PROTOCOL_LABEL[proto] || proto) + '] ' + key + ' · ' + timings.length + ' 타이밍');
+        this.renderUsbLearned();
+      } catch (err) {
+        const msg = (err && err.message) || String(err);
+        if (stEl) { stEl.className = 'mo-state err'; stEl.textContent = '❌ ' + msg; }
+        this.log('USB-C 학습 오류: ' + msg);
+      }
+    },
+    usbForgetLearned() {
+      const keySel = $('rmUsbLearnKey');
+      const key = (keySel && keySel.value) || 'power';
+      const proto = this.currentProtocol();
+      const map = this.usbLearnedMap();
+      const k = proto + ':' + key;
+      if (map[k]) { delete map[k]; this.save(); }
+      this.renderUsbLearned();
+      const stEl = $('rmUsbLearnState');
+      if (stEl) { stEl.className = 'mo-state ok'; stEl.textContent = '기본 코드로 되돌렸습니다: ' + usbKeyLabel(key); }
+    },
+    renderUsbLearned() {
+      const map = this.usbLearnedMap();
+      const proto = this.currentProtocol();
+      const keys = Object.keys(map).filter((k) => k.indexOf(proto + ':') === 0);
+      const el = $('rmUsbLearnedList');
+      if (el) el.textContent = keys.length ? keys.map((k) => usbKeyLabel(k.split(':')[1])).join(', ') : '없음';
+    },
+    renderUsbSection() {
+      const p = this.usbPlugin();
+      const stEl = $('rmUsbState');
+      if (stEl) {
+        if (!p) { stEl.className = 'mo-state'; stEl.textContent = '웹 버전에서는 USB-C 동글을 직접 쓸 수 없어요. 안드로이드 앱(APK)에서 사용할 수 있습니다.'; }
+        else if (this.usbOk && this.usbInfo) { stEl.className = 'mo-state ok'; stEl.textContent = '✅ ' + (this.usbInfo.message || '동글 준비됨'); }
+        else { stEl.className = 'mo-state'; stEl.textContent = '아직 확인하지 않았습니다. [동글 연결 확인]을 눌러 주세요.'; }
+      }
+      const sel = $('rmUsbLearnKey');
+      if (sel && !sel.options.length) {
+        USB_LEARN_KEYS.forEach((kv) => { const o = document.createElement('option'); o.value = kv[0]; o.textContent = kv[1]; sel.appendChild(o); });
+      }
+      this.renderUsbLearned();
     },
 
     /* ---- 음성 안내 ---- */
@@ -860,6 +1035,16 @@
       this.save();
       if (stEl) { stEl.className = 'mo-state'; stEl.textContent = '테스트 신호를 보내는 중…'; }
       try {
+        if (this.usbAvailable() && (this.state.route || 'auto') !== 'preview') {
+          if (!this.usbOk) await this.usbCheck();
+          if (this.usbOk) {
+            const r = await this.usbSend('ok');
+            if (stEl) { stEl.className = 'mo-state ok'; stEl.textContent = '✅ 테스트 전송 완료 [USB-C 동글]: ' + (r.commands || []).join(' / '); }
+            this.log('선택 코드 테스트 성공 [USB-C 동글]: ' + (r.commands || []).join(' / '));
+            this.updateRoutePill();
+            return;
+          }
+        }
         const data = await this.bridgeFetch('/ir/send', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ port: this.state.irPort || '', protocol: this.currentProtocol(), action: 'ok' })
@@ -1015,9 +1200,32 @@
       const stReady = this.stConfigured();
       let mode = route;
       if (route === 'auto') {
-        if (this.bridgeOk) mode = 'bridge';
+        if (this.usbAvailable()) mode = 'usb';
+        else if (this.bridgeOk) mode = 'bridge';
         else if (stReady) mode = 'smartthings';
         else mode = 'preview';
+      }
+      if (mode === 'usb') {
+        try {
+          if (!this.usbOk) await this.usbCheck();
+          if (this.usbOk) {
+            const r = await this.usbSend(action, value);
+            this.log('IR 송신 [USB-C 동글]: ' + action + (value !== undefined && value !== '' ? ' (' + value + ')' : '') + (r.commands && r.commands.length ? ' → ' + r.commands.join(' / ') : ''));
+            return;
+          }
+          if (route === 'auto' && (this.bridgeOk || stReady)) {
+            mode = this.bridgeOk ? 'bridge' : 'smartthings';
+          } else {
+            toast('USB-C IR 동글을 찾지 못했습니다. 동글을 꽂고 ⚙ 리모컨 설정에서 [동글 연결 확인]을 눌러 주세요.', 4000);
+            this.log('USB-C 연결 실패: ' + action);
+            return;
+          }
+        } catch (err) {
+          const m = (err && err.message) || String(err);
+          toast('USB-C 동글 전송 실패: ' + m, 4500);
+          this.log('USB-C IR 오류: ' + m);
+          return;
+        }
       }
       if (mode === 'preview') {
         toast('미리보기 모드예요. ⚙ 리모컨 설정에서 PC 브릿지나 SmartThings를 연결해 주세요.', 3000);
@@ -1086,6 +1294,7 @@
       this.editingFavIndex = -1;
       const panel = $('rmFavEditPanel'); if (panel) panel.classList.remove('open');
       this.renderFavEdit();
+      this.renderUsbSection();
       $('rmSettingsModal').classList.add('open');
     },
     closeSettings() {
@@ -1150,7 +1359,10 @@
     onShow() {
       this.renderScreen();
       this.updateRoutePill();
-      if (!this.bridgeTried) this.testBridge(true);
+      if (this.usbAvailable() && !this.usbOk && (this.state.route || 'auto') !== 'preview' && (this.state.route || 'auto') !== 'bridge' && (this.state.route || 'auto') !== 'smartthings') {
+        this.usbCheck();
+      }
+      if (!this.usbAvailable() && !this.bridgeTried) this.testBridge(true);
     }
   };
   window.Remote = Remote;

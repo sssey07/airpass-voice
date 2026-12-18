@@ -1,0 +1,18 @@
+{
+  "name": "maeum-on-android",
+  "version": "2.3.0",
+  "private": true,
+  "description": "마음On 안드로이드 앱 (Capacitor 6 · USB-C IR 동글 네이티브 플러그인 UsbIr · Ocrustar/Tiqiaa)",
+  "scripts": {
+    "sync": "cap sync android",
+    "test": "cd android && ./gradlew testDebugUnitTest",
+    "build:apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.4",
+    "@capacitor/core": "6.2.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.4"
+  }
+}

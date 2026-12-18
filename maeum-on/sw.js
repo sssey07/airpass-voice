@@ -1,5 +1,5 @@
 /* 마음On 안드로이드 PWA — Service Worker (앱 껍데기 오프라인 캐시) */
-const CACHE_VERSION = 'maeum-on-pwa-v1.2.0';
+const CACHE_VERSION = 'maeum-on-pwa-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',

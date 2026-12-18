@@ -365,7 +365,8 @@
       <div class="mo-field">
         <label for="rmRouteSel">사용할 연결</label>
         <select id="rmRouteSel">
-          <option value="auto">자동 (PC 브릿지 → SmartThings → 미리보기)</option>
+          <option value="auto">자동 (USB-C 동글 → PC 브릿지 → SmartThings → 미리보기)</option>
+          <option value="usb">USB-C 동글 (직접 연결 · PC 없음)</option>
           <option value="bridge">PC 브릿지 (NT-IRTX 적외선)</option>
           <option value="smartthings">삼성 SmartThings (Wi-Fi)</option>
           <option value="preview">미리보기 (화면만 바뀜)</option>
@@ -469,8 +470,36 @@
       </div>
     </div>
 
+    <div class="mo-sec">
+      <div class="mo-sec-title">⑥ USB-C IR 동글 (안드로이드 앱 · PC 없이 직접 송신)</div>
+      <div class="mo-row">
+        <button class="mo-btn primary" type="button" id="rmUsbCheck">🔌 동글 연결 확인</button>
+        <div class="mo-state" id="rmUsbState" style="align-self:center;">아직 확인하지 않았습니다.</div>
+      </div>
+      <div class="mo-grid2">
+        <div class="mo-field">
+          <label for="rmUsbLearnKey">학습할 버튼</label>
+          <select id="rmUsbLearnKey"><option value="power">전원</option></select>
+        </div>
+        <div class="mo-field">
+          <label>학습된 버튼</label>
+          <div class="mo-state" id="rmUsbLearnedList" style="align-self:center;">없음</div>
+        </div>
+      </div>
+      <div class="mo-row">
+        <button class="mo-btn blue" type="button" id="rmUsbLearn">📡 리모컨 학습 (6초)</button>
+        <button class="mo-btn" type="button" id="rmUsbForget">학습 지우기</button>
+      </div>
+      <div class="mo-state" id="rmUsbLearnState"></div>
+      <p class="mo-note">
+        안드로이드 앱(APK)에서만 보입니다. 폰 C타입 단자에 <b>USB-C IR 동글</b>을 꽂고 [동글 연결 확인]을 누르면 USB 권한 창이 뜹니다 → <b>허용</b>.<br />
+        · Ocrustar/ElkSmart(VID 0x045C) 동글: 송신·학습 모두 지원 · Tiqiaa/ZaZa(0x10C4:0x8468) 동글: 인식·안내만 지원<br />
+        · 기본 코드가 안 맞는 버튼은 원래 리모컨을 동글 정면 10cm 안쪽으로 향하고 [리모컨 학습]을 누른 뒤 리모컨 버튼을 한 번 누르면 저장됩니다.
+      </p>
+    </div>
+
     <details class="mo-sec">
-      <summary>⑥ 상세 송신 로그</summary>
+      <summary>⑦ 상세 송신 로그</summary>
       <div class="admin-log" id="rmLogBox">아직 기록이 없습니다.</div>
       <div class="mo-row" style="justify-content:flex-end;">
         <button class="mo-btn" type="button" id="rmLogClear">로그 지우기</button>

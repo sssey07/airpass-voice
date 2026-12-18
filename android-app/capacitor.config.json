@@ -1,0 +1,13 @@
+{
+  "appId": "com.maeumon.care",
+  "appName": "마음On",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#f4f1ea"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}
