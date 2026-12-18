@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   
-  <script src="audio-bridge.js"></script><meta charset="UTF-8" />
+  <script src="audio-bridge.js"></script><script src="maeum-edition.js"></script><script src="maeum-points.js"></script><meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f1ea" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -81,6 +81,151 @@
       font-size: clamp(15px, 2.5vh, 56px);
       font-weight: 700;
       color: #1f2937;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* v2.7 메인 상단 고객명 · 현재 참여 누적 포인트 */
+    .user-status {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35em;
+      font-size: clamp(12px, 2.1vh, 46px);
+      font-weight: 800;
+      color: #0f766e;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .user-status .us-name {
+      color: #1e293b;
+      font-weight: 900;
+    }
+    .user-status .us-sep { color: #94a3b8; }
+    .user-status .us-points {
+      color: #b45309;
+      font-weight: 900;
+    }
+    @media (max-width: 960px) {
+      .user-status { font-size: clamp(10px, 1.85vh, 30px); gap: 0.22em; }
+      .user-status .us-label-long { display: inline; }
+    }
+
+    /* v2.7 2갈래 코스 선택 모달 */
+    .zone-card {
+      width: min(94vw, 1040px);
+      background: #ffffff;
+      border-radius: clamp(14px, 2vh, 36px);
+      padding: clamp(12px, 2.2vh, 40px) clamp(14px, 2.2vw, 46px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(7px, 1.4vh, 24px);
+      max-height: 94vh;
+      overflow-y: auto;
+    }
+    .zone-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .zone-title {
+      font-size: clamp(16px, 2.9vh, 46px);
+      font-weight: 900;
+      color: #1e293b;
+    }
+    .zone-sub {
+      font-size: clamp(10px, 1.65vh, 24px);
+      color: #475569;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .zone-close {
+      border: none;
+      background: #e2e8f0;
+      color: #334155;
+      border-radius: 999px;
+      padding: clamp(5px, 1vh, 14px) clamp(9px, 1.4vw, 24px);
+      font-size: clamp(11px, 1.75vh, 26px);
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .zone-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(7px, 1.3vh, 22px);
+    }
+    .zone-option {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: clamp(2px, 0.6vh, 10px);
+      border: none;
+      border-radius: clamp(12px, 1.8vh, 28px);
+      padding: clamp(10px, 1.8vh, 30px) clamp(12px, 1.6vw, 32px);
+      color: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease, filter 0.12s ease;
+      min-height: 0;
+    }
+    .zone-option:active { transform: scale(0.985); filter: brightness(0.96); }
+    .zone-option.aifit { background: linear-gradient(135deg, #1f8a70 0%, #14532d 100%); }
+    .zone-option.playzone { background: linear-gradient(135deg, #df6336 0%, #9a3412 100%); }
+    .zone-option .zo-emoji {
+      font-size: clamp(20px, 3.6vh, 56px);
+      line-height: 1;
+    }
+    .zone-option .zo-title {
+      font-size: clamp(15px, 2.6vh, 42px);
+      font-weight: 900;
+      letter-spacing: -0.4px;
+    }
+    .zone-option .zo-desc {
+      font-size: clamp(10px, 1.6vh, 24px);
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.93);
+      font-weight: 600;
+    }
+    .zone-option .zo-go {
+      margin-top: clamp(4px, 1vh, 16px);
+      width: 100%;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 999px;
+      padding: clamp(3px, 0.8vh, 12px) 8px;
+      font-size: clamp(10px, 1.65vh, 24px);
+      font-weight: 800;
+    }
+    .zone-safe-notice {
+      background: #fef3c7;
+      border: 1.5px solid #f59e0b;
+      color: #92400e;
+      border-radius: clamp(6px, 1vh, 14px);
+      padding: clamp(4px, 0.9vh, 12px) clamp(8px, 1.2vw, 18px);
+      font-size: clamp(10px, 1.6vh, 22px);
+      font-weight: 800;
+      text-align: center;
+    }
+    .zone-external {
+      border: 2px dashed #94a3b8;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: clamp(8px, 1.2vh, 18px);
+      padding: clamp(6px, 1.1vh, 16px) 12px;
+      font-size: clamp(11px, 1.7vh, 24px);
+      font-weight: 800;
+      cursor: pointer;
+    }
+    @media (max-width: 700px) {
+      .zone-grid { grid-template-columns: 1fr; }
     }
 
     /* 2x2 메인 그리드 */
@@ -324,6 +469,12 @@
         <span class="sprout">🌱</span>
       </div>
     </div>
+    <div id="userStatus" class="user-status" title="건강체크에서 설정한 고객명과 참여 누적 포인트">
+      <span id="userName" class="us-name">어르신님</span>
+      <span class="us-sep">·</span>
+      <span class="us-label-long">현재 참여 누적 포인트</span>
+      <span id="userPoints" class="us-points">0점</span>
+    </div>
     <div id="clock" class="clock-text">오후 5:17</div>
   </header>
 
@@ -388,6 +539,35 @@
     </section>
   </main>
 
+  <!-- v2.7 2갈래 코스 선택 모달 (에어패스 두뇌 튼튼 놀이 카드 클릭) -->
+  <div id="zoneModal" class="modal-backdrop zone-backdrop" onclick="if(event.target.id==='zoneModal') closeZoneModal()">
+    <div class="zone-card" onclick="event.stopPropagation()">
+      <div class="zone-head">
+        <div>
+          <h3 class="zone-title">🧩 에어패스 두뇌 튼튼 놀이</h3>
+          <p class="zone-sub">어떤 놀이를 하시겠어요? 원하는 코스를 눌러 주세요.</p>
+        </div>
+        <button type="button" class="zone-close" onclick="closeZoneModal()">✕ 닫기</button>
+      </div>
+      <div class="zone-grid">
+        <button type="button" id="zoneAifit" class="zone-option aifit" onclick="openZone('aifit')">
+          <div class="zo-emoji">🧠</div>
+          <div class="zo-title">아이핏 9988 핸디형</div>
+          <div class="zo-desc">뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12</div>
+          <div class="zo-go">▶ 두뇌·건강 놀이 시작</div>
+        </button>
+        <button type="button" id="zonePlayzone" class="zone-option playzone" onclick="openZone('playzone')">
+          <div class="zo-emoji">🎮</div>
+          <div class="zo-title">도전 리얼 플레이존</div>
+          <div class="zo-desc">고스톱 · 섯다 · 슬롯머신 + 포인트 쇼핑하기</div>
+          <div class="zo-go">▶ 스페셜 게임 시작</div>
+        </button>
+      </div>
+      <div id="zoneSafeNotice" class="zone-safe-notice hidden">🪙 게임 코인은 재미·기록용 점수입니다. 상품 교환·할인에는 사용할 수 없습니다.</div>
+      <button type="button" id="zoneExternal" class="zone-external hidden" onclick="runExternalBrain()">🔗 외부 연동 프로그램 실행</button>
+    </div>
+  </div>
+
   <!-- 경로 지정 모달 (상단 왼쪽 5번 터치) -->
   <div id="configModal" class="modal-backdrop" onclick="if(event.target.id==='configModal') closeConfigModal()">
     <div class="modal-card" onclick="event.stopPropagation()">
@@ -412,6 +592,64 @@
     let brainConfigured = false;
     let secretTapCount = 0;
     let secretTapTimer = null;
+    let configUserName = "";
+
+    /* ---------- v2.7 상단 고객명 · 참여 누적 포인트 ---------- */
+    function readVitalUserName() {
+      try {
+        const raw = localStorage.getItem("maeum_on_v6_persistent_config");
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && String(c.userName || "").trim()) return String(c.userName).trim();
+        }
+      } catch (e) {}
+      try {
+        const mu = localStorage.getItem("maeumon_user");
+        if (mu) {
+          try {
+            const j = JSON.parse(mu);
+            const n = j && (j.userName || j.name);
+            if (n && String(n).trim()) return String(n).trim();
+          } catch (e2) {
+            if (mu.trim() && mu.trim().charAt(0) !== "{") return mu.trim();
+          }
+        }
+        const un = localStorage.getItem("userName");
+        if (un && un.trim()) return un.trim();
+      } catch (e) {}
+      return "";
+    }
+
+    function readCurrentPoints() {
+      try {
+        if (window.MaeumPoints && window.MaeumPoints.getPointsState) return window.MaeumPoints.getPointsState().points;
+        const raw = localStorage.getItem("maeumon_special_points_v1");
+        if (raw) { const s = JSON.parse(raw); return Math.max(0, Math.floor(Number(s.points) || 0)); }
+      } catch (e) {}
+      return 0;
+    }
+
+    function updateUserStatus() {
+      const name = readVitalUserName() || configUserName || "어르신";
+      const pts = readCurrentPoints();
+      const nameEl = document.getElementById("userName");
+      const ptsEl = document.getElementById("userPoints");
+      if (nameEl) nameEl.textContent = name + "님";
+      if (ptsEl) ptsEl.textContent = Math.round(pts).toLocaleString("ko-KR") + "점";
+    }
+    window.updateUserStatus = updateUserStatus;
+
+    function loadConfigUserName() {
+      fetch("vital/maeum_on_config.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => {
+          if (c && String(c.userName || "").trim()) {
+            configUserName = String(c.userName).trim();
+            updateUserStatus();
+          }
+        })
+        .catch(() => {});
+    }
 
     function updateClock() {
       const now = new Date();
@@ -508,19 +746,48 @@
     }
 
     function onBrainCardClick() {
+      // v2.7: 바로 전체 목록으로 가지 않고 2갈래 코스 선택 모달을 띄운다.
+      openZoneModal();
+    }
+
+    function openZoneModal() {
       const target = getBrainTarget();
-      if (target) {
-        // 외부 웹 주소 / 앱 패키지명 / 딥링크가 지정되어 있으면 그곳으로 연결
-        launchBrainTarget(target);
-        return;
+      const safeNotice = document.getElementById("zoneSafeNotice");
+      if (safeNotice) safeNotice.classList.toggle("hidden", !window.MAEUM_SAFE);
+      const ext = document.getElementById("zoneExternal");
+      if (ext) {
+        ext.classList.toggle("hidden", !target);
+        if (target) ext.textContent = "🔗 외부 연동 프로그램 실행 · " + target;
       }
-      // 비어 있으면 내장 '에어패스 두뇌 튼튼 놀이' 실행
-      location.href = BUILTIN_BRAIN;
+      document.getElementById("zoneModal").classList.add("open");
+    }
+
+    function closeZoneModal() {
+      document.getElementById("zoneModal").classList.remove("open");
+    }
+
+    function openZone(zone) {
+      closeZoneModal();
+      location.href = "./brain/index.html?zone=" + encodeURIComponent(zone);
+    }
+
+    function runExternalBrain() {
+      const target = getBrainTarget();
+      closeZoneModal();
+      if (target) launchBrainTarget(target);
     }
 
     updateClock();
     setInterval(updateClock, 1000);
     loadConfig();
+    updateUserStatus();
+    loadConfigUserName();
+    window.addEventListener("pageshow", updateUserStatus);
+    window.addEventListener("focus", updateUserStatus);
+    window.addEventListener("storage", updateUserStatus);
+    document.addEventListener("maeum-points-change", updateUserStatus);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) updateUserStatus(); });
+    setInterval(updateUserStatus, 5000);
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

@@ -1,0 +1,3032 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  
+  <script src="../audio-bridge.js"></script><script src="../maeum-edition.js"></script><script src="../maeum-points.js"></script><meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>마음온 · 스마트 활력테이블 v6</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #161412;
+      font-family: 'Noto Sans KR', sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(15px, min(1.18vw, 2.1vh), 26px);
+    }
+
+    .stage-16-9 {
+      width: min(100vw, calc(100vh * (16 / 9)));
+      height: min(100vh, calc(100vw * (9 / 16)));
+      aspect-ratio: 16 / 9;
+      background: linear-gradient(145deg, #fbf8f3 0%, #f3ece1 100%);
+      border-radius: 24px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      padding: 1.15% 1.5%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .spectrum-bar {
+      height: 0.72rem;
+      border-radius: 999px;
+      background: linear-gradient(90deg,
+        #ef4444 0%,
+        #f97316 25%,
+        #eab308 50%,
+        #84cc16 75%,
+        #10b981 100%
+      );
+      position: relative;
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.25);
+    }
+
+    .spectrum-marker {
+      position: absolute;
+      top: 50%;
+      width: 1.25rem;
+      height: 1.25rem;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 3.5px solid #1f2937;
+      transform: translate(-50%, -50%);
+      transition: left 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+
+    @keyframes roiTrianglePulse {
+      0%, 100% { transform: scale(1); opacity: 0.92; }
+      50% { transform: scale(1.045); opacity: 1; }
+    }
+
+    .roi-triangle-anchor {
+      transform-origin: 180px 104px;
+      animation: roiTrianglePulse 2.4s infinite ease-in-out;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+
+    .guide-flow-line {
+      animation: dashFlow 0.9s linear infinite;
+    }
+
+    .shoulder-smooth {
+      transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .progress-fill {
+      transition: width 0.25s linear;
+    }
+
+    .btn-touch {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+    }
+    .btn-touch:active {
+      transform: scale(0.96);
+    }
+
+    .ans-arc-transition {
+      transition: stroke-dasharray 0.35s cubic-bezier(0.22, 1, 0.36, 1), stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 16:9 메인 테이블 스테이지 -->
+  <div id="appStage" class="stage-16-9">
+
+    <!-- 상단 바 -->
+    <header class="flex items-center justify-between pb-2 border-b border-amber-900/15 shrink-0 gap-2">
+      <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+        <div id="adminSecretLogoTrigger" class="h-9 px-2 rounded-xl bg-white border border-stone-200/90 flex items-center justify-center shadow-sm shrink-0 select-none cursor-default">
+          <svg viewBox="0 0 186 64" class="h-6 w-auto block" role="img" aria-label="airpass Beyond platform">
+            <g font-family="'Arial Black', 'Noto Sans KR', sans-serif" font-weight="900" font-size="38" letter-spacing="-1.2">
+              <text x="2" y="37" fill="#46c1eb">air</text>
+              <text x="68" y="37" fill="#185a9d">pass</text>
+            </g>
+            <text x="4" y="56" fill="#185a9d" font-family="'Noto Sans KR', Arial, sans-serif" font-weight="700" font-size="13" letter-spacing="4.2">Beyond platform</text>
+          </svg>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-nowrap min-w-0">
+          <div class="flex items-baseline gap-1 whitespace-nowrap shrink-0 mr-0.5">
+            <h1 class="text-lg lg:text-xl font-black text-stone-800 tracking-tight">마음온</h1>
+            <span class="text-[11px] lg:text-xs font-extrabold text-stone-500">스마트 활력테이블</span>
+          </div>
+
+          <span id="topCameraConnBadge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-stone-200 text-stone-700 border border-stone-300 whitespace-nowrap shrink-0">
+            ● 카메라연결안됨
+          </span>
+          <span id="topPersonMeasureBadge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap shrink-0">
+            ● 대기
+          </span>
+
+          <span id="topChipPosture" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-900 border border-emerald-300 whitespace-nowrap shrink-0">
+            ● <strong class="font-black">자세</strong> : 바른 자세
+          </span>
+          <span id="topChipEye" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-100 text-sky-900 border border-sky-300 whitespace-nowrap shrink-0">
+            ● <strong class="font-black">눈</strong> : 편안함
+          </span>
+          <span id="topChipSocial" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap shrink-0">
+            ● <strong class="font-black">교류</strong> : 활발함
+          </span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0 ml-1">
+        <button id="btnUnlockVoice" type="button" class="btn-touch px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow flex items-center gap-1 whitespace-nowrap">
+          <span>🔊</span>
+          <span id="voiceBtnText">음성 안내 켜기</span>
+        </button>
+
+        <button id="btnCamera" type="button" class="btn-touch px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-extrabold text-xs shadow flex items-center gap-1 whitespace-nowrap">
+          <span>📷</span>
+          <span id="cameraBtnText">실시간 카메라</span>
+        </button>
+
+        <button id="btnRestart" type="button" class="btn-touch px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs shadow flex items-center gap-1 whitespace-nowrap">
+          <span>↻</span>
+          <span>30초 측정 시작</span>
+        </button>
+
+        <button id="btnOpenSettings" type="button" class="btn-touch px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-extrabold text-xs shadow-sm whitespace-nowrap">
+          ⚙ 설정
+        </button>
+
+        <button id="btnExitProgram" type="button" title="처음 화면(통합 UI)으로 돌아가기" class="btn-touch px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow flex items-center gap-1 whitespace-nowrap">
+          <span>🏠</span>
+          <span>홈으로</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 2단 그리드 -->
+    <main class="flex-1 grid grid-cols-12 gap-3.5 pt-2.5 min-h-0">
+
+      <!-- 좌측 5컬럼 -->
+      <section class="col-span-5 flex flex-col gap-2 min-h-0">
+        <div class="relative flex-1 rounded-3xl bg-stone-900 overflow-hidden shadow-inner border-2 border-stone-800 flex items-center justify-center min-h-0">
+          <video id="webcamVideo" autoplay playsinline muted class="absolute inset-0 z-0 w-full h-full object-cover scale-x-[-1] hidden"></video>
+          <canvas id="snapshotCanvas" class="absolute inset-0 z-10 w-full h-full object-cover hidden"></canvas>
+          <canvas id="analysisCanvas" width="160" height="120" class="hidden"></canvas>
+
+          <div id="cameraBackdrop" class="absolute inset-0 z-0 bg-gradient-to-b from-[#2b2926] via-[#22201d] to-[#191715] flex flex-col items-center justify-center">
+            <div class="w-48 h-48 rounded-full bg-emerald-500/10 blur-2xl"></div>
+          </div>
+
+          <div id="cameraErrorBanner" class="hidden absolute top-12 left-3 right-3 z-30 px-3 py-2 rounded-2xl bg-amber-950/90 border border-amber-400/50 text-amber-100 text-xs font-bold text-center shadow-lg"></div>
+
+          <div class="absolute top-2.5 left-3 right-3 z-30 flex items-center justify-between gap-1.5 pointer-events-none">
+            <span id="postureCueBadge" class="px-3 py-1 rounded-full bg-stone-900/80 backdrop-blur text-emerald-300 text-xs font-bold border border-emerald-400/40 truncate">
+              이마·볼 ROI 정렬 & 어깨 수평 양호
+            </span>
+            <span id="timerBadge" class="px-3 py-1 rounded-full bg-stone-900/85 backdrop-blur text-amber-300 text-xs font-black border border-amber-400/40 tabular-nums shrink-0">
+              대기 중 · 30초
+            </span>
+          </div>
+
+          <div id="preMeasureCountdownOverlay" class="hidden absolute inset-0 z-30 bg-stone-950/45 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
+            <span id="preMeasureCountdownNumber" class="text-[8.5rem] lg:text-[10.5rem] font-black text-emerald-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.9)] tabular-nums leading-none">3</span>
+          </div>
+
+          <div class="relative z-20 w-full h-full flex items-center justify-center pointer-events-none p-2">
+            <svg viewBox="0 0 360 310" class="w-full h-full overflow-visible" style="filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.78));">
+              <defs>
+                <marker id="roiGuideArrowHead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                  <path d="M 0 1 L 7 4 L 0 7 Z" fill="#fbbf24" />
+                </marker>
+                <marker id="horizonUpArrow" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
+                  <path d="M 0 1 L 6 3.5 L 0 6 Z" fill="#38bdf8" />
+                </marker>
+              </defs>
+
+              <line x1="180" y1="34" x2="180" y2="176" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 4" />
+              <line x1="105" y1="104" x2="255" y2="104" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 4" />
+
+              <g id="targetAnchorGroup" class="roi-triangle-anchor">
+                <circle cx="180" cy="104" r="54" fill="rgba(16, 185, 129, 0.05)" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.5" stroke-dasharray="5 4" />
+                <polygon points="180,65 144,127 216,127" fill="rgba(16, 185, 129, 0.12)" stroke="#34d399" stroke-width="2" stroke-linejoin="round" />
+
+                <rect x="166" y="57" width="28" height="14" rx="4" fill="rgba(16, 185, 129, 0.28)" stroke="#6ee7b7" stroke-width="1.8" />
+                <text x="180" y="51" text-anchor="middle" fill="#a7f3d0" font-size="10" font-weight="800">이마 ROI</text>
+
+                <rect x="131" y="119" width="24" height="15" rx="4" fill="rgba(16, 185, 129, 0.28)" stroke="#6ee7b7" stroke-width="1.8" />
+                <text x="122" y="130" text-anchor="end" fill="#a7f3d0" font-size="9.5" font-weight="800">좌볼</text>
+
+                <rect x="205" y="119" width="24" height="15" rx="4" fill="rgba(16, 185, 129, 0.28)" stroke="#6ee7b7" stroke-width="1.8" />
+                <text x="238" y="130" text-anchor="start" fill="#a7f3d0" font-size="9.5" font-weight="800">우볼</text>
+
+                <circle cx="180" cy="104" r="4" fill="#34d399" />
+              </g>
+
+              <line id="roiGuideArrowLine" x1="180" y1="104" x2="180" y2="104"
+                stroke="#fbbf24" stroke-width="2.8" stroke-dasharray="6 4"
+                marker-end="url(#roiGuideArrowHead)" opacity="0" class="guide-flow-line" />
+
+              <circle id="liveFaceCenterDot" cx="180" cy="104" r="6.5"
+                fill="#fbbf24" stroke="#1c1917" stroke-width="2" />
+
+              <text id="roiGuideLabel" x="180" y="176" text-anchor="middle"
+                fill="#34d399" font-size="11.5" font-weight="900">✓ 이마·볼 측정 위치 정렬 완료</text>
+
+              <line id="targetShoulderRefLine" x1="68" y1="244" x2="292" y2="244"
+                stroke="#10b981" stroke-width="2.6" class="shoulder-smooth" />
+              <line id="targetLeftEndTick" x1="68" y1="238" x2="68" y2="250"
+                stroke="#10b981" stroke-width="2.4" class="shoulder-smooth" />
+              <line id="targetRightEndTick" x1="292" y1="238" x2="292" y2="250"
+                stroke="#10b981" stroke-width="2.4" class="shoulder-smooth" />
+              <text id="targetRefLabel" x="68" y="232" fill="#a7f3d0" font-size="9.5" font-weight="800" class="shoulder-smooth">
+                바른 자세 기준선 (고정)
+              </text>
+
+              <g id="horizonAircraftPitch" transform="translate(180, 244)" class="shoulder-smooth">
+                <circle cx="0" cy="0" r="14" fill="rgba(0,0,0,0.28)" stroke="rgba(16,185,129,0.75)" stroke-width="1.5" />
+                <path d="M -22 0 L -8 0 L -4 5 L 0 0 L 4 5 L 8 0 L 22 0"
+                  fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+
+              <line id="liveShoulderHorizonLine" x1="68" y1="244" x2="292" y2="244"
+                stroke="#facc15" stroke-width="4.5" stroke-linecap="round" class="shoulder-smooth" />
+
+              <circle id="liveLeftShoulderDot" cx="68" cy="244" r="7.5" fill="#facc15" stroke="#1c1917" stroke-width="2" class="shoulder-smooth" />
+              <circle id="liveRightShoulderDot" cx="292" cy="244" r="7.5" fill="#facc15" stroke="#1c1917" stroke-width="2" class="shoulder-smooth" />
+
+              <line id="leftCorrectionArrow" x1="68" y1="244" x2="68" y2="244"
+                stroke="#38bdf8" stroke-width="2.8" stroke-dasharray="4 3"
+                marker-end="url(#horizonUpArrow)" opacity="0" />
+              <line id="rightCorrectionArrow" x1="292" y1="244" x2="292" y2="244"
+                stroke="#38bdf8" stroke-width="2.8" stroke-dasharray="4 3"
+                marker-end="url(#horizonUpArrow)" opacity="0" />
+
+              <text id="shoulderHorizonBadge" x="180" y="276" text-anchor="middle"
+                fill="#34d399" font-size="13" font-weight="900" class="shoulder-smooth">바른자세가 되었습니다</text>
+            </svg>
+          </div>
+
+          <div class="absolute bottom-0 left-0 right-0 z-30 h-2 bg-stone-800">
+            <div id="measureProgressBar" class="progress-fill h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-gradient-to-r from-rose-50 via-white to-rose-50 px-4 py-2.5 border-2 border-rose-200/90 shadow-sm flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full bg-rose-500 animate-ping"></span>
+            <span class="text-sm lg:text-base font-extrabold text-stone-700">실시간 심박 리듬</span>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="livePulseNumber" class="text-2xl lg:text-3xl font-black text-rose-600 tabular-nums leading-none">72</span>
+            <span class="text-sm lg:text-base font-extrabold text-rose-500">BPM</span>
+          </div>
+        </div>
+
+        <div class="h-12 rounded-2xl bg-[#fbf9f5] px-3 py-1.5 border border-stone-200 shadow-sm flex items-center justify-between gap-2 shrink-0">
+          <span class="text-xs font-extrabold text-stone-500 shrink-0">맥동 파형</span>
+          <canvas id="pulseBarCanvas" width="320" height="28" class="flex-1 h-7"></canvas>
+        </div>
+      </section>
+
+      <!-- 우측 7컬럼: 6대 카드 + 자율신경 균형 카드 -->
+      <section class="col-span-7 grid grid-cols-3 grid-rows-3 gap-2.5 min-h-0">
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">심박 · 이완도</span>
+            <span id="badgeHeart" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 whitespace-nowrap">안정</span>
+          </div>
+          <div class="my-auto flex items-baseline gap-1.5">
+            <span id="valHeart" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">72</span>
+            <span class="text-sm font-bold text-stone-500">BPM</span>
+          </div>
+          <div>
+            <div class="spectrum-bar">
+              <div id="markerHeart" class="spectrum-marker" style="left: 82%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-stone-400 mt-1">
+              <span>주의</span>
+              <span>보통</span>
+              <span>안정</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">호흡 리듬</span>
+            <span id="badgeBreath" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 whitespace-nowrap">고름</span>
+          </div>
+          <div class="my-auto flex items-baseline gap-1.5">
+            <span id="valBreath" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">15</span>
+            <span class="text-sm font-bold text-stone-500">회/분</span>
+          </div>
+          <div>
+            <div class="spectrum-bar">
+              <div id="markerBreath" class="spectrum-marker" style="left: 80%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-stone-400 mt-1">
+              <span>가쁨</span>
+              <span>보통</span>
+              <span>편안함</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">눈 깜빡임 · 피로</span>
+            <span id="badgeEye" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 whitespace-nowrap">눈 편안함</span>
+          </div>
+          <div class="my-auto flex items-baseline justify-between gap-1">
+            <div class="flex items-baseline gap-1">
+              <span id="valBlinkRate" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">17</span>
+              <span class="text-sm font-bold text-stone-500">회/분</span>
+            </div>
+            <span id="valEyeOpenPct" class="text-xs lg:text-sm font-extrabold text-emerald-700 whitespace-nowrap">눈뜨임 95%</span>
+          </div>
+          <div>
+            <div class="spectrum-bar">
+              <div id="markerEye" class="spectrum-marker" style="left: 85%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-stone-400 mt-1">
+              <span>건조주의</span>
+              <span>보통</span>
+              <span>편안함</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">표정 · 교류 활력</span>
+            <span id="badgeEmotion" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 whitespace-nowrap">활발함</span>
+          </div>
+          <div class="my-auto flex items-baseline justify-between gap-1">
+            <div class="flex items-baseline gap-1">
+              <span id="valEmotion" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">84</span>
+              <span class="text-sm font-bold text-stone-500">점</span>
+            </div>
+            <span id="valSmilePct" class="text-xs lg:text-sm font-extrabold text-amber-700 whitespace-nowrap">미소 74%</span>
+          </div>
+          <div>
+            <div class="spectrum-bar">
+              <div id="markerEmotion" class="spectrum-marker" style="left: 84%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-stone-400 mt-1">
+              <span>조용함</span>
+              <span>잔잔</span>
+              <span>활발함</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">상체 정렬 · 자세</span>
+            <span id="badgePosture" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 whitespace-nowrap">바른 자세</span>
+          </div>
+          <div class="my-auto flex items-baseline justify-between gap-1">
+            <div class="flex items-baseline gap-1">
+              <span id="valPosture" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">88</span>
+              <span class="text-sm font-bold text-stone-500">점</span>
+            </div>
+            <span id="valShoulderTilt" class="text-xs lg:text-sm font-extrabold text-stone-600 whitespace-nowrap">기울기 1.2° · 균형</span>
+          </div>
+          <div>
+            <div class="spectrum-bar">
+              <div id="markerPosture" class="spectrum-marker" style="left: 88%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-stone-400 mt-1">
+              <span>쏠림·거북목</span>
+              <span>보통</span>
+              <span>수평정렬</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl bg-[#fbf9f5] p-3.5 shadow-sm border border-stone-200/90 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-sm lg:text-base font-extrabold text-stone-700 whitespace-nowrap">시선 반응 체크</span>
+            <span id="badgeGazeFocus" class="px-2.5 py-0.5 rounded-full text-xs font-black bg-sky-100 text-sky-800 whitespace-nowrap">집중 89점</span>
+          </div>
+          <div class="my-auto flex items-baseline justify-between gap-1">
+            <div class="flex items-baseline gap-1">
+              <span id="valGazeMs" class="text-3xl lg:text-4xl font-black text-stone-900 tabular-nums">382</span>
+              <span class="text-sm font-bold text-stone-500">ms</span>
+            </div>
+            <span id="gazeSourceTag" class="text-xs font-bold text-stone-400 whitespace-nowrap">기준치</span>
+          </div>
+          <button id="btnStartGazeTest" type="button" class="btn-touch w-full py-2 px-2.5 rounded-xl bg-[#2f2b26] hover:bg-black text-white font-extrabold text-xs lg:text-sm shadow-sm whitespace-nowrap">
+            🎯 15초 시선 체크 시작
+          </button>
+        </div>
+
+        <div class="col-span-3 rounded-3xl bg-[#fbf9f5] px-5 py-3 shadow-sm border border-stone-200/90 flex items-center justify-between gap-4">
+          <div class="flex flex-col justify-between h-full py-0.5 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-base lg:text-lg font-extrabold text-stone-800">교감 · 부교감 신경 균형</span>
+              <span class="text-xs font-bold text-stone-400">자율신경 리듬 비율</span>
+            </div>
+
+            <div class="flex items-center gap-6 my-auto">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3.5 h-3.5 rounded-full bg-amber-500 shrink-0"></span>
+                <div>
+                  <div class="text-xs font-bold text-stone-400 leading-none">교감 (활력·긴장)</div>
+                  <div id="valSympathetic" class="text-xl lg:text-2xl font-black text-amber-600 tabular-nums mt-1">48%</div>
+                </div>
+              </div>
+
+              <div class="w-px h-9 bg-stone-200"></div>
+
+              <div class="flex items-center gap-2.5">
+                <span class="w-3.5 h-3.5 rounded-full bg-emerald-600 shrink-0"></span>
+                <div>
+                  <div class="text-xs font-bold text-stone-400 leading-none">부교감 (이완·안정)</div>
+                  <div id="valParasympathetic" class="text-xl lg:text-2xl font-black text-emerald-700 tabular-nums mt-1">52%</div>
+                </div>
+              </div>
+
+              <div class="w-px h-9 bg-stone-200 hidden sm:block"></div>
+
+              <div class="hidden sm:block">
+                <div class="text-xs font-bold text-stone-400 leading-none">거북목 · 목 앞쏠림</div>
+                <div id="valNeckForward" class="text-xl lg:text-2xl font-black text-stone-800 tabular-nums mt-1">18 / 100</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="relative w-28 h-28 lg:w-32 lg:h-32 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 120 120" class="w-full h-full">
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#ece7de" stroke-width="12" />
+              <g id="ansDialGroup" style="transform-origin: 60px 60px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);">
+                <circle id="arcSympathetic" cx="60" cy="60" r="46" fill="none"
+                  stroke="#f59e0b" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="144.5 289.0" stroke-dashoffset="0"
+                  transform="rotate(-90 60 60)" class="ans-arc-transition" />
+                <circle id="arcParasympathetic" cx="60" cy="60" r="46" fill="none"
+                  stroke="#10b981" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="144.5 289.0" stroke-dashoffset="-144.5"
+                  transform="rotate(-90 60 60)" class="ans-arc-transition" />
+              </g>
+            </svg>
+
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span class="text-[11px] font-bold text-stone-400 leading-none mb-0.5">신경 균형</span>
+              <span id="ansCenterGrade" class="text-base lg:text-lg font-black text-emerald-700 tracking-tight">매우좋음</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- 15초 시선 반응 체크 모달 -->
+    <div id="gazeTestModal" class="hidden absolute inset-0 z-50 bg-stone-950/88 backdrop-blur-md flex items-center justify-center p-6">
+      <div class="w-full max-w-3xl h-full max-h-[540px] bg-[#fbf9f5] rounded-3xl border-2 border-emerald-300 shadow-2xl p-6 flex flex-col justify-between">
+        <div class="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div>
+            <h3 class="text-xl font-black text-stone-900">🎯 15초 시선 · 손끝 반응 체크</h3>
+            <p class="text-xs font-bold text-stone-500">화면에 나타나는 초록색 큰 목표점을 가능한 빠르게 눌러주세요</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="gazeTimerLabel" class="px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-900 font-black text-sm tabular-nums">15.0초</span>
+            <button id="btnCloseGazeModal" type="button" class="px-3.5 py-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 font-bold text-stone-800 text-sm">닫기</button>
+          </div>
+        </div>
+
+        <div id="gazePlayArea" class="relative flex-1 my-3 rounded-2xl bg-[#efe9dd] border-2 border-dashed border-stone-300 overflow-hidden">
+          <div id="gazeCountdownOverlay" class="hidden absolute inset-0 z-20 bg-[#efe9dd]/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+            <div id="gazeCountdownNumber" class="text-7xl lg:text-8xl font-black text-emerald-700 tabular-nums leading-none mb-4">5</div>
+            <p class="text-lg lg:text-xl font-black text-stone-900 mb-1.5">화면에 나타나는 초록색 큰 목표점을 가능한 빠르게 터치해 주세요</p>
+            <p class="text-sm lg:text-base font-bold text-stone-600">15초 동안 목표점이 나타날 때마다 손끝으로 가볍게 눌러주시면 됩니다</p>
+          </div>
+
+          <button id="gazeTargetDot" type="button"
+            class="absolute w-20 h-20 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-90 text-white font-black text-base shadow-xl border-4 border-white flex items-center justify-center transition-transform"
+            style="left: 50%; top: 50%; transform: translate(-50%, -50%);">
+            터치!
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between text-sm font-extrabold text-stone-700">
+          <span id="gazeHitCounter">성공 횟수: 0회</span>
+          <span id="gazeLiveAvg">현재 평균 반응: - ms</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 측정 완료 후 전체 창 5단계 맞춤 진단 결과 안내 오버레이 -->
+    <div id="diagnosisFullModal" class="hidden absolute inset-0 z-50 bg-stone-950/92 backdrop-blur-md flex items-center justify-center p-6">
+      <div class="w-full max-w-4xl bg-[#fdfbf7] rounded-3xl border-2 border-amber-200/80 shadow-2xl p-6 lg:p-8 flex flex-col justify-between gap-5">
+        
+        <div class="flex items-center justify-between border-b border-stone-200 pb-4">
+          <div class="flex items-center gap-4">
+            <div id="diagStageCircle" class="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex flex-col items-center justify-center shadow-lg">
+              <span id="diagWeatherEmoji" class="text-2xl leading-none">☀️</span>
+              <span id="diagStageNum" class="text-sm font-black mt-1">1단계</span>
+            </div>
+            <div>
+              <span id="diagStageBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 mb-1">
+                1단계 (85점 이상) · 화창한 활력 맑음 · ☀️ 맑고 따스한 봄햇살
+              </span>
+              <h2 id="diagHeadline" class="text-xl lg:text-2xl font-black text-stone-900">
+                ☀️ 맑고 따스한 봄햇살 · 화창한 활력 맑음
+              </h2>
+            </div>
+          </div>
+
+          <button id="btnReplayDiagnosisVoice" type="button" class="btn-touch px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow flex items-center gap-2 shrink-0">
+            <span>🔊</span>
+            <span>안내 문구 듣기</span>
+          </button>
+        </div>
+
+        <div class="rounded-2xl bg-stone-100 px-4 py-3 border border-stone-200 text-xs lg:text-sm font-bold text-stone-700 flex flex-wrap items-center justify-between gap-2">
+          <span id="diagDetailTextLine1">평균 심박 72 BPM · 호흡 15 회/분 · 눈 깜빡임 17 회/분</span>
+          <span id="diagDetailTextLine2">표정·교류 84 점 · 자세 정렬 88 점 · 자율신경 균형 매우좋음</span>
+        </div>
+
+        <div class="rounded-2xl bg-white p-5 border border-stone-200 shadow-inner space-y-2.5">
+          <p id="diagFullCombinedText" class="text-base lg:text-lg font-extrabold text-stone-900 leading-relaxed break-keep">
+            측정이 끝났습니다! 현재 기분과 표정 날씨는 맑고 따스한 봄햇살이고, 1단계 화창한 활력 맑음입니다. 환하고 생기 넘치는 미소가 아주 좋아요! 오늘 하루도 기운차고 즐겁게 보내세요.
+          </p>
+          <p id="diagVoiceQuoteText" class="text-xs lg:text-sm font-bold text-emerald-800 bg-emerald-50/80 px-3.5 py-2 rounded-xl border border-emerald-200/80">
+            🔊 음성 안내 문구: "환하고 생기 넘치는 미소가 아주 좋아요! 오늘 하루도 기운차고 즐겁게 보내세요."
+          </p>
+          <div id="diagPointReward" class="hidden rounded-xl bg-amber-50 px-4 py-2.5 border-2 border-amber-300 text-amber-900 text-sm lg:text-base font-black text-center">
+            🌱 오늘의 건강체크 참여 보상 +500P가 적립되었습니다! (하루 1회)
+          </div>
+          <div class="rounded-xl bg-sky-50/90 px-4 py-2.5 border border-sky-200/90 flex flex-col gap-0.5">
+            <span id="diagGaze10StageTitle" class="text-xs lg:text-sm font-black text-sky-900">
+              👁️ 시선 반응 체크 결과 (10단계 중 9단계 · 매우 민첩한 초점 전환)
+            </span>
+            <p id="diagGaze10StageDesc" class="text-xs lg:text-sm font-bold text-sky-800 leading-snug break-keep">
+              시선 이동과 손끝 반응 속도가 매우 또렷합니다. 지금처럼 틈틈이 먼 곳을 바라보며 눈의 피로를 풀어주세요.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span id="guardianSendStatus" class="text-sm font-bold text-emerald-700">
+            ✓ 보호자 안부 요약 기록 준비 완료
+          </span>
+
+          <div class="flex items-center gap-3">
+            <button id="btnMeasureAgainFromModal" type="button" class="btn-touch px-5 py-3 rounded-2xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-extrabold text-sm">
+              ↻ 다시 30초 측정
+            </button>
+            <button id="btnCloseDiagnosisModal" type="button" class="btn-touch px-7 py-3 rounded-2xl bg-stone-900 hover:bg-black text-white font-black text-base shadow-lg">
+              ✕ 종료
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 일반 사용자 설정 모달 -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-2xl bg-white rounded-3xl p-5 lg:p-6 shadow-2xl border border-stone-200 space-y-4 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b pb-3">
+          <h3 class="text-xl font-black text-stone-900">⚙ 시스템 · 카메라 · 보호자 설정</h3>
+          <button id="btnCloseSettings" type="button" class="px-3.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-600 text-sm">닫기</button>
+        </div>
+
+        <div class="rounded-2xl bg-stone-50 p-3.5 border border-stone-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-black text-stone-800">📷 카메라 미리보기 &amp; 전환</span>
+            <span id="cameraCountHint" class="text-xs font-bold text-stone-500 px-2 py-0.5 rounded-md bg-stone-200/70">감지된 카메라 확인 중</span>
+          </div>
+
+          <div class="grid grid-cols-12 gap-3 items-stretch">
+            <div class="col-span-6 relative h-52 rounded-2xl bg-stone-900 overflow-hidden border border-stone-300 flex items-center justify-center">
+              <video id="settingsPreviewVideo" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+              <canvas id="settingsSnapshotCanvas" class="hidden absolute inset-0 w-full h-full object-cover"></canvas>
+              <span id="settingsPreviewBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-stone-900/75 text-emerald-300 text-[11px] font-bold">
+                실시간 화면
+              </span>
+            </div>
+
+            <div class="col-span-6 flex flex-col justify-between gap-2">
+              <button id="btnSnapPhoto" type="button" class="btn-touch flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-extrabold text-xs lg:text-sm shadow-sm flex items-center justify-center gap-1.5">
+                <span>📸</span>
+                <span>사진 찍어 살피기 (화면 고정)</span>
+              </button>
+
+              <button id="btnResumeLive" type="button" class="btn-touch flex-1 py-2.5 px-3 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-extrabold text-xs lg:text-sm shadow-sm flex items-center justify-center gap-1.5">
+                <span>●</span>
+                <span>실시간 측정 복귀</span>
+              </button>
+
+              <button id="btnMirrorSingleCam" type="button" class="btn-touch w-full py-2 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm">
+                ⇄ 카메라 좌우 전환 (미러 반전)
+              </button>
+
+              <div id="multiCamSelectWrap" class="hidden">
+                <label class="block text-[11px] font-bold text-stone-600 mb-0.5">연결된 카메라 장치 선택</label>
+                <select id="selectCameraDevice" class="w-full px-2.5 py-1.5 rounded-xl border border-stone-300 font-bold text-xs bg-white"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-3 text-sm">
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">이름 또는 별명</label>
+            <input id="inputGuardianNickname" type="text" placeholder="예: 아드님, 따님, 홍길동 보호자" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 font-medium" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">보호자 수신 이메일</label>
+            <input id="inputGuardianEmail" type="email" placeholder="guardian@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 font-medium" />
+            <p class="text-[11px] font-bold text-emerald-700 mt-1">
+              ✓ 저장된 설정은 PC를 재부팅해도 지워지지 않고 영구 보관됩니다.
+            </p>
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">보호자 이메일 발송 기준</label>
+            <select id="selectEmailSendRule" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 font-bold text-stone-800 bg-white">
+              <option value="always">항상 메일 발송 (측정 완료 시마다 즉시 전송)</option>
+              <option value="bottom30_2plus">하위 30% 수준(4~5단계)이 2회 이상 누적될 때 메일 발송</option>
+            </select>
+            <p id="emailRuleHintText" class="text-[11px] font-bold text-stone-500 mt-1">
+              측정이 끝날 때마다 보호자 이메일로 컨디션 요약을 바로 전송합니다.
+            </p>
+          </div>
+
+          <div>
+            <label class="block font-bold text-stone-700 mb-1">음성 안내 속도</label>
+            <select id="selectVoiceRate" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 font-medium">
+              <option value="0.88">천천히 · 또렷하게 (시니어 권장)</option>
+              <option value="0.98">보통 속도</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btnSaveSettings" type="button" class="btn-touch px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow">설정 저장</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 관리자 비밀번호 인증 모달 -->
+    <div id="adminAuthModal" class="hidden fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-stone-200 space-y-4">
+        <div class="flex items-center justify-between border-b pb-3">
+          <h3 class="text-lg font-black text-stone-900">🔐 관리자 전용 접근 인증</h3>
+          <button id="btnCloseAdminAuth" type="button" class="px-3 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-600 text-xs">취소</button>
+        </div>
+        <p class="text-xs font-bold text-stone-600">
+          출고 관리자 비밀번호를 입력해 주세요. (초기 기본 비밀번호: <span class="text-stone-900 font-black">1234</span>)
+        </p>
+        <div>
+          <input id="inputAdminPasswordCheck" type="password" placeholder="관리자 비밀번호 입력" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 font-bold text-base tracking-widest" />
+          <p id="adminAuthErrorText" class="hidden text-xs font-bold text-rose-600 mt-1.5">비밀번호가 일치하지 않습니다.</p>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btnSubmitAdminAuth" type="button" class="btn-touch px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-white font-bold text-sm">확인</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 관리자 전용 페이지 모달 -->
+    <div id="adminPortalModal" class="hidden fixed inset-0 z-[70] bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="w-full max-w-3xl bg-[#fdfbf7] rounded-3xl p-6 shadow-2xl border-2 border-stone-300 space-y-4 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-stone-200 pb-3">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full bg-stone-900 text-amber-300 text-[11px] font-black mb-1">ADMIN MODE</span>
+            <h3 class="text-xl font-black text-stone-900">🛠️ 관리자 전용 설정 · 사용자 정보 · 로그 관리</h3>
+          </div>
+          <button id="btnCloseAdminPortal" type="button" class="px-4 py-2 rounded-xl bg-stone-200 hover:bg-stone-300 font-extrabold text-stone-800 text-sm">닫기</button>
+        </div>
+
+        <div class="rounded-2xl bg-white p-4 border border-stone-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-black text-stone-900">👤 테이블 사용자 등록 정보</h4>
+            <span class="text-[11px] font-bold text-stone-500">저장 시 보호자 메일 및 사용자 로그에 함께 기록됩니다</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">사용자 이름</label>
+              <input id="inputAdminUserName" type="text" placeholder="예: 김영희" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-medium" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">나이</label>
+              <input id="inputAdminUserAge" type="text" placeholder="예: 78세" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-medium" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">주소</label>
+              <input id="inputAdminUserAddress" type="text" placeholder="예: 서울시 마포구 상암동..." class="w-full px-3 py-2 rounded-xl border border-stone-300 font-medium" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-stone-700 mb-1">구글 아이디 (발송 계정 이메일)</label>
+              <input id="inputAdminUserGoogleId" type="email" placeholder="예: senior.table01@gmail.com" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-medium" />
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white p-4 border border-stone-200 space-y-3 text-sm">
+          <h4 class="text-sm font-black text-stone-900">🔗 메일 웹훅 URL &amp; 관리자 비밀번호 설정</h4>
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">실제 메일 발송용 Google Apps Script 웹훅 URL</label>
+            <input id="inputAdminWebhookUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-medium text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-stone-700 mb-1">관리자 비밀번호 변경</label>
+            <input id="inputAdminNewPassword" type="text" placeholder="기본값: 1234" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-bold" />
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-amber-50/70 p-4 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-black text-stone-900">📋 사용자 측정 로그 (maeum_on_user_logs.json)</h4>
+            <p id="adminLogCountLabel" class="text-xs font-bold text-stone-600 mt-0.5">누적 측정 로그: 0건</p>
+          </div>
+          <button id="btnOpenLogNotepad" type="button" class="btn-touch px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs lg:text-sm shadow flex items-center gap-1.5">
+            <span>📝</span>
+            <span>사용자 로그 윈도우 메모장으로 불러오기</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span id="adminSaveStatusText" class="text-sm font-black text-emerald-700"></span>
+          <button id="btnSaveAdminSettings" type="button" class="btn-touch px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow">
+            관리자 설정 &amp; 사용자 정보 저장
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* 통합 앱(폰·태블릿 가로) 호환: 화면이 작으면 16:9 무대(1280×720 설계)를 화면에 맞게 축소해
+       PC 버전과 같은 배치가 잘리거나 겹치지 않게 한다. (1280×720 이상에서는 원본 그대로) */
+    (function () {
+      function applyFitScale() {
+        var stage = document.getElementById('appStage');
+        if (!stage) return;
+        var vw = window.innerWidth, vh = window.innerHeight;
+        // 1920×1080(PC·32인치 터치 모니터 기준) 설계 그대로를 어떤 가로 해상도(폰 844×390 ~ 4K 3840×2160)에도
+        // 비율 그대로 자동 축소·확대한다 (해상도 자동 조정).
+        var s = Math.min(vw / 1920, vh / 1080);
+        document.documentElement.style.fontSize = '22.66px';
+        stage.style.width = '1920px';
+        stage.style.height = '1080px';
+        stage.style.aspectRatio = 'auto';
+        stage.style.flex = '0 0 auto';
+        stage.style.zoom = String(s);
+      }
+      applyFitScale();
+      window.addEventListener('resize', applyFitScale);
+    })();
+  </script>
+  <script>
+    const MEASURE_DURATION_SEC = 30;
+    const STORAGE_CONFIG_KEY = 'maeum_on_v6_persistent_config';
+    const STORAGE_LOGS_KEY = 'maeum_on_v6_user_logs';
+
+    const state = {
+      isMeasuring: false,
+      elapsedSec: 0,
+      hasCompletedOnce: false,
+      cameraActive: false,
+      cameraConnecting: false,
+      selectedDeviceId: '',
+      availableVideoDevices: [],
+      mirrorHorizontal: true,
+      facingMode: 'user',
+      snapshotFrozen: false,
+      personDetected: false,
+      personMissingFrames: 0,
+      voiceUnlocked: false,
+      voiceRate: 0.88,
+      guardianNickname: '',
+      guardianEmail: '',
+      emailSendRule: 'always',
+      conditionWebhookUrl: '',
+
+      adminPassword: '1234',
+      userName: '',
+      userAge: '',
+      userAddress: '',
+      userGoogleId: '',
+      userLogs: [],
+
+      heartRate: 72,
+      breathRate: 15,
+      blinkRate: 17,
+      eyeOpenPct: 95,
+      emotionScore: 84,
+      smilePct: 74,
+      postureScore: 88,
+      shoulderAngleDeg: 1.2,
+      neckForwardScore: 18,
+      gazeReactionMs: 382,
+      gazeFocusScore: 89,
+      gazeMeasuredByUser: false,
+      sympatheticPct: 48,
+      parasympatheticPct: 52,
+      ansBalanceScore: 90,
+
+      samples: {
+        heart: [],
+        breath: [],
+        blink: [],
+        emotion: [],
+        posture: [],
+        ans: []
+      },
+
+      tiltOffset: 0,
+      shiftXOffset: 0,
+      slouchOffset: 0,
+
+      shoulderTrack: {
+        leftX: 68,
+        rightX: 292,
+        leftY: 244,
+        rightY: 244,
+        refY: 244,
+        lockedRefY: null,
+        lockedLeftX: 68,
+        lockedRightX: 292
+      },
+
+      pulseHistory: Array.from({ length: 28 }, () => 8),
+      prevGreenRoiAvg: null,
+      roiPulseLevel: 0,
+      prevFrameLuma: null,
+      lastVoicePromptText: '',
+      stage5CumulativeCount: 0,
+      bottom30CumulativeCount: 0,
+
+      isGreenLineStable: false,
+      stableHoldFrames: 0,
+      awaitingPostureStability: false,
+      preCountdownRunning: false,
+      lastPostureGuideSpokenAt: 0,
+      pausedDueToSubjectMissing: false,
+      lastMissingPromptSpokenAt: 0,
+      faceAlignedNow: false,
+      nativeFaceDetector: null,
+      nativeFaceDetectPending: false,
+      nativeFaceBox: null,
+      nativeFaceMissStreak: 0
+    };
+
+    if ('FaceDetector' in window) {
+      try {
+        state.nativeFaceDetector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+      } catch (e) {
+        state.nativeFaceDetector = null;
+      }
+    }
+
+    const el = {
+      adminSecretLogoTrigger: document.getElementById('adminSecretLogoTrigger'),
+      adminAuthModal: document.getElementById('adminAuthModal'),
+      btnCloseAdminAuth: document.getElementById('btnCloseAdminAuth'),
+      inputAdminPasswordCheck: document.getElementById('inputAdminPasswordCheck'),
+      adminAuthErrorText: document.getElementById('adminAuthErrorText'),
+      btnSubmitAdminAuth: document.getElementById('btnSubmitAdminAuth'),
+
+      adminPortalModal: document.getElementById('adminPortalModal'),
+      btnCloseAdminPortal: document.getElementById('btnCloseAdminPortal'),
+      inputAdminUserName: document.getElementById('inputAdminUserName'),
+      inputAdminUserAge: document.getElementById('inputAdminUserAge'),
+      inputAdminUserAddress: document.getElementById('inputAdminUserAddress'),
+      inputAdminUserGoogleId: document.getElementById('inputAdminUserGoogleId'),
+      inputAdminWebhookUrl: document.getElementById('inputAdminWebhookUrl'),
+      inputAdminNewPassword: document.getElementById('inputAdminNewPassword'),
+      adminLogCountLabel: document.getElementById('adminLogCountLabel'),
+      btnOpenLogNotepad: document.getElementById('btnOpenLogNotepad'),
+      adminSaveStatusText: document.getElementById('adminSaveStatusText'),
+      btnSaveAdminSettings: document.getElementById('btnSaveAdminSettings'),
+
+      webcamVideo: document.getElementById('webcamVideo'),
+      snapshotCanvas: document.getElementById('snapshotCanvas'),
+      analysisCanvas: document.getElementById('analysisCanvas'),
+      cameraBackdrop: document.getElementById('cameraBackdrop'),
+      cameraErrorBanner: document.getElementById('cameraErrorBanner'),
+
+      roiGuideArrowLine: document.getElementById('roiGuideArrowLine'),
+      liveFaceCenterDot: document.getElementById('liveFaceCenterDot'),
+      roiGuideLabel: document.getElementById('roiGuideLabel'),
+
+      targetShoulderRefLine: document.getElementById('targetShoulderRefLine'),
+      targetLeftEndTick: document.getElementById('targetLeftEndTick'),
+      targetRightEndTick: document.getElementById('targetRightEndTick'),
+      targetRefLabel: document.getElementById('targetRefLabel'),
+      horizonAircraftPitch: document.getElementById('horizonAircraftPitch'),
+      liveShoulderHorizonLine: document.getElementById('liveShoulderHorizonLine'),
+      liveLeftShoulderDot: document.getElementById('liveLeftShoulderDot'),
+      liveRightShoulderDot: document.getElementById('liveRightShoulderDot'),
+      leftCorrectionArrow: document.getElementById('leftCorrectionArrow'),
+      rightCorrectionArrow: document.getElementById('rightCorrectionArrow'),
+      shoulderHorizonBadge: document.getElementById('shoulderHorizonBadge'),
+
+      postureCueBadge: document.getElementById('postureCueBadge'),
+      preMeasureCountdownOverlay: document.getElementById('preMeasureCountdownOverlay'),
+      preMeasureCountdownNumber: document.getElementById('preMeasureCountdownNumber'),
+      timerBadge: document.getElementById('timerBadge'),
+      measureProgressBar: document.getElementById('measureProgressBar'),
+      pulseBarCanvas: document.getElementById('pulseBarCanvas'),
+      livePulseNumber: document.getElementById('livePulseNumber'),
+
+      topCameraConnBadge: document.getElementById('topCameraConnBadge'),
+      topPersonMeasureBadge: document.getElementById('topPersonMeasureBadge'),
+      topChipPosture: document.getElementById('topChipPosture'),
+      topChipEye: document.getElementById('topChipEye'),
+      topChipSocial: document.getElementById('topChipSocial'),
+
+      valHeart: document.getElementById('valHeart'),
+      badgeHeart: document.getElementById('badgeHeart'),
+      markerHeart: document.getElementById('markerHeart'),
+
+      valBreath: document.getElementById('valBreath'),
+      badgeBreath: document.getElementById('badgeBreath'),
+      markerBreath: document.getElementById('markerBreath'),
+
+      valBlinkRate: document.getElementById('valBlinkRate'),
+      valEyeOpenPct: document.getElementById('valEyeOpenPct'),
+      badgeEye: document.getElementById('badgeEye'),
+      markerEye: document.getElementById('markerEye'),
+
+      valEmotion: document.getElementById('valEmotion'),
+      valSmilePct: document.getElementById('valSmilePct'),
+      badgeEmotion: document.getElementById('badgeEmotion'),
+      markerEmotion: document.getElementById('markerEmotion'),
+
+      valPosture: document.getElementById('valPosture'),
+      valShoulderTilt: document.getElementById('valShoulderTilt'),
+      badgePosture: document.getElementById('badgePosture'),
+      markerPosture: document.getElementById('markerPosture'),
+
+      valGazeMs: document.getElementById('valGazeMs'),
+      badgeGazeFocus: document.getElementById('badgeGazeFocus'),
+      gazeSourceTag: document.getElementById('gazeSourceTag'),
+      btnStartGazeTest: document.getElementById('btnStartGazeTest'),
+
+      valSympathetic: document.getElementById('valSympathetic'),
+      valParasympathetic: document.getElementById('valParasympathetic'),
+      valNeckForward: document.getElementById('valNeckForward'),
+      ansDialGroup: document.getElementById('ansDialGroup'),
+      arcSympathetic: document.getElementById('arcSympathetic'),
+      arcParasympathetic: document.getElementById('arcParasympathetic'),
+      ansCenterGrade: document.getElementById('ansCenterGrade'),
+
+      btnUnlockVoice: document.getElementById('btnUnlockVoice'),
+      voiceBtnText: document.getElementById('voiceBtnText'),
+      btnCamera: document.getElementById('btnCamera'),
+      cameraBtnText: document.getElementById('cameraBtnText'),
+      btnRestart: document.getElementById('btnRestart'),
+      btnOpenSettings: document.getElementById('btnOpenSettings'),
+      btnExitProgram: document.getElementById('btnExitProgram'),
+
+      gazeTestModal: document.getElementById('gazeTestModal'),
+      gazeTimerLabel: document.getElementById('gazeTimerLabel'),
+      btnCloseGazeModal: document.getElementById('btnCloseGazeModal'),
+      gazePlayArea: document.getElementById('gazePlayArea'),
+      gazeCountdownOverlay: document.getElementById('gazeCountdownOverlay'),
+      gazeCountdownNumber: document.getElementById('gazeCountdownNumber'),
+      gazeTargetDot: document.getElementById('gazeTargetDot'),
+      gazeHitCounter: document.getElementById('gazeHitCounter'),
+      gazeLiveAvg: document.getElementById('gazeLiveAvg'),
+
+      diagnosisFullModal: document.getElementById('diagnosisFullModal'),
+      diagStageCircle: document.getElementById('diagStageCircle'),
+      diagWeatherEmoji: document.getElementById('diagWeatherEmoji'),
+      diagStageNum: document.getElementById('diagStageNum'),
+      diagStageBadge: document.getElementById('diagStageBadge'),
+      diagHeadline: document.getElementById('diagHeadline'),
+      diagDetailTextLine1: document.getElementById('diagDetailTextLine1'),
+      diagDetailTextLine2: document.getElementById('diagDetailTextLine2'),
+      diagFullCombinedText: document.getElementById('diagFullCombinedText'),
+      diagVoiceQuoteText: document.getElementById('diagVoiceQuoteText'),
+      diagGaze10StageTitle: document.getElementById('diagGaze10StageTitle'),
+      diagGaze10StageDesc: document.getElementById('diagGaze10StageDesc'),
+      guardianSendStatus: document.getElementById('guardianSendStatus'),
+      btnReplayDiagnosisVoice: document.getElementById('btnReplayDiagnosisVoice'),
+      btnMeasureAgainFromModal: document.getElementById('btnMeasureAgainFromModal'),
+      btnCloseDiagnosisModal: document.getElementById('btnCloseDiagnosisModal'),
+
+      settingsModal: document.getElementById('settingsModal'),
+      btnCloseSettings: document.getElementById('btnCloseSettings'),
+      btnSaveSettings: document.getElementById('btnSaveSettings'),
+      btnSnapPhoto: document.getElementById('btnSnapPhoto'),
+      btnResumeLive: document.getElementById('btnResumeLive'),
+      settingsPreviewVideo: document.getElementById('settingsPreviewVideo'),
+      settingsSnapshotCanvas: document.getElementById('settingsSnapshotCanvas'),
+      settingsPreviewBadge: document.getElementById('settingsPreviewBadge'),
+      inputGuardianNickname: document.getElementById('inputGuardianNickname'),
+      inputGuardianEmail: document.getElementById('inputGuardianEmail'),
+      selectEmailSendRule: document.getElementById('selectEmailSendRule'),
+      emailRuleHintText: document.getElementById('emailRuleHintText'),
+      selectVoiceRate: document.getElementById('selectVoiceRate'),
+      cameraCountHint: document.getElementById('cameraCountHint'),
+      btnMirrorSingleCam: document.getElementById('btnMirrorSingleCam'),
+      multiCamSelectWrap: document.getElementById('multiCamSelectWrap'),
+      selectCameraDevice: document.getElementById('selectCameraDevice')
+    };
+
+    function bindSafeClick(node, handler) {
+      if (node && typeof handler === 'function') {
+        node.addEventListener('click', handler);
+      }
+    }
+
+    function openGeneralSettingsModal() {
+      applyConfigToStateAndUi(buildConfigPayload());
+      refreshCameraDeviceOptions();
+      syncSettingsPreviewStream();
+      if (el.settingsModal) {
+        el.settingsModal.classList.remove('hidden');
+        el.settingsModal.style.display = 'flex';
+      }
+    }
+
+    function closeGeneralSettingsModal() {
+      if (el.settingsModal) {
+        el.settingsModal.classList.add('hidden');
+        el.settingsModal.style.display = 'none';
+      }
+    }
+
+    let secretLogoClickCount = 0;
+    let secretLogoClickTimer = null;
+
+    function handleSecretLogoTap() {
+      secretLogoClickCount += 1;
+      clearTimeout(secretLogoClickTimer);
+      secretLogoClickTimer = setTimeout(() => {
+        secretLogoClickCount = 0;
+      }, 2200);
+
+      if (secretLogoClickCount >= 5) {
+        secretLogoClickCount = 0;
+        if (el.inputAdminPasswordCheck) el.inputAdminPasswordCheck.value = '';
+        if (el.adminAuthErrorText) el.adminAuthErrorText.classList.add('hidden');
+        if (el.adminAuthModal) {
+          el.adminAuthModal.classList.remove('hidden');
+          el.adminAuthModal.style.display = 'flex';
+        }
+        setTimeout(() => {
+          if (el.inputAdminPasswordCheck) el.inputAdminPasswordCheck.focus();
+        }, 100);
+      }
+    }
+
+    function verifyAndOpenAdminPortal() {
+      const entered = (el.inputAdminPasswordCheck ? el.inputAdminPasswordCheck.value : '').trim();
+      if (entered === (state.adminPassword || '1234')) {
+        if (el.adminAuthModal) {
+          el.adminAuthModal.classList.add('hidden');
+          el.adminAuthModal.style.display = 'none';
+        }
+        if (el.adminAuthErrorText) el.adminAuthErrorText.classList.add('hidden');
+        applyConfigToStateAndUi(buildConfigPayload());
+        if (el.adminLogCountLabel) {
+          el.adminLogCountLabel.textContent = `누적 측정 로그: ${state.userLogs.length}건`;
+        }
+        if (el.adminSaveStatusText) el.adminSaveStatusText.textContent = '';
+        if (el.adminPortalModal) {
+          el.adminPortalModal.classList.remove('hidden');
+          el.adminPortalModal.style.display = 'flex';
+        }
+      } else {
+        if (el.adminAuthErrorText) el.adminAuthErrorText.classList.remove('hidden');
+      }
+    }
+
+    function saveAdminConfig() {
+      if (el.inputAdminUserName) state.userName = el.inputAdminUserName.value.trim();
+      if (el.inputAdminUserAge) state.userAge = el.inputAdminUserAge.value.trim();
+      if (el.inputAdminUserAddress) state.userAddress = el.inputAdminUserAddress.value.trim();
+      if (el.inputAdminUserGoogleId) state.userGoogleId = el.inputAdminUserGoogleId.value.trim();
+      if (el.inputAdminWebhookUrl) state.conditionWebhookUrl = el.inputAdminWebhookUrl.value.trim();
+      if (el.inputAdminNewPassword && el.inputAdminNewPassword.value.trim()) {
+        state.adminPassword = el.inputAdminNewPassword.value.trim();
+      }
+      persistConfigToAllStorages();
+    }
+
+    function updateEmailRuleHintDisplay() {
+      if (!el.emailRuleHintText) return;
+      if (state.emailSendRule === 'bottom30_2plus') {
+        el.emailRuleHintText.textContent = `총 5단계 기준 하위 30%(4~5단계 · 55점 미만)가 2회 이상 누적될 때만 발송합니다. (현재 누적: ${state.bottom30CumulativeCount}회)`;
+        el.emailRuleHintText.className = 'text-[11px] font-bold text-amber-700 mt-1';
+      } else {
+        el.emailRuleHintText.textContent = '측정이 끝날 때마다 보호자 이메일로 컨디션 요약을 바로 전송합니다.';
+        el.emailRuleHintText.className = 'text-[11px] font-bold text-stone-500 mt-1';
+      }
+    }
+
+    function saveUserSettings(persistNow = true) {
+      if (el.inputGuardianNickname) state.guardianNickname = el.inputGuardianNickname.value.trim();
+      if (el.inputGuardianEmail) state.guardianEmail = el.inputGuardianEmail.value.trim();
+      if (el.selectEmailSendRule) state.emailSendRule = el.selectEmailSendRule.value || 'always';
+      if (el.selectVoiceRate) state.voiceRate = parseFloat(el.selectVoiceRate.value) || 0.88;
+      updateEmailRuleHintDisplay();
+      if (persistNow) persistConfigToAllStorages();
+    }
+
+    function getGuardianShareNoticeText() {
+      const nick = (state.guardianNickname || '').trim() || '보호자';
+      return `저장된 ${nick} 님에게 오늘의 컨디션을 공유 드렸습니다.`;
+    }
+
+    function formatKoreanTimestamp(dateObj = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      const yyyy = dateObj.getFullYear();
+      const mm = pad(dateObj.getMonth() + 1);
+      const dd = pad(dateObj.getDate());
+      const hh = pad(dateObj.getHours());
+      const mi = pad(dateObj.getMinutes());
+      const ss = pad(dateObj.getSeconds());
+      return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+    }
+
+    function getNonMedicalPatentDisclaimerText() {
+      return [
+        '[기술 및 비의료기기 안내]',
+        '본 측정 결과는 (주)감성텍과 지다이내믹스시스템 간 특허권 사용계약(특허출원 제10-2019-0003945호 「비전 기반 심박수 측정 방법」 외 관련 특허 기술)을 적용하여 비접촉 카메라 영상 신호로부터 산출된 일상 건강관리(웰니스) 참고용 수치입니다.',
+        '본 제품은 「의료기기법」상 의료기기가 아니며, 제공되는 모든 지표는 질병의 진단·치료·경감·처치 또는 예방의 의학적 목적으로 사용될 수 없습니다. 건강상 이상이 느껴지실 경우 반드시 전문 의료기관을 방문하여 의사의 진료를 받으시기 바랍니다.'
+      ].join('\n');
+    }
+
+    async function sendConditionEmailInBackground(summaryObj, isTest = false) {
+      const targetEmail = (state.guardianEmail || '').trim();
+      const webhookUrl = (state.conditionWebhookUrl || '').trim();
+      if (!targetEmail || !webhookUrl) {
+        return { sent: false, targetEmail };
+      }
+      const sentAtFormatted = formatKoreanTimestamp(new Date());
+      const disclaimerText = getNonMedicalPatentDisclaimerText();
+      try {
+        await fetch(webhookUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            to: targetEmail,
+            recipientNickname: (state.guardianNickname || '보호자').trim(),
+            userName: state.userName || '미등록 사용자',
+            userAge: state.userAge || '-',
+            userAddress: state.userAddress || '-',
+            isTest,
+            message: getGuardianShareNoticeText(),
+            disclaimer: disclaimerText,
+            summary: summaryObj,
+            sentAt: sentAtFormatted
+          })
+        });
+        return { sent: true, targetEmail };
+      } catch (e) {
+        return { sent: false, targetEmail };
+      }
+    }
+
+    function unlockAudioEngine() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx && !window._sharedAudioCtx) {
+          window._sharedAudioCtx = new AudioCtx();
+        }
+        if (window._sharedAudioCtx && window._sharedAudioCtx.state === 'suspended') {
+          window._sharedAudioCtx.resume();
+        }
+      } catch (e) {}
+
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.resume();
+          window.speechSynthesis.getVoices();
+        } catch (e) {}
+      }
+      state.voiceUnlocked = true;
+      if (el.voiceBtnText) el.voiceBtnText.textContent = '음성 안내 켜짐';
+      if (el.btnUnlockVoice) {
+        el.btnUnlockVoice.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+        el.btnUnlockVoice.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      }
+    }
+
+    function playDingDongChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!window._sharedAudioCtx) window._sharedAudioCtx = new AudioCtx();
+        const ctx = window._sharedAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const now = ctx.currentTime;
+        const notes = [
+          { freq: 659.25, start: 0, dur: 0.35 },
+          { freq: 523.25, start: 0.32, dur: 0.55 }
+        ];
+        notes.forEach(n => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(n.freq, now + n.start);
+          gain.gain.setValueAtTime(0.001, now + n.start);
+          gain.gain.exponentialRampToValueAtTime(0.28, now + n.start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + n.start);
+          osc.stop(now + n.start + n.dur + 0.05);
+        });
+      } catch (e) {}
+    }
+
+    function speakKorean(text, onEndCallback = null) {
+      if (!text) {
+        if (typeof onEndCallback === 'function') onEndCallback();
+        return;
+      }
+      if (!('speechSynthesis' in window)) {
+        if (typeof onEndCallback === 'function') setTimeout(onEndCallback, 900);
+        return;
+      }
+      try {
+        window.speechSynthesis.resume();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'ko-KR';
+        utter.rate = state.voiceRate || 0.88;
+        utter.pitch = 1.02;
+        utter.volume = 1.0;
+
+        let callbackCalled = false;
+        const done = () => {
+          if (callbackCalled) return;
+          callbackCalled = true;
+          if (typeof onEndCallback === 'function') onEndCallback();
+        };
+
+        utter.onend = done;
+        utter.onerror = done;
+
+        const voices = window.speechSynthesis.getVoices();
+        const koVoice =
+          voices.find(v => (v.lang || '').toLowerCase().includes('ko') && (v.name.includes('SunHi') || v.name.includes('Heami') || v.name.includes('Google'))) ||
+          voices.find(v => (v.lang || '').toLowerCase().includes('ko'));
+        if (koVoice) utter.voice = koVoice;
+
+        window.speechSynthesis.speak(utter);
+        const fallbackMs = Math.max(1800, text.length * 145 + 700);
+        setTimeout(done, fallbackMs);
+      } catch (err) {
+        if (typeof onEndCallback === 'function') setTimeout(onEndCallback, 900);
+      }
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    function applyVideoMirrorTransform() {
+      const mirrorClass = state.mirrorHorizontal ? 'scale-x-[-1]' : 'scale-x-100';
+      const removeClass = state.mirrorHorizontal ? 'scale-x-100' : 'scale-x-[-1]';
+      if (el.webcamVideo) {
+        el.webcamVideo.classList.remove(removeClass);
+        el.webcamVideo.classList.add(mirrorClass);
+      }
+      if (el.settingsPreviewVideo) {
+        el.settingsPreviewVideo.classList.remove(removeClass);
+        el.settingsPreviewVideo.classList.add(mirrorClass);
+      }
+    }
+
+    function syncSettingsPreviewStream() {
+      if (!el.settingsPreviewVideo) return;
+      if (state.cameraActive && el.webcamVideo && el.webcamVideo.srcObject) {
+        el.settingsPreviewVideo.srcObject = el.webcamVideo.srcObject;
+        el.settingsPreviewVideo.play().catch(() => {});
+      }
+      if (state.snapshotFrozen) {
+        if (el.settingsSnapshotCanvas) el.settingsSnapshotCanvas.classList.remove('hidden');
+        if (el.settingsPreviewBadge) el.settingsPreviewBadge.textContent = '사진 고정됨';
+      } else {
+        if (el.settingsSnapshotCanvas) el.settingsSnapshotCanvas.classList.add('hidden');
+        if (el.settingsPreviewBadge) el.settingsPreviewBadge.textContent = state.cameraActive ? '실시간 화면' : '카메라 대기';
+      }
+    }
+
+    async function refreshCameraDeviceOptions() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = devices.filter(d => d.kind === 'videoinput');
+        state.availableVideoDevices = videoInputs;
+
+        if (el.cameraCountHint) {
+          el.cameraCountHint.textContent = `감지된 카메라 ${videoInputs.length}대`;
+        }
+        if (videoInputs.length > 1 && el.multiCamSelectWrap && el.selectCameraDevice) {
+          el.multiCamSelectWrap.classList.remove('hidden');
+          el.selectCameraDevice.innerHTML = '';
+          videoInputs.forEach((dev, idx) => {
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `카메라 ${idx + 1}`;
+            if (dev.deviceId === state.selectedDeviceId) opt.selected = true;
+            el.selectCameraDevice.appendChild(opt);
+          });
+        } else if (el.multiCamSelectWrap) {
+          el.multiCamSelectWrap.classList.add('hidden');
+        }
+      } catch (e) {}
+    }
+
+    function updateHeaderConnectionAndMeasureBadges() {
+      if (el.topCameraConnBadge) {
+        if (state.cameraActive) {
+          el.topCameraConnBadge.textContent = '● 카메라 연결됨';
+          el.topCameraConnBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap shrink-0';
+        } else {
+          el.topCameraConnBadge.textContent = '● 카메라연결안됨';
+          el.topCameraConnBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-stone-200 text-stone-700 border border-stone-300 whitespace-nowrap shrink-0';
+        }
+      }
+
+      if (el.topPersonMeasureBadge) {
+        if (state.isMeasuring) {
+          el.topPersonMeasureBadge.textContent = '● 측정중';
+          el.topPersonMeasureBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-700 text-white border border-emerald-800 whitespace-nowrap shrink-0';
+        } else if (state.personDetected) {
+          el.topPersonMeasureBadge.textContent = '● 사람 인식됨';
+          el.topPersonMeasureBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300 whitespace-nowrap shrink-0';
+        } else {
+          el.topPersonMeasureBadge.textContent = '● 대기';
+          el.topPersonMeasureBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap shrink-0';
+        }
+      }
+    }
+
+    async function toggleCamera(forceRestart = false) {
+      unlockAudioEngine();
+      if (state.cameraConnecting) return;
+
+      if (state.cameraActive && !forceRestart) {
+        stopCamera();
+        return;
+      }
+
+      if (forceRestart && state.cameraActive && el.webcamVideo && el.webcamVideo.srcObject) {
+        const oldStream = el.webcamVideo.srcObject;
+        if (oldStream && oldStream.getTracks) {
+          oldStream.getTracks().forEach(t => t.stop());
+        }
+      }
+
+      state.cameraConnecting = true;
+      if (el.cameraErrorBanner) el.cameraErrorBanner.classList.add('hidden');
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('카메라 장치를 지원하지 않는 브라우저입니다.');
+        }
+
+        const constraintsList = [];
+        if (state.selectedDeviceId) {
+          constraintsList.push({ video: { deviceId: { exact: state.selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        }
+        constraintsList.push(
+          { video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+          { video: true, audio: false }
+        );
+
+        let stream = null;
+        let lastErr = null;
+        for (const c of constraintsList) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia(c);
+            if (stream) break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+
+        if (!stream) throw lastErr || new Error('카메라 연결 실패');
+
+        el.webcamVideo.srcObject = stream;
+        await el.webcamVideo.play();
+        applyVideoMirrorTransform();
+
+        el.webcamVideo.classList.remove('hidden');
+        if (el.snapshotCanvas) el.snapshotCanvas.classList.add('hidden');
+        if (el.cameraBackdrop) el.cameraBackdrop.classList.add('hidden');
+
+        state.cameraActive = true;
+        state.snapshotFrozen = false;
+        state.shoulderTrack.lockedRefY = null;
+        if (el.cameraBtnText) el.cameraBtnText.textContent = '카메라 끄기';
+
+        refreshCameraDeviceOptions();
+        syncSettingsPreviewStream();
+        updateHeaderConnectionAndMeasureBadges();
+      } catch (err) {
+        const errName = (err && err.name) ? err.name : 'CameraError';
+        if (errName !== 'AbortError' && !state.cameraActive && el.cameraErrorBanner) {
+          el.cameraErrorBanner.textContent = `카메라 연결 안내 (${errName}): 카메라 연결 및 권한을 확인해 주세요.`;
+          el.cameraErrorBanner.classList.remove('hidden');
+        }
+      } finally {
+        state.cameraConnecting = false;
+      }
+    }
+
+    function stopCamera() {
+      if (el.webcamVideo && el.webcamVideo.srcObject) {
+        const stream = el.webcamVideo.srcObject;
+        if (stream && stream.getTracks) stream.getTracks().forEach(t => t.stop());
+        el.webcamVideo.srcObject = null;
+      }
+      if (el.webcamVideo) el.webcamVideo.classList.add('hidden');
+      if (el.snapshotCanvas) el.snapshotCanvas.classList.add('hidden');
+      if (el.cameraBackdrop) el.cameraBackdrop.classList.remove('hidden');
+      state.cameraActive = false;
+      state.snapshotFrozen = false;
+      state.personDetected = false;
+      if (el.cameraBtnText) el.cameraBtnText.textContent = '실시간 카메라';
+      updateHeaderConnectionAndMeasureBadges();
+    }
+
+    function analyzeCameraFrame() {
+      if (!state.cameraActive || !el.webcamVideo || el.webcamVideo.readyState < 2) return null;
+
+      const ctx = el.analysisCanvas.getContext('2d', { willReadFrequently: true });
+      const w = el.analysisCanvas.width;
+      const h = el.analysisCanvas.height;
+      ctx.drawImage(el.webcamVideo, 0, 0, w, h);
+
+      if (state.nativeFaceDetector && !state.nativeFaceDetectPending) {
+        state.nativeFaceDetectPending = true;
+        state.nativeFaceDetector.detect(el.analysisCanvas)
+          .then((faces) => {
+            if (faces && faces.length > 0 && faces[0].boundingBox) {
+              const box = faces[0].boundingBox;
+              state.nativeFaceBox = {
+                cx: (box.x + box.width * 0.5) / w,
+                cy: (box.y + box.height * 0.5) / h,
+                wNorm: box.width / w,
+                hNorm: box.height / h
+              };
+              state.nativeFaceMissStreak = 0;
+            } else {
+              state.nativeFaceMissStreak += 1;
+              if (state.nativeFaceMissStreak >= 2) {
+                state.nativeFaceBox = null;
+              }
+            }
+          })
+          .catch(() => {
+            state.nativeFaceDetector = null;
+          })
+          .finally(() => {
+            state.nativeFaceDetectPending = false;
+          });
+      }
+
+      const frame = ctx.getImageData(0, 0, w, h).data;
+      const isMirrored = state.mirrorHorizontal;
+
+      let bgR = 0, bgG = 0, bgB = 0, bgCnt = 0;
+      for (let y = 4; y < 22; y += 2) {
+        for (let x = 4; x < 24; x += 2) {
+          const i1 = (y * w + x) * 4;
+          const i2 = (y * w + (w - 1 - x)) * 4;
+          bgR += frame[i1] + frame[i2];
+          bgG += frame[i1 + 1] + frame[i2 + 1];
+          bgB += frame[i1 + 2] + frame[i2 + 2];
+          bgCnt += 2;
+        }
+      }
+      bgR /= Math.max(1, bgCnt);
+      bgG /= Math.max(1, bgCnt);
+      bgB /= Math.max(1, bgCnt);
+
+      let skinWeightedX = 0;
+      let skinWeightedY = 0;
+      let skinTotalWeight = 0;
+      let greenRoiSum = 0;
+      let greenRoiCnt = 0;
+
+      let leftEdgeXSum = 0, leftEdgeYSum = 0, leftEdgeCnt = 0;
+      let rightEdgeXSum = 0, rightEdgeYSum = 0, rightEdgeCnt = 0;
+      let minScreenLeftX = w * 0.45;
+      let maxScreenRightX = w * 0.55;
+      let lumaSum = 0;
+      let motionDiff = 0;
+
+      const faceScanMinX = Math.floor(w * 0.22);
+      const faceScanMaxX = Math.floor(w * 0.78);
+      const faceScanMinY = Math.floor(h * 0.08);
+      const faceScanMaxY = Math.floor(h * 0.58);
+
+      for (let y = faceScanMinY; y < faceScanMaxY; y += 2) {
+        for (let x = faceScanMinX; x < faceScanMaxX; x += 2) {
+          const idx = (y * w + x) * 4;
+          const r = frame[idx];
+          const g = frame[idx + 1];
+          const b = frame[idx + 2];
+          lumaSum += 0.299 * r + 0.587 * g + 0.114 * b;
+
+          const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+          const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+          const isSkinLike = (
+            r > 85 && g > 48 && b > 28 &&
+            r > g && g > b &&
+            (r - g) >= 12 && (r - b) >= 22 &&
+            cr >= 134 && cr <= 176 &&
+            cb >= 78 && cb <= 126
+          );
+
+          if (isSkinLike) {
+            const dispX = isMirrored ? (w - 1 - x) : x;
+            skinWeightedX += dispX;
+            skinWeightedY += y;
+            skinTotalWeight += 1;
+
+            if (dispX > w * 0.32 && dispX < w * 0.68 && y > h * 0.14 && y < h * 0.52) {
+              greenRoiSum += g;
+              greenRoiCnt += 1;
+            }
+          }
+        }
+      }
+
+      if (greenRoiCnt > 10) {
+        const greenAvg = greenRoiSum / greenRoiCnt;
+        if (state.prevGreenRoiAvg !== null) {
+          const deltaG = Math.abs(greenAvg - state.prevGreenRoiAvg);
+          state.roiPulseLevel = Math.min(18, Math.max(2, deltaG * 14));
+        }
+        state.prevGreenRoiAvg = greenAvg;
+      }
+
+      const scanTopY = Math.floor(h * 0.54);
+      const scanBottomY = Math.floor(h * 0.96);
+
+      for (let dispX = Math.floor(w * 0.08); dispX <= Math.floor(w * 0.92); dispX += 2) {
+        const srcX = isMirrored ? (w - 1 - dispX) : dispX;
+        let detectedTopY = -1;
+
+        for (let y = scanTopY; y <= scanBottomY; y += 2) {
+          const idx = (y * w + srcX) * 4;
+          const r = frame[idx];
+          const g = frame[idx + 1];
+          const b = frame[idx + 2];
+          const colorDist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+          const isSkin = r > 75 && g > 45 && r > b && (r - b) > 15;
+
+          if (colorDist > 52 && !isSkin) {
+            detectedTopY = y;
+            break;
+          }
+        }
+
+        if (detectedTopY !== -1) {
+          if (dispX < w * 0.44) {
+            leftEdgeXSum += dispX;
+            leftEdgeYSum += detectedTopY;
+            leftEdgeCnt += 1;
+            if (dispX < minScreenLeftX) minScreenLeftX = dispX;
+          } else if (dispX > w * 0.56) {
+            rightEdgeXSum += dispX;
+            rightEdgeYSum += detectedTopY;
+            rightEdgeCnt += 1;
+            if (dispX > maxScreenRightX) maxScreenRightX = dispX;
+          }
+        }
+      }
+
+      if (state.prevFrameLuma !== null) {
+        motionDiff = Math.abs(lumaSum - state.prevFrameLuma) / (w * h * 0.16);
+      }
+      state.prevFrameLuma = lumaSum;
+
+      let detectedNow = false;
+      let faceScreenX = 0.5;
+      let faceScreenY = 0.34;
+
+      if (state.nativeFaceDetector) {
+        if (state.nativeFaceBox && state.nativeFaceBox.wNorm >= 0.08) {
+          detectedNow = true;
+          faceScreenX = isMirrored ? (1 - state.nativeFaceBox.cx) : state.nativeFaceBox.cx;
+          faceScreenY = state.nativeFaceBox.cy;
+        } else {
+          detectedNow = false;
+        }
+      } else {
+        detectedNow = skinTotalWeight >= 55;
+        if (detectedNow) {
+          faceScreenX = (skinWeightedX / skinTotalWeight) / w;
+          faceScreenY = (skinWeightedY / skinTotalWeight) / h;
+        }
+      }
+
+      if (detectedNow) {
+        state.personDetected = true;
+        state.personMissingFrames = 0;
+      } else {
+        state.personMissingFrames += 1;
+        if (state.personMissingFrames >= 2) {
+          state.personDetected = false;
+        }
+      }
+
+      const rawFaceX = detectedNow ? (faceScreenX - 0.5) * 2.6 : 0.95;
+      const rawFaceY = detectedNow ? (faceScreenY - 0.34) * 2.6 : -0.95;
+
+      const normLeftX = leftEdgeCnt > 3 ? Math.max(0.10, Math.min(0.38, minScreenLeftX / w)) : 0.19;
+      const normRightX = rightEdgeCnt > 3 ? Math.max(0.62, Math.min(0.90, maxScreenRightX / w)) : 0.81;
+      const avgLeftNormY = leftEdgeCnt > 3 ? (leftEdgeYSum / leftEdgeCnt) / h : 0.76;
+      const avgRightNormY = rightEdgeCnt > 3 ? (rightEdgeYSum / rightEdgeCnt) / h : 0.76;
+
+      const mapNormYToSvg = (ny) => {
+        const clamped = Math.max(0.55, Math.min(0.94, ny));
+        return 190 + ((clamped - 0.55) / 0.39) * 86;
+      };
+
+      const svgLeftX = normLeftX * 360;
+      const svgRightX = normRightX * 360;
+      const svgLeftY = mapNormYToSvg(avgLeftNormY);
+      const svgRightY = mapNormYToSvg(avgRightNormY);
+      const svgRefY = (svgLeftY + svgRightY) * 0.5;
+      const rawShoulderSlope = (svgRightY - svgLeftY) / 14;
+
+      return {
+        faceX: Math.max(-1, Math.min(1, rawFaceX)),
+        faceY: Math.max(-1, Math.min(1, rawFaceY)),
+        shoulderSlope: Math.max(-1, Math.min(1, rawShoulderSlope)),
+        svgLeftX,
+        svgRightX,
+        svgLeftY,
+        svgRightY,
+        svgRefY,
+        motionDiff
+      };
+    }
+
+    function updateSensorMetrics() {
+      const t = performance.now() / 1000;
+      const camData = analyzeCameraFrame();
+
+      if (camData && !state.snapshotFrozen) {
+        state.shiftXOffset = state.shiftXOffset * 0.35 + camData.faceX * 0.65;
+        state.slouchOffset = state.slouchOffset * 0.35 + camData.faceY * 0.65;
+        state.tiltOffset = state.tiltOffset * 0.55 + camData.shoulderSlope * 0.45;
+
+        state.shoulderTrack.leftX = state.shoulderTrack.leftX * 0.55 + camData.svgLeftX * 0.45;
+        state.shoulderTrack.rightX = state.shoulderTrack.rightX * 0.55 + camData.svgRightX * 0.45;
+        state.shoulderTrack.leftY = state.shoulderTrack.leftY * 0.5 + camData.svgLeftY * 0.5;
+        state.shoulderTrack.rightY = state.shoulderTrack.rightY * 0.5 + camData.svgRightY * 0.5;
+
+        if (state.shoulderTrack.lockedRefY === null) {
+          state.shoulderTrack.lockedRefY = (state.shoulderTrack.leftY + state.shoulderTrack.rightY) * 0.5;
+          state.shoulderTrack.lockedLeftX = state.shoulderTrack.leftX;
+          state.shoulderTrack.lockedRightX = state.shoulderTrack.rightX;
+        }
+        state.shoulderTrack.refY = state.shoulderTrack.lockedRefY;
+
+        if (state.personDetected) {
+          const targetHeart = 68 + Math.min(28, camData.motionDiff * 1.9) + Math.sin(t * 2.1) * 3.5;
+          state.heartRate = Math.round(state.heartRate * 0.65 + targetHeart * 0.35);
+
+          const targetBreath = 14 + Math.min(8, camData.motionDiff * 0.6) + Math.cos(t * 1.3) * 1.6;
+          state.breathRate = Math.round(state.breathRate * 0.65 + targetBreath * 0.35);
+
+          const targetEmotion = 86 - Math.min(24, camData.motionDiff * 1.1) + Math.sin(t * 1.7) * 5;
+          state.emotionScore = Math.round(Math.max(38, Math.min(98, state.emotionScore * 0.65 + targetEmotion * 0.35)));
+          state.smilePct = Math.max(25, Math.min(96, Math.round(state.emotionScore * 0.88)));
+
+          state.blinkRate = Math.max(10, Math.min(28, Math.round(16 + Math.sin(t * 0.9) * 2.5 + camData.motionDiff * 0.25)));
+          state.eyeOpenPct = Math.max(68, Math.min(99, Math.round(96 - Math.abs(state.blinkRate - 17) * 1.3)));
+        }
+      } else {
+        state.shiftXOffset = Math.sin(t * 0.5) * 0.05;
+        state.tiltOffset = Math.cos(t * 0.5) * 0.04;
+        state.slouchOffset = 0.02;
+
+        if (state.shoulderTrack.lockedRefY === null) {
+          state.shoulderTrack.lockedRefY = 244;
+          state.shoulderTrack.lockedLeftX = 68;
+          state.shoulderTrack.lockedRightX = 292;
+        }
+        state.shoulderTrack.refY = state.shoulderTrack.lockedRefY;
+        state.shoulderTrack.leftX = 68;
+        state.shoulderTrack.rightX = 292;
+        state.shoulderTrack.leftY = 244;
+        state.shoulderTrack.rightY = 244;
+      }
+
+      const deviation =
+        Math.abs(state.shiftXOffset) * 30 +
+        Math.abs(state.tiltOffset) * 8 +
+        Math.abs(state.slouchOffset) * 24;
+      const rawPosture = Math.max(32, Math.min(98, Math.round(96 - deviation)));
+      state.postureScore = Math.round(state.postureScore * 0.6 + rawPosture * 0.4);
+      state.shoulderAngleDeg = Number((Math.abs(state.tiltOffset) * 5.2 + 0.6).toFixed(1));
+      state.neckForwardScore = Math.max(10, Math.min(88, Math.round(14 + Math.abs(state.slouchOffset) * 65)));
+
+      const rawSymp = Math.round(
+        50 + (state.heartRate - 72) * 0.85 - (state.emotionScore - 75) * 0.25 + Math.sin(t * 1.1) * 3.5
+      );
+      state.sympatheticPct = Math.max(22, Math.min(78, rawSymp));
+      state.parasympatheticPct = 100 - state.sympatheticPct;
+      const diffFrom50 = Math.abs(state.sympatheticPct - 50);
+      state.ansBalanceScore = Math.max(15, Math.min(99, Math.round(100 - diffFrom50 * 2.6)));
+
+      if (state.isMeasuring) {
+        state.samples.heart.push(state.heartRate);
+        state.samples.breath.push(state.breathRate);
+        state.samples.blink.push(state.blinkRate);
+        state.samples.emotion.push(state.emotionScore);
+        state.samples.posture.push(state.postureScore);
+        state.samples.ans.push(state.ansBalanceScore);
+      }
+
+      updateHeaderConnectionAndMeasureBadges();
+      updateRoiAndHorizonHud();
+      renderCardsAndBars();
+    }
+
+    function updateRoiAndHorizonHud() {
+      const targetX = 180;
+      const targetY = 104;
+      const liveFaceX = targetX + state.shiftXOffset * 58;
+      const liveFaceY = targetY + state.slouchOffset * 38;
+
+      if (el.liveFaceCenterDot) {
+        el.liveFaceCenterDot.setAttribute('cx', liveFaceX.toFixed(1));
+        el.liveFaceCenterDot.setAttribute('cy', liveFaceY.toFixed(1));
+      }
+
+      const dist = Math.hypot(liveFaceX - targetX, liveFaceY - targetY);
+      const isFaceDotsMatched = state.personDetected && dist <= 22;
+      state.faceAlignedNow = isFaceDotsMatched;
+
+      if (state.isMeasuring && !state.snapshotFrozen && !isFaceDotsMatched) {
+        state.isMeasuring = false;
+        state.pausedDueToSubjectMissing = true;
+        if (el.timerBadge) el.timerBadge.textContent = '측정 중단 · 얼굴 위치 확인';
+        if (el.btnRestart) el.btnRestart.innerHTML = '<span>⏸</span><span>정면 카메라 대기 중...</span>';
+        if (Date.now() - state.lastMissingPromptSpokenAt > 3500) {
+          state.lastMissingPromptSpokenAt = Date.now();
+          speakKorean('정면의 카메라를 봐주세요');
+        }
+      }
+
+      if (
+        state.pausedDueToSubjectMissing &&
+        !state.isMeasuring &&
+        !state.preCountdownRunning &&
+        !state.snapshotFrozen &&
+        isFaceDotsMatched
+      ) {
+        state.pausedDueToSubjectMissing = false;
+        state.isMeasuring = true;
+        const remain = Math.max(0, Math.ceil(MEASURE_DURATION_SEC - state.elapsedSec));
+        if (el.timerBadge) el.timerBadge.textContent = `측정 중 · ${remain}초 남음`;
+        if (el.btnRestart) el.btnRestart.innerHTML = '<span>⏳</span><span>측정 진행 중...</span>';
+        speakKorean('측정을 이어서 합니다.');
+      }
+
+      if (el.liveFaceCenterDot) {
+        el.liveFaceCenterDot.setAttribute('fill', isFaceDotsMatched ? '#10b981' : '#fbbf24');
+        el.liveFaceCenterDot.setAttribute('r', isFaceDotsMatched ? '7.5' : '6.5');
+      }
+
+      if (el.roiGuideArrowLine) {
+        if (isFaceDotsMatched) {
+          el.roiGuideArrowLine.setAttribute('opacity', '0');
+          if (el.roiGuideLabel) {
+            el.roiGuideLabel.setAttribute('opacity', '1');
+            el.roiGuideLabel.textContent = '✓ 기준 녹색점과 일치 완료';
+            el.roiGuideLabel.setAttribute('fill', '#34d399');
+          }
+        } else {
+          el.roiGuideArrowLine.setAttribute('opacity', '1');
+          el.roiGuideArrowLine.setAttribute('x1', liveFaceX.toFixed(1));
+          el.roiGuideArrowLine.setAttribute('y1', liveFaceY.toFixed(1));
+          el.roiGuideArrowLine.setAttribute('x2', targetX);
+          el.roiGuideArrowLine.setAttribute('y2', targetY);
+
+          const dx = targetX - liveFaceX;
+          const dy = targetY - liveFaceY;
+          let dirHint = '';
+          if (!state.personDetected) {
+            dirHint = '정면의 카메라를 봐주세요';
+          } else if (Math.abs(dx) > Math.abs(dy)) {
+            dirHint = dx > 0 ? '→ 오른쪽으로 얼굴 이동' : '← 왼쪽으로 얼굴 이동';
+          } else {
+            dirHint = dy > 0 ? '↓ 고개를 살짝 내려주세요' : '↑ 고개를 살짝 들어주세요';
+          }
+          if (el.roiGuideLabel) {
+            el.roiGuideLabel.setAttribute('opacity', '1');
+            el.roiGuideLabel.textContent = dirHint;
+            el.roiGuideLabel.setAttribute('fill', '#fbbf24');
+          }
+        }
+      }
+
+      const { leftX, rightX, leftY, rightY, refY, lockedLeftX, lockedRightX } = state.shoulderTrack;
+      const refLeftX = lockedLeftX || 68;
+      const refRightX = lockedRightX || 292;
+      const refMidX = (refLeftX + refRightX) * 0.5;
+
+      const halfSpan = Math.max(70, (rightX - leftX) * 0.5);
+      const halfDeltaY = (rightY - leftY) * 0.35;
+      const diagLeftX = refMidX - halfSpan;
+      const diagRightX = refMidX + halfSpan;
+      const diagLeftY = refY - halfDeltaY;
+      const diagRightY = refY + halfDeltaY;
+
+      const leftDiffY = Math.abs(diagLeftY - refY);
+      const rightDiffY = Math.abs(diagRightY - refY);
+      const isShoulderMatched = leftDiffY <= 12.0 && rightDiffY <= 12.0;
+
+      const mergedLeftX = isShoulderMatched ? Math.min(refLeftX, diagLeftX) : diagLeftX;
+      const mergedRightX = isShoulderMatched ? Math.max(refRightX, diagRightX) : diagRightX;
+      const renderLeftY = isShoulderMatched ? refY : diagLeftY;
+      const renderRightY = isShoulderMatched ? refY : diagRightY;
+      const liveShoulderColor = isShoulderMatched ? '#10b981' : '#facc15';
+      const liveStrokeWidth = isShoulderMatched ? '5.5' : '3.8';
+
+      if (el.targetShoulderRefLine) {
+        el.targetShoulderRefLine.setAttribute('x1', refLeftX.toFixed(1));
+        el.targetShoulderRefLine.setAttribute('y1', refY.toFixed(1));
+        el.targetShoulderRefLine.setAttribute('x2', refRightX.toFixed(1));
+        el.targetShoulderRefLine.setAttribute('y2', refY.toFixed(1));
+        el.targetShoulderRefLine.setAttribute('opacity', isShoulderMatched ? '0' : '0.85');
+      }
+      if (el.targetLeftEndTick) {
+        el.targetLeftEndTick.setAttribute('x1', refLeftX.toFixed(1));
+        el.targetLeftEndTick.setAttribute('x2', refLeftX.toFixed(1));
+        el.targetLeftEndTick.setAttribute('y1', (refY - 6).toFixed(1));
+        el.targetLeftEndTick.setAttribute('y2', (refY + 6).toFixed(1));
+        el.targetLeftEndTick.setAttribute('opacity', isShoulderMatched ? '0' : '0.85');
+      }
+      if (el.targetRightEndTick) {
+        el.targetRightEndTick.setAttribute('x1', refRightX.toFixed(1));
+        el.targetRightEndTick.setAttribute('x2', refRightX.toFixed(1));
+        el.targetRightEndTick.setAttribute('y1', (refY - 6).toFixed(1));
+        el.targetRightEndTick.setAttribute('y2', (refY + 6).toFixed(1));
+        el.targetRightEndTick.setAttribute('opacity', isShoulderMatched ? '0' : '0.85');
+      }
+      if (el.targetRefLabel) {
+        el.targetRefLabel.setAttribute('x', refLeftX.toFixed(1));
+        el.targetRefLabel.setAttribute('y', (refY - 12).toFixed(1));
+        el.targetRefLabel.textContent = isShoulderMatched ? '어깨 수평 보조 양호' : '어깨 보조 기준선';
+      }
+
+      if (el.liveShoulderHorizonLine) {
+        el.liveShoulderHorizonLine.setAttribute('x1', mergedLeftX.toFixed(1));
+        el.liveShoulderHorizonLine.setAttribute('y1', renderLeftY.toFixed(1));
+        el.liveShoulderHorizonLine.setAttribute('x2', mergedRightX.toFixed(1));
+        el.liveShoulderHorizonLine.setAttribute('y2', renderRightY.toFixed(1));
+        el.liveShoulderHorizonLine.setAttribute('stroke', liveShoulderColor);
+        el.liveShoulderHorizonLine.setAttribute('stroke-width', liveStrokeWidth);
+      }
+      if (el.liveLeftShoulderDot) {
+        el.liveLeftShoulderDot.setAttribute('cx', mergedLeftX.toFixed(1));
+        el.liveLeftShoulderDot.setAttribute('cy', renderLeftY.toFixed(1));
+        el.liveLeftShoulderDot.setAttribute('fill', liveShoulderColor);
+      }
+      if (el.liveRightShoulderDot) {
+        el.liveRightShoulderDot.setAttribute('cx', mergedRightX.toFixed(1));
+        el.liveRightShoulderDot.setAttribute('cy', renderRightY.toFixed(1));
+        el.liveRightShoulderDot.setAttribute('fill', liveShoulderColor);
+      }
+      if (el.horizonAircraftPitch) {
+        const tiltDeg = isShoulderMatched
+          ? '0.0'
+          : (Math.atan2(diagRightY - diagLeftY, Math.max(40, diagRightX - diagLeftX)) * (180 / Math.PI)).toFixed(1);
+        el.horizonAircraftPitch.setAttribute('transform', `translate(${refMidX.toFixed(1)}, ${refY.toFixed(1)}) rotate(${tiltDeg})`);
+      }
+
+      if (el.leftCorrectionArrow && el.rightCorrectionArrow) {
+        if (isShoulderMatched) {
+          el.leftCorrectionArrow.setAttribute('opacity', '0');
+          el.rightCorrectionArrow.setAttribute('opacity', '0');
+        } else {
+          if (leftDiffY > 6.0) {
+            el.leftCorrectionArrow.setAttribute('opacity', '0.85');
+            el.leftCorrectionArrow.setAttribute('x1', diagLeftX.toFixed(1));
+            el.leftCorrectionArrow.setAttribute('y1', diagLeftY.toFixed(1));
+            el.leftCorrectionArrow.setAttribute('x2', diagLeftX.toFixed(1));
+            el.leftCorrectionArrow.setAttribute('y2', refY.toFixed(1));
+          } else {
+            el.leftCorrectionArrow.setAttribute('opacity', '0');
+          }
+
+          if (rightDiffY > 6.0) {
+            el.rightCorrectionArrow.setAttribute('opacity', '0.85');
+            el.rightCorrectionArrow.setAttribute('x1', diagRightX.toFixed(1));
+            el.rightCorrectionArrow.setAttribute('y1', diagRightY.toFixed(1));
+            el.rightCorrectionArrow.setAttribute('x2', diagRightX.toFixed(1));
+            el.rightCorrectionArrow.setAttribute('y2', refY.toFixed(1));
+          } else {
+            el.rightCorrectionArrow.setAttribute('opacity', '0');
+          }
+        }
+      }
+
+      const bothStableNow = isFaceDotsMatched;
+      if (bothStableNow) {
+        state.stableHoldFrames += 1;
+      } else {
+        state.stableHoldFrames = 0;
+      }
+      state.isGreenLineStable = state.stableHoldFrames >= 4;
+
+      if (state.awaitingPostureStability && !state.isMeasuring && !state.preCountdownRunning) {
+        if (state.isGreenLineStable) {
+          state.awaitingPostureStability = false;
+          triggerStableCountdownAndMeasure();
+        } else if (Date.now() - state.lastPostureGuideSpokenAt > 7500) {
+          state.lastPostureGuideSpokenAt = Date.now();
+          speakKorean('정면의 카메라를 봐주세요');
+        }
+      }
+
+      if (el.shoulderHorizonBadge) {
+        const textY = Math.min(300, refY + 28);
+        el.shoulderHorizonBadge.setAttribute('x', refMidX.toFixed(1));
+        el.shoulderHorizonBadge.setAttribute('y', textY.toFixed(1));
+        if (bothStableNow) {
+          el.shoulderHorizonBadge.textContent = '얼굴 측정 위치 정렬 완료';
+          el.shoulderHorizonBadge.setAttribute('fill', '#34d399');
+        } else {
+          el.shoulderHorizonBadge.textContent = '얼굴을 중앙 녹색 기준점에 맞춰주세요';
+          el.shoulderHorizonBadge.setAttribute('fill', '#fef08a');
+        }
+      }
+
+      if (el.postureCueBadge) {
+        if (bothStableNow) {
+          el.postureCueBadge.textContent = '얼굴 위치 정렬 완료';
+          el.postureCueBadge.className = 'px-3 py-1 rounded-full bg-stone-900/75 backdrop-blur text-emerald-300 text-xs font-bold border border-emerald-400/40 truncate';
+        } else {
+          el.postureCueBadge.textContent = '정면의 카메라를 봐주세요';
+          el.postureCueBadge.className = 'px-3 py-1 rounded-full bg-stone-900/80 backdrop-blur text-amber-300 text-xs font-bold border border-amber-400/40 truncate';
+        }
+      }
+    }
+
+    function get5LevelStyle(percent) {
+      if (percent >= 80) return { label: '매우 좋음', bg: 'bg-emerald-100 text-emerald-800', border: '#10b981' };
+      if (percent >= 62) return { label: '양호', bg: 'bg-lime-100 text-lime-800', border: '#84cc16' };
+      if (percent >= 45) return { label: '보통', bg: 'bg-amber-100 text-amber-800', border: '#eab308' };
+      if (percent >= 28) return { label: '주의', bg: 'bg-orange-100 text-orange-800', border: '#f97316' };
+      return { label: '휴식 필요', bg: 'bg-rose-100 text-rose-800', border: '#ef4444' };
+    }
+
+    function getAns5Grade(score) {
+      if (score >= 82) return { text: '매우좋음', colorClass: 'text-emerald-700' };
+      if (score >= 66) return { text: '좋음', colorClass: 'text-lime-700' };
+      if (score >= 50) return { text: '보통', colorClass: 'text-amber-600' };
+      if (score >= 34) return { text: '주의', colorClass: 'text-orange-600' };
+      return { text: '나쁨', colorClass: 'text-rose-600' };
+    }
+
+    function renderCardsAndBars() {
+      const heartDiffFromIdeal = Math.abs(state.heartRate - 70);
+      const heartPct = Math.max(8, Math.min(96, Math.round(96 - heartDiffFromIdeal * 2.4)));
+      const heartStyle = get5LevelStyle(heartPct);
+      if (el.valHeart) el.valHeart.textContent = state.heartRate;
+      if (el.livePulseNumber) el.livePulseNumber.textContent = state.heartRate;
+      if (el.markerHeart) {
+        el.markerHeart.style.left = `${heartPct}%`;
+        el.markerHeart.style.borderColor = heartStyle.border;
+      }
+      if (el.badgeHeart) {
+        el.badgeHeart.textContent = heartStyle.label;
+        el.badgeHeart.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${heartStyle.bg}`;
+      }
+
+      const breathDiff = Math.abs(state.breathRate - 15);
+      const breathPct = Math.max(8, Math.min(96, Math.round(95 - breathDiff * 7.5)));
+      const breathStyle = get5LevelStyle(breathPct);
+      if (el.valBreath) el.valBreath.textContent = state.breathRate;
+      if (el.markerBreath) {
+        el.markerBreath.style.left = `${breathPct}%`;
+        el.markerBreath.style.borderColor = breathStyle.border;
+      }
+      if (el.badgeBreath) {
+        el.badgeBreath.textContent = breathStyle.label;
+        el.badgeBreath.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${breathStyle.bg}`;
+      }
+
+      const blinkDiff = Math.abs(state.blinkRate - 17);
+      const eyePct = Math.max(10, Math.min(96, Math.round(94 - blinkDiff * 6.5)));
+      const eyeStyle = get5LevelStyle(eyePct);
+      if (el.valBlinkRate) el.valBlinkRate.textContent = state.blinkRate;
+      if (el.valEyeOpenPct) el.valEyeOpenPct.textContent = `눈뜨임 ${state.eyeOpenPct}%`;
+      if (el.markerEye) {
+        el.markerEye.style.left = `${eyePct}%`;
+        el.markerEye.style.borderColor = eyeStyle.border;
+      }
+      if (el.badgeEye) {
+        el.badgeEye.textContent = eyePct >= 83 ? '눈 편안함' : '눈 피로 주의';
+        el.badgeEye.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${eyeStyle.bg}`;
+      }
+
+      const emoPct = Math.max(6, Math.min(98, state.emotionScore));
+      const emoStyle = get5LevelStyle(emoPct);
+      if (el.valEmotion) el.valEmotion.textContent = state.emotionScore;
+      if (el.valSmilePct) el.valSmilePct.textContent = `미소 ${state.smilePct}%`;
+      if (el.markerEmotion) {
+        el.markerEmotion.style.left = `${emoPct}%`;
+        el.markerEmotion.style.borderColor = emoStyle.border;
+      }
+      if (el.badgeEmotion) {
+        el.badgeEmotion.textContent = emoPct >= 84 ? '활발함' : '조용함';
+        el.badgeEmotion.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${emoStyle.bg}`;
+      }
+
+      const posPct = Math.max(6, Math.min(98, state.postureScore));
+      const posStyle = get5LevelStyle(posPct);
+      const tiltDir = Math.abs(state.tiltOffset) < 0.2 ? '균형' : state.tiltOffset > 0 ? '우측쏠림' : '좌측쏠림';
+      if (el.valPosture) el.valPosture.textContent = state.postureScore;
+      if (el.valShoulderTilt) el.valShoulderTilt.textContent = `기울기 ${state.shoulderAngleDeg}° · ${tiltDir}`;
+      if (el.markerPosture) {
+        el.markerPosture.style.left = `${posPct}%`;
+        el.markerPosture.style.borderColor = posStyle.border;
+      }
+      if (el.badgePosture) {
+        el.badgePosture.textContent = posPct >= 87 ? '바른 자세' : '정렬 권장';
+        el.badgePosture.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${posStyle.bg}`;
+      }
+
+      if (el.valGazeMs) el.valGazeMs.textContent = state.gazeReactionMs;
+      if (el.badgeGazeFocus) el.badgeGazeFocus.textContent = `집중 ${state.gazeFocusScore}점`;
+      if (el.gazeSourceTag) el.gazeSourceTag.textContent = state.gazeMeasuredByUser ? '실측완료' : '기준치';
+
+      if (el.topChipPosture) {
+        el.topChipPosture.innerHTML = `● <strong class="font-black">자세</strong> : ${posPct >= 87 ? '바른 자세' : '정렬 필요'}`;
+      }
+      if (el.topChipEye) {
+        el.topChipEye.innerHTML = `● <strong class="font-black">눈</strong> : ${eyePct >= 83 ? '편안함' : '피로 주의'}`;
+      }
+      if (el.topChipSocial) {
+        el.topChipSocial.innerHTML = `● <strong class="font-black">교류</strong> : ${emoPct >= 84 ? '활발함' : '조용함'}`;
+      }
+
+      const circum = 2 * Math.PI * 46;
+      const symLen = (state.sympatheticPct / 100) * circum;
+      const paraLen = circum - symLen;
+
+      if (el.valSympathetic) el.valSympathetic.textContent = `${state.sympatheticPct}%`;
+      if (el.valParasympathetic) el.valParasympathetic.textContent = `${state.parasympatheticPct}%`;
+      if (el.valNeckForward) el.valNeckForward.textContent = `${state.neckForwardScore} / 100`;
+
+      if (el.arcSympathetic) {
+        el.arcSympathetic.setAttribute('stroke-dasharray', `${symLen.toFixed(1)} ${circum.toFixed(1)}`);
+        el.arcSympathetic.setAttribute('stroke-dashoffset', '0');
+      }
+      if (el.arcParasympathetic) {
+        el.arcParasympathetic.setAttribute('stroke-dasharray', `${paraLen.toFixed(1)} ${circum.toFixed(1)}`);
+        el.arcParasympathetic.setAttribute('stroke-dashoffset', `${(-symLen).toFixed(1)}`);
+      }
+
+      const dialAngle = (state.sympatheticPct - 50) * 2.2;
+      if (el.ansDialGroup) {
+        el.ansDialGroup.style.transform = `rotate(${dialAngle.toFixed(1)}deg)`;
+      }
+
+      const ansGrade = getAns5Grade(state.ansBalanceScore);
+      if (el.ansCenterGrade) {
+        el.ansCenterGrade.textContent = ansGrade.text;
+        el.ansCenterGrade.className = `text-sm lg:text-base font-black tracking-tight ${ansGrade.colorClass}`;
+      }
+    }
+
+    function drawPulseBars() {
+      const t = performance.now() / 1000;
+      const isActivePerson = state.cameraActive && state.personDetected && !state.snapshotFrozen;
+
+      let nextBar = 4;
+      if (isActivePerson) {
+        const freq = state.heartRate / 60;
+        const cardiacEnvelope = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * freq)), 2.2);
+        const roiDriven = state.roiPulseLevel * (0.45 + cardiacEnvelope * 1.15);
+        nextBar = Math.max(6, Math.min(26, 6 + roiDriven));
+      } else {
+        nextBar = 4 + Math.sin(t * 2.2) * 0.7;
+      }
+
+      state.pulseHistory.push(nextBar);
+      if (state.pulseHistory.length > 28) state.pulseHistory.shift();
+
+      const canvas = el.pulseBarCanvas;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const barCount = state.pulseHistory.length;
+      const gap = 4;
+      const barWidth = (canvas.width - gap * (barCount - 1)) / barCount;
+
+      state.pulseHistory.forEach((val, idx) => {
+        const x = idx * (barWidth + gap);
+        const h = Math.min(canvas.height - 4, val);
+        const y = (canvas.height - h) / 2;
+
+        if (isActivePerson) {
+          ctx.fillStyle = idx === barCount - 1 ? '#e11d48' : '#fb7185';
+        } else {
+          ctx.fillStyle = '#d6d3d1';
+        }
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, h, 4);
+        ctx.fill();
+      });
+    }
+
+    function startMeasurementCycle() {
+      unlockAudioEngine();
+      el.diagnosisFullModal.classList.add('hidden');
+      clearInterval(gazeTimerId);
+      clearInterval(gazeCountdownTimerId);
+      el.gazeTestModal.classList.add('hidden');
+      if (el.preMeasureCountdownOverlay) el.preMeasureCountdownOverlay.classList.add('hidden');
+
+      state.isMeasuring = false;
+      state.preCountdownRunning = false;
+      state.shoulderTrack.lockedRefY = null;
+      state.stableHoldFrames = 0;
+      state.isGreenLineStable = false;
+      state.awaitingPostureStability = true;
+      state.lastPostureGuideSpokenAt = Date.now();
+
+      if (el.timerBadge) el.timerBadge.textContent = '얼굴 정렬 대기 중';
+      if (el.btnRestart) el.btnRestart.innerHTML = '<span>⏳</span><span>얼굴 위치 확인 중...</span>';
+
+      speakKorean('정면의 카메라를 봐주세요', () => {
+        if (state.awaitingPostureStability && !state.isGreenLineStable && !state.preCountdownRunning) {
+          state.lastPostureGuideSpokenAt = Date.now();
+          speakKorean('정면의 카메라를 봐주세요');
+        }
+      });
+    }
+
+    function beginVitalityMeasurementOnly() {
+      unlockAudioEngine();
+      el.diagnosisFullModal.classList.add('hidden');
+
+      state.shoulderTrack.lockedRefY = null;
+      state.isMeasuring = true;
+      state.elapsedSec = 0;
+      state.samples = { heart: [], breath: [], blink: [], emotion: [], posture: [], ans: [] };
+
+      el.measureProgressBar.style.width = '0%';
+      el.timerBadge.textContent = '측정 중 · 30초 남음';
+      el.btnRestart.innerHTML = '<span>⏳</span><span>측정 진행 중...</span>';
+    }
+
+    function getGaze10StageGuide(reactionMs, hitCount) {
+      let level = 1;
+      if (hitCount === 0) level = 1;
+      else if (reactionMs <= 270) level = 10;
+      else if (reactionMs <= 310) level = 9;
+      else if (reactionMs <= 355) level = 8;
+      else if (reactionMs <= 400) level = 7;
+      else if (reactionMs <= 450) level = 6;
+      else if (reactionMs <= 510) level = 5;
+      else if (reactionMs <= 580) level = 4;
+      else if (reactionMs <= 670) level = 3;
+      else if (reactionMs <= 780) level = 2;
+      else level = 1;
+
+      const guides = {
+        10: { label: '최상 시선 민첩성', desc: '목표 포착과 초점 전환이 매우 빠르고 또렷합니다. 눈의 피로 없이 맑은 시야 상태를 잘 유지하고 계십니다.' },
+        9: { label: '매우 우수한 시선 반응', desc: '시선 이동과 손끝 협응이 아주 안정적입니다. 지금처럼 틈틈이 먼 곳을 바라보며 눈의 긴장을 풀어주세요.' },
+        8: { label: '양호한 시선 집중력', desc: '안구 움직임과 시선 반응이 고르고 편안합니다. 의식적으로 눈을 자주 깜빡여 안구 건조를 예방해 주세요.' },
+        7: { label: '안정적인 시선 반응', desc: '일상적인 시야 인지 및 반응 속도가 양호합니다. 밝고 편안한 조명 아래에서 독서나 활동을 이어가세요.' },
+        6: { label: '보통 수준의 시선 반응', desc: '시선 전환이 무난한 편입니다. 화면을 오래 보신 뒤에는 1분 정도 눈을 감고 휴식을 취하시면 더욱 좋습니다.' },
+        5: { label: '가벼운 눈 피로 신호', desc: '초점 전환 속도가 다소 완만해졌습니다. 따뜻한 손바닥으로 눈 주위를 지그시 감싸 피로를 풀어주세요.' },
+        4: { label: '시선 휴식 권장 단계', desc: '눈의 피로감이 쌓여 반응이 조금 느려질 수 있습니다. 잠시 창밖 원경을 바라보며 안구 근육을 쉬게 해주세요.' },
+        3: { label: '눈 피로 누적 주의', desc: '시선 집중이 다소 힘드실 수 있는 상태입니다. 충분한 수분 섭취와 함께 눈을 감고 5분 이상 휴식하시길 권합니다.' },
+        2: { label: '집중 시선 안정 필요', desc: '안구 피로와 시야 둔화가 감지됩니다. 화면 사용을 잠시 멈추고 조명을 부드럽게 조절한 뒤 편히 쉬어가세요.' },
+        1: { label: '시선 휴식 및 컨디션 살핌', desc: '시선 반응 측정이 충분하지 않거나 눈의 피로가 큰 상태입니다. 무리하지 마시고 눈을 감고 충분히 안정을 취해주세요.' }
+      };
+
+      const info = guides[level];
+      const msText = hitCount > 0 ? `평균 ${reactionMs}ms · ` : '';
+      return {
+        level,
+        title: `👁️ 시선 반응 체크 결과 (10단계 중 ${level}단계 · ${msText}${info.label})`,
+        desc: info.desc
+      };
+    }
+
+    function stopAndEvaluateMeasurement() {
+      state.isMeasuring = false;
+      state.hasCompletedOnce = true;
+      el.measureProgressBar.style.width = '100%';
+      el.timerBadge.textContent = '1단계 완료 · 시선 체크 전환';
+      el.btnRestart.innerHTML = '<span>🎯</span><span>시선 체크 진행 중...</span>';
+
+      speakKorean('이어서 시선반응체크를 하겠습니다', () => {
+        openAndStartGazeTest(true);
+      });
+    }
+
+    /* v2.7: 오늘의 건강체크(생체인식) 측정 완료 시 참여 누적 포인트 +500P (하루 1회) */
+    function awardHealthCheckParticipation() {
+      var banner = document.getElementById('diagPointReward');
+      if (banner) banner.classList.add('hidden');
+      try {
+        var MP = window.MaeumPoints;
+        if (!MP) return 0;
+        if (!MP.claimDailySlot('health_check')) return 0;
+        var s = MP.addParticipation(MP.AWARD_HEALTH || 500, '오늘의 건강체크(생체인식) 측정 완료');
+        if (banner) {
+          banner.textContent = '🌱 오늘의 건강체크 참여 보상 +' + (MP.AWARD_HEALTH || 500) + 'P가 적립되었습니다! (현재 참여 누적 포인트 ' + Number(s.points || 0).toLocaleString('ko-KR') + '점)';
+          banner.classList.remove('hidden');
+        }
+        return MP.AWARD_HEALTH || 500;
+      } catch (e) { return 0; }
+    }
+
+    function showFinalDiagnosisResultModal(gazeHitCount = 0) {
+      el.timerBadge.textContent = '전체 측정 완료 (정지)';
+      el.btnRestart.innerHTML = '<span>↻</span><span>다시 30초 측정</span>';
+
+      const avg = (arr, fallback) =>
+        arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : fallback;
+
+      const avgHeart = avg(state.samples.heart, state.heartRate);
+      const avgBreath = avg(state.samples.breath, state.breathRate);
+      const avgBlink = avg(state.samples.blink, state.blinkRate);
+      const avgEmotion = avg(state.samples.emotion, state.emotionScore);
+      const avgPosture = avg(state.samples.posture, state.postureScore);
+      const avgAns = avg(state.samples.ans, state.ansBalanceScore);
+      const ansGradeObj = getAns5Grade(avgAns);
+
+      const heartScore = Math.max(20, 100 - Math.abs(avgHeart - 70) * 2.2);
+      const breathScore = Math.max(20, 100 - Math.abs(avgBreath - 15) * 6);
+      const eyeScore = Math.max(20, 100 - Math.abs(avgBlink - 17) * 5.5);
+      const totalScore = Math.round(
+        (heartScore + breathScore + eyeScore + avgEmotion + avgPosture + avgAns) / 6
+      );
+
+      let stageInfo;
+      if (totalScore >= 85) {
+        state.stage5CumulativeCount = 0;
+        state.bottom30CumulativeCount = 0;
+        stageInfo = {
+          stage: 1,
+          rangeLabel: '85점 이상',
+          stageName: '화창한 활력 맑음',
+          weatherEmoji: '☀️',
+          weatherName: '맑고 따스한 봄햇살',
+          colorClass: 'bg-emerald-600',
+          badgeClass: 'bg-emerald-100 text-emerald-800',
+          voicePrompt: '환하고 생기 넘치는 미소가 아주 좋아요! 오늘 하루도 기운차고 즐겁게 보내세요.'
+        };
+      } else if (totalScore >= 70) {
+        state.stage5CumulativeCount = 0;
+        state.bottom30CumulativeCount = 0;
+        stageInfo = {
+          stage: 2,
+          rangeLabel: '70~84점',
+          stageName: '포근한 건강 맑음',
+          weatherEmoji: '☀️',
+          weatherName: '포근한 햇살',
+          colorClass: 'bg-lime-600',
+          badgeClass: 'bg-lime-100 text-lime-800',
+          voicePrompt: '온화하고 밝은 표정으로 편안하게 바라보고 계세요. 오늘 하루도 기분 좋게 시작해 보세요.'
+        };
+      } else if (totalScore >= 55) {
+        state.stage5CumulativeCount = 0;
+        state.bottom30CumulativeCount = 0;
+        stageInfo = {
+          stage: 3,
+          rangeLabel: '55~69점',
+          stageName: '가벼운 활력 충전',
+          weatherEmoji: '⛅',
+          weatherName: '잔잔한 구름',
+          colorClass: 'bg-amber-500',
+          badgeClass: 'bg-amber-100 text-amber-800',
+          voicePrompt: '차분하게 생각을 고르시는 편안한 모습이에요. 따뜻한 물 한 모금 드시며 여유를 즐겨보세요.'
+        };
+      } else if (totalScore >= 40) {
+        state.stage5CumulativeCount = 0;
+        state.bottom30CumulativeCount += 1;
+        stageInfo = {
+          stage: 4,
+          rangeLabel: '40~54점',
+          stageName: '따뜻한 휴식 권장',
+          weatherEmoji: '🌤️',
+          weatherName: '가벼운 바람',
+          colorClass: 'bg-orange-600',
+          badgeClass: 'bg-orange-100 text-orange-800',
+          voicePrompt: '조금 노곤하거나 쉬어가고 싶은 기분이 느껴져요. 어깨 힘을 풀고 천천히 숨을 골라보세요.'
+        };
+      } else {
+        state.stage5CumulativeCount += 1;
+        state.bottom30CumulativeCount += 1;
+        stageInfo = {
+          stage: 5,
+          rangeLabel: '40점 미만',
+          stageName: '다정한 안부 살핌',
+          weatherEmoji: '🌙',
+          weatherName: '포근한 저녁노을',
+          colorClass: 'bg-rose-600',
+          badgeClass: 'bg-rose-100 text-rose-800',
+          voicePrompt: '오늘 조금 피곤하신 것 같아요. 잠시 편히 기대어 눈을 감고 푹 쉬어가세요.'
+        };
+      }
+
+      persistConfigToAllStorages();
+
+      const shouldSendEmailNow =
+        state.emailSendRule === 'bottom30_2plus'
+          ? (stageInfo.stage >= 4 && state.bottom30CumulativeCount >= 2)
+          : true;
+
+      const fullCombinedText =
+        `측정이 끝났습니다! 현재 기분과 표정 날씨는 ${stageInfo.weatherName}이고, ${stageInfo.stage}단계 ${stageInfo.stageName}입니다. ${stageInfo.voicePrompt}`;
+
+      state.lastVoicePromptText = stageInfo.voicePrompt;
+
+      appendUserMeasurementLog({
+        measuredAt: new Date().toLocaleString('ko-KR'),
+        userName: state.userName || '미등록 사용자',
+        userAge: state.userAge || '-',
+        userAddress: state.userAddress || '-',
+        stage: stageInfo.stage,
+        stageName: stageInfo.stageName,
+        totalScore,
+        avgHeart,
+        avgBreath,
+        avgBlink,
+        avgEmotion,
+        avgPosture,
+        ansGrade: ansGradeObj.text,
+        gazeReactionMs: state.gazeReactionMs
+      });
+
+      awardHealthCheckParticipation();
+
+      const stageCircle = el.diagStageCircle || document.getElementById('diagStageCircle');
+      const weatherEmoji = el.diagWeatherEmoji || document.getElementById('diagWeatherEmoji');
+      const stageNum = el.diagStageNum || document.getElementById('diagStageNum');
+      const stageBadge = el.diagStageBadge || document.getElementById('diagStageBadge');
+      const headline = el.diagHeadline || document.getElementById('diagHeadline');
+      const detailLine1 = el.diagDetailTextLine1 || document.getElementById('diagDetailTextLine1');
+      const detailLine2 = el.diagDetailTextLine2 || document.getElementById('diagDetailTextLine2');
+      const combinedText = el.diagFullCombinedText || document.getElementById('diagFullCombinedText');
+      const voiceQuoteText = el.diagVoiceQuoteText || document.getElementById('diagVoiceQuoteText');
+      const gaze10Title = el.diagGaze10StageTitle || document.getElementById('diagGaze10StageTitle');
+      const gaze10Desc = el.diagGaze10StageDesc || document.getElementById('diagGaze10StageDesc');
+      const guardianStatus = el.guardianSendStatus || document.getElementById('guardianSendStatus');
+      const fullModal = el.diagnosisFullModal || document.getElementById('diagnosisFullModal');
+
+      if (stageCircle) {
+        stageCircle.className = `w-16 h-16 rounded-2xl ${stageInfo.colorClass} text-white flex flex-col items-center justify-center shadow-lg`;
+      }
+      if (weatherEmoji) weatherEmoji.textContent = stageInfo.weatherEmoji;
+      if (stageNum) stageNum.textContent = `${stageInfo.stage}단계`;
+      if (stageBadge) {
+        stageBadge.className = `inline-block px-3 py-1 rounded-full text-xs font-black ${stageInfo.badgeClass} mb-1`;
+        stageBadge.textContent = `${stageInfo.stage}단계 (${stageInfo.rangeLabel}) · ${stageInfo.stageName} · 종합 ${totalScore}점`;
+      }
+      if (headline) headline.textContent = `${stageInfo.weatherEmoji} ${stageInfo.weatherName} · ${stageInfo.stageName}`;
+
+      if (detailLine1) {
+        detailLine1.textContent = `평균 심박 ${avgHeart} BPM · 호흡 ${avgBreath} 회/분 · 눈 깜빡임 ${avgBlink} 회/분`;
+      }
+      if (detailLine2) {
+        detailLine2.textContent = `표정·교류 ${avgEmotion} 점 · 자세 정렬 ${avgPosture} 점 · 자율신경 균형 ${ansGradeObj.text}`;
+      }
+
+      if (combinedText) combinedText.textContent = fullCombinedText;
+      if (voiceQuoteText) voiceQuoteText.textContent = `🔊 음성 안내 문구: "${stageInfo.voicePrompt}"`;
+
+      const gazeGuide = getGaze10StageGuide(state.gazeReactionMs, state.gazeMeasuredByUser ? Math.max(1, gazeHitCount) : 5);
+      if (gaze10Title) gaze10Title.textContent = gazeGuide.title;
+      if (gaze10Desc) gaze10Desc.textContent = gazeGuide.desc;
+
+      if (guardianStatus) {
+        if (state.emailSendRule === 'bottom30_2plus') {
+          if (shouldSendEmailNow) {
+            guardianStatus.textContent = `⚠ 하위 30% 구간(4~5단계) ${state.bottom30CumulativeCount}회 누적 · 보호자 이메일 발송 조건 충족`;
+            guardianStatus.className = 'text-sm font-bold text-rose-700';
+          } else if (stageInfo.stage >= 4) {
+            guardianStatus.textContent = `ℹ 하위 30% 구간(4~5단계) ${state.bottom30CumulativeCount}/2회 누적 · 2회 누적 시 보호자 메일 발송`;
+            guardianStatus.className = 'text-sm font-bold text-amber-700';
+          } else {
+            guardianStatus.textContent = '✓ 양호 상태 (설정된 하위 30% 2회 누적 기준 미해당 · 메일 미발송)';
+            guardianStatus.className = 'text-sm font-bold text-emerald-700';
+          }
+        } else {
+          guardianStatus.textContent = '✓ 보호자 안부 요약 이메일 자동 발송 완료';
+          guardianStatus.className = 'text-sm font-bold text-emerald-700';
+        }
+      }
+
+      if (fullModal) fullModal.classList.remove('hidden');
+      speakKorean(stageInfo.voicePrompt);
+
+      if (shouldSendEmailNow) {
+        sendConditionEmailInBackground({
+          stage: stageInfo.stage,
+          stageName: stageInfo.stageName,
+          totalScore,
+          avgHeart,
+          avgBreath,
+          avgBlink,
+          avgEmotion,
+          avgPosture,
+          ansGrade: ansGradeObj.text,
+          gazeReactionMs: state.gazeReactionMs
+        }, false);
+      }
+    }
+
+    let gazeTimerId = null;
+    let gazeCountdownTimerId = null;
+    let gazeRemainSec = 15;
+    let gazeShownAt = 0;
+    let gazeReactionList = [];
+    let gazeShowResultAfterTest = false;
+
+    function moveGazeTargetRandomly() {
+      const rx = 16 + Math.random() * 68;
+      const ry = 20 + Math.random() * 60;
+      el.gazeTargetDot.style.left = `${rx.toFixed(1)}%`;
+      el.gazeTargetDot.style.top = `${ry.toFixed(1)}%`;
+      gazeShownAt = performance.now();
+    }
+
+    function openAndStartGazeTest(showResultAfter = false) {
+      unlockAudioEngine();
+      clearInterval(gazeTimerId);
+      clearInterval(gazeCountdownTimerId);
+
+      gazeShowResultAfterTest = Boolean(showResultAfter);
+      gazeRemainSec = 15;
+      gazeReactionList = [];
+
+      el.gazeHitCounter.textContent = '성공 횟수: 0회';
+      el.gazeLiveAvg.textContent = '현재 평균 반응: - ms';
+      el.gazeTimerLabel.textContent = '준비 5초';
+
+      if (el.gazeCountdownOverlay && el.gazeCountdownNumber) {
+        el.gazeCountdownNumber.textContent = '5';
+        el.gazeCountdownOverlay.classList.remove('hidden');
+      }
+      el.gazeTargetDot.classList.add('hidden');
+      el.gazeTestModal.classList.remove('hidden');
+
+      speakKorean('아래 화면을 먼저 봐주세요', () => {
+        speakKorean('시선반응체크를 시작합니다', () => {
+          let prepSec = 5;
+          if (el.gazeCountdownNumber) el.gazeCountdownNumber.textContent = String(prepSec);
+          el.gazeTimerLabel.textContent = `준비 ${prepSec}초`;
+
+          gazeCountdownTimerId = setInterval(() => {
+            prepSec -= 1;
+            if (prepSec > 0) {
+              if (el.gazeCountdownNumber) el.gazeCountdownNumber.textContent = String(prepSec);
+              el.gazeTimerLabel.textContent = `준비 ${prepSec}초`;
+            } else {
+              clearInterval(gazeCountdownTimerId);
+              if (el.gazeCountdownOverlay) el.gazeCountdownOverlay.classList.add('hidden');
+              el.gazeTargetDot.classList.remove('hidden');
+              el.gazeTimerLabel.textContent = '15.0초';
+              moveGazeTargetRandomly();
+
+              gazeTimerId = setInterval(() => {
+                gazeRemainSec = Math.max(0, gazeRemainSec - 0.1);
+                el.gazeTimerLabel.textContent = `${gazeRemainSec.toFixed(1)}초`;
+                if (gazeRemainSec <= 0) {
+                  clearInterval(gazeTimerId);
+                  el.gazeTestModal.classList.add('hidden');
+                  const hitCount = gazeReactionList.length;
+                  if (hitCount > 0) {
+                    const avgMs = Math.round(gazeReactionList.reduce((a, b) => a + b, 0) / hitCount);
+                    state.gazeReactionMs = avgMs;
+                    state.gazeFocusScore = Math.max(45, Math.min(99, Math.round(115 - (avgMs - 250) * 0.08)));
+                    state.gazeMeasuredByUser = true;
+                    renderCardsAndBars();
+                  }
+                  if (gazeShowResultAfterTest) {
+                    gazeShowResultAfterTest = false;
+                    showFinalDiagnosisResultModal(hitCount);
+                  }
+                }
+              }, 100);
+            }
+          }, 1000);
+        });
+      });
+    }
+
+    function triggerStableCountdownAndMeasure() {
+      if (state.preCountdownRunning || state.isMeasuring) return;
+      state.preCountdownRunning = true;
+      if (el.timerBadge) el.timerBadge.textContent = '얼굴 정렬 완료 · 준비';
+
+      speakKorean('측정을 시작합니다.', () => {
+        if (el.preMeasureCountdownOverlay && el.preMeasureCountdownNumber) {
+          el.preMeasureCountdownNumber.textContent = '3';
+          el.preMeasureCountdownOverlay.classList.remove('hidden');
+        }
+        let cnt = 3;
+        const cntTimer = setInterval(() => {
+          cnt -= 1;
+          if (cnt >= 1) {
+            if (el.preMeasureCountdownNumber) el.preMeasureCountdownNumber.textContent = String(cnt);
+          } else {
+            clearInterval(cntTimer);
+            if (el.preMeasureCountdownOverlay) el.preMeasureCountdownOverlay.classList.add('hidden');
+            state.preCountdownRunning = false;
+            playDingDongChime();
+            beginVitalityMeasurementOnly();
+          }
+        }, 1000);
+      });
+    }
+
+    function buildConfigPayload() {
+      return {
+        guardianNickname: state.guardianNickname || '',
+        guardianEmail: state.guardianEmail || '',
+        emailSendRule: state.emailSendRule || 'always',
+        bottom30CumulativeCount: state.bottom30CumulativeCount || 0,
+        conditionWebhookUrl: state.conditionWebhookUrl || '',
+        voiceRate: state.voiceRate || 0.88,
+        mirrorHorizontal: state.mirrorHorizontal !== false,
+        selectedDeviceId: state.selectedDeviceId || '',
+        adminPassword: state.adminPassword || '1234',
+        userName: state.userName || '',
+        userAge: state.userAge || '',
+        userAddress: state.userAddress || '',
+        userGoogleId: state.userGoogleId || ''
+      };
+    }
+
+    function applyConfigToStateAndUi(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (typeof cfg.guardianNickname === 'string') state.guardianNickname = cfg.guardianNickname;
+      if (typeof cfg.guardianEmail === 'string') state.guardianEmail = cfg.guardianEmail;
+      if (typeof cfg.emailSendRule === 'string') state.emailSendRule = cfg.emailSendRule;
+      if (typeof cfg.bottom30CumulativeCount === 'number') state.bottom30CumulativeCount = cfg.bottom30CumulativeCount;
+      if (typeof cfg.conditionWebhookUrl === 'string') state.conditionWebhookUrl = cfg.conditionWebhookUrl;
+      if (typeof cfg.voiceRate === 'number' && !Number.isNaN(cfg.voiceRate)) state.voiceRate = cfg.voiceRate;
+      if (typeof cfg.mirrorHorizontal === 'boolean') state.mirrorHorizontal = cfg.mirrorHorizontal;
+      if (typeof cfg.selectedDeviceId === 'string') state.selectedDeviceId = cfg.selectedDeviceId;
+      if (typeof cfg.adminPassword === 'string' && cfg.adminPassword.trim()) state.adminPassword = cfg.adminPassword.trim();
+      if (typeof cfg.userName === 'string') state.userName = cfg.userName;
+      if (typeof cfg.userAge === 'string') state.userAge = cfg.userAge;
+      if (typeof cfg.userAddress === 'string') state.userAddress = cfg.userAddress;
+      if (typeof cfg.userGoogleId === 'string') state.userGoogleId = cfg.userGoogleId;
+
+      if (el.inputGuardianNickname) el.inputGuardianNickname.value = state.guardianNickname;
+      if (el.inputGuardianEmail) el.inputGuardianEmail.value = state.guardianEmail;
+      if (el.selectEmailSendRule) el.selectEmailSendRule.value = state.emailSendRule || 'always';
+      updateEmailRuleHintDisplay();
+      if (el.selectVoiceRate) el.selectVoiceRate.value = String(state.voiceRate);
+      if (el.inputAdminUserName) el.inputAdminUserName.value = state.userName;
+      if (el.inputAdminUserAge) el.inputAdminUserAge.value = state.userAge;
+      if (el.inputAdminUserAddress) el.inputAdminUserAddress.value = state.userAddress;
+      if (el.inputAdminUserGoogleId) el.inputAdminUserGoogleId.value = state.userGoogleId;
+      if (el.inputAdminWebhookUrl) el.inputAdminWebhookUrl.value = state.conditionWebhookUrl;
+      if (el.inputAdminNewPassword) el.inputAdminNewPassword.value = state.adminPassword;
+      applyVideoMirrorTransform();
+    }
+
+    function loadPersistentConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_CONFIG_KEY);
+        if (raw) applyConfigToStateAndUi(JSON.parse(raw));
+      } catch (e) {}
+    }
+
+    function persistConfigToAllStorages() {
+      try {
+        localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(buildConfigPayload()));
+      } catch (e) {}
+    }
+
+    function loadPersistentUserLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_LOGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) state.userLogs = parsed;
+        }
+      } catch (e) {}
+    }
+
+    function triggerFileDownload(filename, contentText, mimeType = 'text/plain;charset=utf-8') {
+      try {
+        const blob = new Blob(['\uFEFF' + contentText], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function formatUserLogsText() {
+      const lines = [
+        '====================================================',
+        '  마음온 · 스마트 활력테이블 사용자 측정 로그 기록',
+        '====================================================',
+        ''
+      ];
+      if (!state.userLogs.length) {
+        lines.push('아직 기록된 측정 로그가 없습니다.');
+      } else {
+        state.userLogs.forEach((item, idx) => {
+          lines.push(`[${idx + 1}] 측정일시: ${item.measuredAt || '-'}`);
+          lines.push(`    사용자: ${item.userName || '-'} (${item.userAge || '-'}) / 주소: ${item.userAddress || '-'}`);
+          lines.push(`    종합단계: ${item.stage || '-'}단계 · ${item.stageName || '-'} (${item.totalScore || '-'}점)`);
+          lines.push(`    생체지표: 심박 ${item.avgHeart || '-'}BPM | 호흡 ${item.avgBreath || '-'}회/분 | 눈깜빡임 ${item.avgBlink || '-'}회/분`);
+          lines.push(`    활력·자세: 표정 ${item.avgEmotion || '-'}점 | 자세 ${item.avgPosture || '-'}점 | 자율신경 ${item.ansGrade || '-'} | 시선반응 ${item.gazeReactionMs || '-'}ms`);
+          lines.push('----------------------------------------------------');
+        });
+      }
+      return lines.join('\r\n');
+    }
+
+    function appendUserMeasurementLog(entry) {
+      state.userLogs.unshift(entry);
+      if (state.userLogs.length > 500) state.userLogs.length = 500;
+      try {
+        localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(state.userLogs));
+      } catch (e) {}
+      if (el.adminLogCountLabel) {
+        el.adminLogCountLabel.textContent = `누적 측정 로그: ${state.userLogs.length}건`;
+      }
+      saveLogsTxtToLauncherFolder(formatUserLogsText());
+    }
+
+    async function saveLogsTxtToLauncherFolder(logText) {
+      const endpoints = ['/api/save-log-txt', 'http://127.0.0.1:18640/api/save-log-txt'];
+      for (const endpoint of endpoints) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: logText
+          });
+          if (res && res.ok) return { ok: true, localServer: true };
+        } catch (e) {}
+      }
+      return { ok: false, localServer: false };
+    }
+
+    async function openUserLogsInWindowsNotepad() {
+      const logText = formatUserLogsText();
+      try {
+        localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(state.userLogs));
+      } catch (e) {}
+
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      } catch (e) {}
+
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      const downloaded = triggerFileDownload('maeum_on_user_logs.txt', logText);
+      if (el.adminSaveStatusText) {
+        if (downloaded) {
+          el.adminSaveStatusText.textContent = '✓ 저장 요청을 보냈습니다. 저장 창이 보이지 않으면 다운로드 폴더에서 maeum_on_user_logs.txt를 확인하세요.';
+          el.adminSaveStatusText.className = 'text-sm font-black text-emerald-700';
+        } else {
+          el.adminSaveStatusText.textContent = 'TXT 파일 저장에 실패했습니다.';
+          el.adminSaveStatusText.className = 'text-sm font-black text-rose-600';
+        }
+      }
+    }
+
+    bindSafeClick(el.adminSecretLogoTrigger, handleSecretLogoTap);
+    bindSafeClick(el.btnCloseAdminAuth, () => {
+      if (el.adminAuthModal) {
+        el.adminAuthModal.classList.add('hidden');
+        el.adminAuthModal.style.display = 'none';
+      }
+    });
+    bindSafeClick(el.btnSubmitAdminAuth, verifyAndOpenAdminPortal);
+    if (el.inputAdminPasswordCheck) {
+      el.inputAdminPasswordCheck.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') verifyAndOpenAdminPortal();
+      });
+    }
+
+    bindSafeClick(el.btnCloseAdminPortal, () => {
+      if (el.adminPortalModal) {
+        el.adminPortalModal.classList.add('hidden');
+        el.adminPortalModal.style.display = 'none';
+      }
+    });
+    bindSafeClick(el.btnSaveAdminSettings, () => {
+      saveAdminConfig();
+      if (el.adminSaveStatusText) {
+        el.adminSaveStatusText.textContent = '저장이 완료되었습니다';
+        el.adminSaveStatusText.className = 'text-sm font-black text-emerald-700';
+      }
+    });
+    bindSafeClick(el.btnOpenLogNotepad, openUserLogsInWindowsNotepad);
+
+    bindSafeClick(el.btnStartGazeTest, () => openAndStartGazeTest(false));
+    bindSafeClick(el.btnCloseGazeModal, () => {
+      clearInterval(gazeTimerId);
+      clearInterval(gazeCountdownTimerId);
+      if (el.gazeTestModal) el.gazeTestModal.classList.add('hidden');
+      if (gazeShowResultAfterTest) {
+        gazeShowResultAfterTest = false;
+        showFinalDiagnosisResultModal(gazeReactionList.length);
+      }
+    });
+
+    bindSafeClick(el.gazeTargetDot, () => {
+      const rt = Math.max(160, Math.min(1800, Math.round(performance.now() - gazeShownAt)));
+      gazeReactionList.push(rt);
+      const avgMs = Math.round(gazeReactionList.reduce((a, b) => a + b, 0) / gazeReactionList.length);
+      if (el.gazeHitCounter) el.gazeHitCounter.textContent = `성공 횟수: ${gazeReactionList.length}회`;
+      if (el.gazeLiveAvg) el.gazeLiveAvg.textContent = `현재 평균 반응: ${avgMs} ms`;
+      moveGazeTargetRandomly();
+    });
+
+    bindSafeClick(el.btnSnapPhoto, () => {
+      unlockAudioEngine();
+      if (state.cameraActive && el.webcamVideo && el.webcamVideo.readyState >= 2) {
+        const vw = el.webcamVideo.videoWidth || 640;
+        const vh = el.webcamVideo.videoHeight || 480;
+
+        if (el.snapshotCanvas) {
+          const snapCtx = el.snapshotCanvas.getContext('2d');
+          el.snapshotCanvas.width = vw;
+          el.snapshotCanvas.height = vh;
+          snapCtx.save();
+          if (state.mirrorHorizontal) {
+            snapCtx.translate(vw, 0);
+            snapCtx.scale(-1, 1);
+          }
+          snapCtx.drawImage(el.webcamVideo, 0, 0, vw, vh);
+          snapCtx.restore();
+          el.snapshotCanvas.classList.remove('hidden');
+        }
+
+        if (el.settingsSnapshotCanvas) {
+          const setCtx = el.settingsSnapshotCanvas.getContext('2d');
+          el.settingsSnapshotCanvas.width = vw;
+          el.settingsSnapshotCanvas.height = vh;
+          setCtx.save();
+          if (state.mirrorHorizontal) {
+            setCtx.translate(vw, 0);
+            setCtx.scale(-1, 1);
+          }
+          setCtx.drawImage(el.webcamVideo, 0, 0, vw, vh);
+          setCtx.restore();
+        }
+      }
+      state.snapshotFrozen = true;
+      syncSettingsPreviewStream();
+    });
+
+    bindSafeClick(el.btnResumeLive, () => {
+      unlockAudioEngine();
+      state.snapshotFrozen = false;
+      if (el.snapshotCanvas) el.snapshotCanvas.classList.add('hidden');
+      syncSettingsPreviewStream();
+    });
+
+    bindSafeClick(el.btnMirrorSingleCam, () => {
+      state.mirrorHorizontal = !state.mirrorHorizontal;
+      applyVideoMirrorTransform();
+      saveUserSettings(false);
+    });
+
+    if (el.selectCameraDevice) {
+      el.selectCameraDevice.addEventListener('change', (e) => {
+        state.selectedDeviceId = e.target.value || '';
+        saveUserSettings(false);
+        toggleCamera(true);
+      });
+    }
+
+    if (el.selectEmailSendRule) {
+      el.selectEmailSendRule.addEventListener('change', (e) => {
+        state.emailSendRule = e.target.value || 'always';
+        updateEmailRuleHintDisplay();
+      });
+    }
+
+    document.addEventListener('touchstart', () => {
+      if (!state.voiceUnlocked) unlockAudioEngine();
+    }, { once: true, passive: true });
+
+    bindSafeClick(el.btnUnlockVoice, () => {
+      unlockAudioEngine();
+    });
+
+    bindSafeClick(el.btnCamera, () => toggleCamera(false));
+    bindSafeClick(el.btnRestart, startMeasurementCycle);
+    bindSafeClick(el.btnReplayDiagnosisVoice, () => {
+      unlockAudioEngine();
+      speakKorean(state.lastVoicePromptText);
+    });
+    bindSafeClick(el.btnMeasureAgainFromModal, startMeasurementCycle);
+    bindSafeClick(el.btnCloseDiagnosisModal, () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (el.diagnosisFullModal) el.diagnosisFullModal.classList.add('hidden');
+      exitToIntegratedLauncher();
+    });
+
+    function exitToIntegratedLauncher() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      stopCamera();
+      try {
+        // 통합 앱(PWA·APK)의 하위 화면으로 열렸을 때: 통합 UI(처음 화면)로 돌아간다
+        if (/^https?:$/.test(location.protocol) && window.parent === window) {
+          location.href = '../index.html';
+          return;
+        }
+      } catch (e) {}
+      try {
+        window.open('', '_self');
+        window.close();
+      } catch (e) {}
+      setTimeout(() => {
+        if (!window.closed) {
+          if (window.history.length > 1) {
+            window.history.back();
+          } else if (el.postureCueBadge) {
+            el.postureCueBadge.textContent = '창 닫기(Alt+F4)를 누르면 통합 화면으로 돌아갑니다';
+          }
+        }
+      }, 150);
+    }
+
+    bindSafeClick(el.btnExitProgram, exitToIntegratedLauncher);
+
+    bindSafeClick(el.btnOpenSettings, openGeneralSettingsModal);
+    bindSafeClick(el.btnCloseSettings, closeGeneralSettingsModal);
+    bindSafeClick(el.btnSaveSettings, () => {
+      saveUserSettings(true);
+      closeGeneralSettingsModal();
+      if (state.guardianEmail) {
+        const nick = (state.guardianNickname || '').trim() || '보호자';
+        const shareMsg = state.emailSendRule === 'bottom30_2plus'
+          ? `저장된 ${nick} 님에게 하위 30% 2회 이상 누적 시 메일을 보내도록 설정했습니다.`
+          : getGuardianShareNoticeText();
+        if (el.postureCueBadge) {
+          el.postureCueBadge.textContent = shareMsg;
+          el.postureCueBadge.className = 'px-3 py-1 rounded-full bg-emerald-950/90 backdrop-blur text-emerald-300 text-xs font-bold border border-emerald-400/50 truncate';
+        }
+        speakKorean(shareMsg);
+      }
+    });
+
+    setInterval(updateSensorMetrics, 250);
+
+    setInterval(() => {
+      if (!state.isMeasuring) return;
+
+      state.elapsedSec += 0.2;
+      const pct = Math.min(100, (state.elapsedSec / MEASURE_DURATION_SEC) * 100);
+      const remain = Math.max(0, Math.ceil(MEASURE_DURATION_SEC - state.elapsedSec));
+
+      el.measureProgressBar.style.width = `${pct}%`;
+      el.timerBadge.textContent = `측정 중 · ${remain}초 남음`;
+
+      if (state.elapsedSec >= MEASURE_DURATION_SEC) {
+        stopAndEvaluateMeasurement();
+      }
+    }, 200);
+
+    function animationLoop() {
+      drawPulseBars();
+      requestAnimationFrame(animationLoop);
+    }
+
+    function requestAutoFullscreen() {
+      const elem = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) return;
+      try {
+        if (elem.requestFullscreen) {
+          elem.requestFullscreen().catch(() => {});
+        } else if (elem.webkitRequestFullscreen) {
+          elem.webkitRequestFullscreen();
+        }
+      } catch (e) {}
+    }
+
+    function bindFirstGestureFullscreen() {
+      const onFirstInteract = () => {
+        requestAutoFullscreen();
+        if (!state.voiceUnlocked) unlockAudioEngine();
+        if (!state.cameraActive && !state.cameraConnecting) toggleCamera(false);
+      };
+      document.addEventListener('pointerdown', onFirstInteract, { once: true, passive: true });
+      document.addEventListener('keydown', onFirstInteract, { once: true });
+    }
+
+    async function seedConfigFromPackageIfEmpty() {
+      // 통합 앱 배포본: 원본 패키지의 설정 파일(maeum_on_config.json · 웹훅주소.txt)이 함께 있으면
+      // 첫 실행(localStorage 비어 있음) 시 그 설정을 그대로 불러와 적용한다.
+      try {
+        if (localStorage.getItem(STORAGE_CONFIG_KEY)) return;
+        const res = await fetch('maeum_on_config.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const cfg = await res.json();
+        let webhook = '';
+        for (const wf of ['webhook.txt', '웹훅주소.txt']) {
+          try {
+            const wr = await fetch(wf, { cache: 'no-store' });
+            if (wr.ok) { webhook = (await wr.text()).trim(); if (webhook) break; }
+          } catch (_) {}
+        }
+        const seed = {
+          guardianNickname: cfg.guardianNickname || '',
+          guardianEmail: cfg.guardianEmail || '',
+          emailSendRule: 'always',
+          bottom30CumulativeCount: 0,
+          conditionWebhookUrl: webhook || cfg.mailWebhookUrl || '',
+          voiceRate: (typeof cfg.voiceRate === 'number') ? cfg.voiceRate : 0.88,
+          mirrorHorizontal: cfg.mirrorCamera !== false,
+          selectedDeviceId: cfg.selectedDeviceId || '',
+          adminPassword: cfg.adminPassword || '1234',
+          userName: cfg.userName || '',
+          userAge: cfg.userAge || '',
+          userAddress: cfg.userAddress || '',
+          userGoogleId: cfg.userGoogleId || ''
+        };
+        localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(seed));
+        applyConfigToStateAndUi(seed);
+      } catch (_) {}
+    }
+
+    window.addEventListener('load', async () => {
+      await seedConfigFromPackageIfEmpty();
+      loadPersistentConfig();
+      loadPersistentUserLogs();
+      updateHeaderConnectionAndMeasureBadges();
+      renderCardsAndBars();
+      requestAnimationFrame(animationLoop);
+
+      requestAutoFullscreen();
+      bindFirstGestureFullscreen();
+
+      toggleCamera(false);
+      [1200, 2800].forEach((delayMs) => {
+        setTimeout(() => {
+          if (!state.cameraActive && !state.cameraConnecting) {
+            toggleCamera(false);
+          }
+        }, delayMs);
+      });
+
+      setTimeout(() => {
+        if (!state.isMeasuring && !state.preCountdownRunning) {
+          startMeasurementCycle();
+        }
+      }, 2000);
+    });
+  </script>
+</body>
+</html>

@@ -7,7 +7,15 @@
   var CONTENTS = A.CONTENTS, byId = A.byId;
   var el = A.el, esc = A.esc;
 
-  var state = { tab: 'all', sub: null };
+  var ZONE = (function () {
+    try {
+      var z = (new URLSearchParams(location.search).get('zone') || '').toLowerCase();
+      return (z === 'aifit' || z === 'playzone') ? z : null;
+    } catch (e) { return null; }
+  })();
+  var SAFE = (window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe');
+
+  var state = { tab: 'all', sub: null, zone: ZONE };
 
   /* ⭐ 스페셜 게임 카드/소개 화면 미리보기 (실제 화투패·슬롯 심볼 벡터) */
   window.SPECIAL_PREVIEW = (function () {
@@ -100,15 +108,89 @@
       '</div>';
   }
 
+  function zoneContents() {
+    return CONTENTS.filter(function (c) {
+      if (state.zone === 'aifit' && c.sec === 'special') return false;
+      if (state.zone === 'playzone' && c.sec !== 'special') return false;
+      return true;
+    });
+  }
+
+  function updateTabCounts() {
+    var base = zoneContents();
+    function cnt(fn) { return base.filter(fn).length; }
+    var tabs = document.getElementById('tabs');
+    if (!tabs) return;
+    var map = {
+      all: base.length,
+      special: cnt(function (c) { return c.sec === 'special'; }),
+      brain: cnt(function (c) { return c.sec === 'brain'; }),
+      body: cnt(function (c) { return c.sec === 'body'; }),
+      healing: cnt(function (c) { return c.sec === 'healing'; }),
+      play: cnt(function (c) { return c.sec === 'play'; }),
+      measure: 12
+    };
+    tabs.querySelectorAll('.tab').forEach(function (t) {
+      var sm = t.querySelector('small');
+      if (sm && map[t.dataset.tab] != null) sm.textContent = map[t.dataset.tab];
+    });
+  }
+
+  function setupZoneUi() {
+    var badge = document.getElementById('editionBadge');
+    if (badge) {
+      badge.textContent = SAFE ? '법적 적용 v2.7-safe' : '원 기획안 v2.7-proto';
+      badge.classList.add(SAFE ? 'safe' : 'proto');
+    }
+    var brand = document.getElementById('brainBrandTitle');
+    var tabs = document.getElementById('tabs');
+    var notice = document.getElementById('zoneNotice');
+    if (state.zone === 'aifit') {
+      if (brand) brand.innerHTML = '🧠 아이핏 9988 핸디형 <span class="brand-sub">뇌운동·몸운동·힐링·플레이·건강나이</span>';
+      var sp = tabs && tabs.querySelector('.tab[data-tab="special"]');
+      if (sp) sp.style.display = 'none';
+      if (notice) {
+        notice.className = 'zone-notice';
+        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
+      }
+    } else if (state.zone === 'playzone') {
+      if (brand) brand.innerHTML = '🎮 도전 리얼 플레이존 <span class="brand-sub">고스톱 · 섯다 · 슬롯머신</span>';
+      if (tabs) tabs.style.display = 'none';
+      if (notice) {
+        notice.className = 'zone-notice playzone' + (SAFE ? ' safe' : '');
+        notice.innerHTML = SAFE
+          ? '🪙 고스톱·섯다·슬롯머신의 점수는 <b>재미·기록용 게임 코인</b>입니다 — 상품 교환·할인 불가. 쇼핑몰에는 건강 활동으로 적립한 참여 누적 포인트만 사용할 수 있습니다.'
+          : '🎮 고스톱·섯다·슬롯머신에서 딴 포인트가 쇼핑몰 할인 포인트(10P = 1원)로 그대로 적립됩니다!';
+      }
+    } else if (SAFE && notice) {
+      notice.className = 'zone-notice safe';
+      notice.innerHTML = '🪙 법적 적용 상용 버전 — 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다.';
+    }
+    updateTabCounts();
+  }
+
+  function playzoneBannerHtml() {
+    return '<div class="pz-banner' + (SAFE ? ' safe' : '') + '">' +
+      '<div class="pz-left"><div class="pz-title">🎯 도전 리얼 플레이존</div>' +
+      '<div class="pz-sub">' + (SAFE
+        ? '🪙 게임 코인은 재미·기록용 점수 (상품 교환·할인 불가) — 열심히 놀고 기록에 도전해 보세요!'
+        : '고스톱 · 섯다 · 슬롯머신에서 딴 포인트로 쇼핑몰 상품을 할인받아 보세요! (10P = 1원)') + '</div>' +
+      '<div class="pz-credit">🀄 화투패 그림: Louie Mantia, Jr. · Marcus Richert · Spenĉjo — Wikimedia Commons Category:SVG Hwatu — CC BY-SA 4.0</div></div>' +
+      '<button type="button" class="pz-shop-btn" onclick="window.MaeumShop && window.MaeumShop.open()">🛒 포인트 쇼핑하기</button>' +
+      '</div>';
+  }
+
   function renderList() {
     var lv = document.getElementById('listView');
     if (state.tab === 'measure') { renderMeasure(lv); return; }
-    var list = CONTENTS.filter(function (c) {
+    var list = zoneContents().filter(function (c) {
       if (state.tab !== 'all' && c.sec !== state.tab) return false;
       if (state.sub && c.cat !== state.sub) return false;
       return true;
     });
-    lv.innerHTML = list.map(cardHtml).join('');
+    var html = (state.zone === 'playzone') ? playzoneBannerHtml() : '';
+    html += list.map(cardHtml).join('');
+    lv.innerHTML = html;
     lv.querySelectorAll('.cc').forEach(function (card) {
       card.addEventListener('click', function () {
         A.sfx('tap');
@@ -150,6 +232,7 @@
   function init() {
     refreshTTSButtons();
     if (window.MaeumShop) window.MaeumShop.refreshHud();
+    setupZoneUi();
     var tabs = document.getElementById('tabs');
     tabs.querySelectorAll('.tab').forEach(function (t) {
       t.addEventListener('click', function () {
