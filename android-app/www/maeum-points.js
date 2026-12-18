@@ -8,17 +8,20 @@
 (function () {
   'use strict';
 
-  var PKEY = 'maeumon_special_points_v1';
-  var GKEY = 'maeumon_game_coins_v1';
-  var AKEY = 'maeumon_participation_awards_v1';
+  function isSafe() {
+    return window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe';
+  }
+  /* 같은 오리진(예: GitHub Pages /maeum-on/ 과 /maeum-on-safe/)에서도 두 버전이
+     localStorage 포인트를 섞지 않도록 법적 적용(safe) 버전은 별도 키를 쓴다. */
+  var KEY_SUFFIX = isSafe() ? '_safe' : '';
+  var PKEY = 'maeumon_special_points' + KEY_SUFFIX + '_v1';
+  var GKEY = 'maeumon_game_coins' + KEY_SUFFIX + '_v1';
+  var AKEY = 'maeumon_participation_awards' + KEY_SUFFIX + '_v1';
 
   var AWARD_HEALTH = 500;   /* 오늘의 건강체크(생체인식) 측정 완료 */
   var AWARD_AIFIT = 200;    /* 아이핏 9988 핸디형 1회 참여 완료 */
   var GAME_DAILY_SEED = 2000;
 
-  function isSafe() {
-    return window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe';
-  }
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
