@@ -732,6 +732,20 @@
       .tv-screen { padding: 10px 12px; }
       .info-card, .error-card { padding: 8px 12px; }
     }
+  
+    /* =========================================================
+       해상도 자동 조정: 1920×1080 초과(2K·4K)에서는 1920×1080 설계를 통째로 비율 확대
+       ========================================================= */
+    #fitWrap { display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; }
+    body.ultra #fitWrap {
+      position: absolute; left: 50%; top: 50%;
+      width: 1920px; height: 1080px;
+      transform-origin: center center;
+      transform: translate(-50%, -50%) scale(var(--ultra-scale, 1));
+    }
+    body.ultra .modal-backdrop { width: 100%; height: 100%; }
+    body.ultra .modal-card { width: min(95%, 920px); max-height: 92%; }
+    body.ultra #inputSelectModal > .modal-card { width: min(90%, 560px); }
   </style>
 </head>
 <body>
@@ -2535,6 +2549,35 @@
       else if (state.route === "bridge" || (state.route === "auto" && !usbAvailable())) autoDetectIrPort(true);
     });
     if (usbAvailable()) { setTimeout(() => { if (!usbOk) usbCheck(); }, 600); }
+
+    /* ---- 해상도 자동 조정: 1920×1080 초과 화면(2K·4K)은 1920×1080 설계를 비율 확대 ---- */
+    (function setupResolutionAutoFit() {
+      var DESIGN_W = 1920, DESIGN_H = 1080;
+      function wrapChildren() {
+        if (document.getElementById("fitWrap")) return document.getElementById("fitWrap");
+        var body = document.body;
+        var wrap = document.createElement("div");
+        wrap.id = "fitWrap";
+        while (body.firstChild && body.firstChild.tagName !== "SCRIPT") {
+          wrap.appendChild(body.firstChild);
+        }
+        body.insertBefore(wrap, body.firstChild);
+        return wrap;
+      }
+      function applyUltraScale() {
+        wrapChildren();
+        var s = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H);
+        if (s > 1.05) {
+          document.body.classList.add("ultra");
+          document.body.style.setProperty("--ultra-scale", String(s));
+        } else {
+          document.body.classList.remove("ultra");
+          document.body.style.removeProperty("--ultra-scale");
+        }
+      }
+      applyUltraScale();
+      window.addEventListener("resize", applyUltraScale);
+    })();
   </script>
 </body>
 </html>
