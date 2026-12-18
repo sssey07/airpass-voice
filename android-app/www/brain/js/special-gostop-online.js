@@ -801,12 +801,6 @@
           '</div>';
       } else {
         html += centerBlockHtml(s, { big: true, hideHint: true });
-        if (s.ended) {
-          html += '<div class="qr-after-end">' +
-            '<button class="onl-big-btn start" data-onl-act="newround">🔄 같은 인원으로 한 판 더</button>' +
-            '<button class="onl-big-btn ghost" data-onl-act="setup">⚙ 인원 다시 선택</button>' +
-            '</div>';
-        }
       }
       html += '</main>';
 
