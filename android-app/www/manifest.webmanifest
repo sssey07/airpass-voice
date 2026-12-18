@@ -1,55 +1,40 @@
 {
-  "name": "마음On — 마음자리 · AIRPASS 말벗 · TV 리모컨",
+  "name": "마음On — 시니어 테이블 (TV 리모컨 · 건강체크 · 두뇌 튼튼 놀이 · 할머니비서)",
   "short_name": "마음On",
-  "description": "어르신을 위한 마음On 통합 앱: 마음자리 생활 리듬·대화, AIRPASS 음성 말벗, 큰 글씨 TV 리모컨",
+  "description": "PC 통합 패키지와 같은 마음On 시니어 테이블 — 큰글씨 TV 리모컨, 스마트 활력테이블(오늘의 건강체크), 에어패스 두뇌 튼튼 놀이, AIRPASS 할머니비서",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./index.html",
   "scope": "./",
   "id": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
-  "orientation": "any",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "landscape",
   "background_color": "#f4f1ea",
   "theme_color": "#1e6b57",
   "categories": ["health", "lifestyle", "utilities"],
   "icons": [
-    {
-      "src": "icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icons/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
     {
-      "name": "마음자리 (생활 리듬·대화)",
-      "short_name": "마음자리",
-      "url": "./index.html#care",
+      "name": "마음On 큰글씨 TV 리모컨",
+      "short_name": "TV 리모컨",
+      "url": "./remote/index.html",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "AIRPASS 음성 말벗",
-      "short_name": "말벗",
-      "url": "./index.html#airpass",
+      "name": "마음On 오늘의 건강체크 (스마트 활력테이블)",
+      "short_name": "건강체크",
+      "url": "./vital/index.html",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "큰 글씨 TV 리모컨",
-      "short_name": "리모컨",
-      "url": "./index.html#remote",
+      "name": "할머니비서 대화하기 (AIRPASS)",
+      "short_name": "할머니비서",
+      "url": "./grandma/index.html",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
