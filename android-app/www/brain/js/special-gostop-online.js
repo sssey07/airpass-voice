@@ -243,7 +243,7 @@
       var st = eng.st;
       if (!st.lastResult && st.lastEvents && st.lastEvents.length) st.lastResult = { type: '', msg: st.lastEvents.map(function (e) { return e.t; }).join(' · ') };
       var sc = evalGostop(st.got[who]);
-      if (sc.total >= st.threshold) {
+      if (sc.total >= eng.threshold) {
         st.phase = 'decide'; st.decideSeat = who;
         st.turnNotice = '🔥 ' + nm(who) + ' ' + sc.total + '점 — 고 또는 스톱 선택 중';
         say(nm(who) + ' ' + sc.total + '점. 고 또는 스톱을 선택하세요.');
@@ -336,7 +336,9 @@
       if (bonus) dk.splice(randInt(0, dk.length), 0, bonus);
       eng.round++;
       eng.st = {
-        round: eng.round, hands: hands, got: got, goCount: goCount, shake: shake, shaken: shaken,
+        round: eng.round, mode: eng.mode, count: count, threshold: eng.threshold,
+        handSize: eng.handSize, floorSize: eng.floorSize,
+        hands: hands, got: got, goCount: goCount, shake: shake, shaken: shaken,
         floor: floor, deck: dk, piles: [], turnPos: 0, phase: 'play', decideSeat: -1, ended: false,
         settlement: null, lastResult: null, lastEvents: [],
         turnNotice: '🀄 첫 차례: ' + nm(eng.activeOrder[0]), message: ''
