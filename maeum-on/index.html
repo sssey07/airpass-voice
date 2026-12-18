@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
+  
+  <script src="audio-bridge.js"></script><meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f1ea" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -352,7 +353,7 @@
     </section>
 
     <!-- 3. 에어패스 두뇌 튼튼 놀이 -->
-    <section id="brainCard" class="card card-brain unconfigured" onclick="onBrainCardClick()">
+    <section id="brainCard" class="card card-brain" onclick="onBrainCardClick()">
       <div class="card-top">
         <div>
           <h2 class="card-title">에어패스<br />두뇌 튼튼 놀이</h2>
@@ -360,7 +361,7 @@
         </div>
         <div class="card-icon">🧩</div>
       </div>
-      <div id="brainActionBtn" class="action-btn disabled">준비 중 / 연동 대기</div>
+      <div id="brainActionBtn" class="action-btn">눌러서 시작하기</div>
     </section>
 
     <!-- 4. 할머니비서 대화하기 -->
@@ -394,9 +395,9 @@
       <p>
         두뇌 튼튼 놀이로 연결할 <b>웹 주소</b> 또는 <b>안드로이드 앱 패키지명/딥링크</b>를 입력해 주세요.<br />
         예: <code>https://brain.example.com</code> · <code>com.airpass.brain</code> · <code>airpass-brain://start</code><br />
-        비워 두면 카드는 <b>준비 중 / 연동 대기</b> 상태로 남습니다.
+        <b>비워 두면 내장된 '에어패스 두뇌 튼튼 놀이'(AIFIT 9988 · 89종)가 바로 실행됩니다.</b>
       </p>
-      <input id="brainPathInput" type="text" placeholder="웹 주소 또는 앱 패키지명 / 딥링크" />
+      <input id="brainPathInput" type="text" placeholder="비워 두면 내장 두뇌 놀이 실행 · 외부 웹 주소 / 앱 패키지명" />
       <div class="modal-actions">
         <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
         <button type="button" class="modal-btn save" onclick="saveBrainConfig()">저장</button>
@@ -437,32 +438,29 @@
       try { return (localStorage.getItem(BRAIN_KEY) || "").trim(); } catch (e) { return ""; }
     }
 
+    const BUILTIN_BRAIN = "./brain/index.html";
+
     function applyBrainCardState(configured) {
-      brainConfigured = configured;
+      // 내장 두뇌 튼튼 놀이가 항상 준비되어 있으므로 카드는 기본 활성화 상태다.
+      brainConfigured = true;
       const card = document.getElementById("brainCard");
       const btn = document.getElementById("brainActionBtn");
-      if (configured) {
-        card.classList.remove("unconfigured");
-        btn.classList.remove("disabled");
-        btn.textContent = "눌러서 시작하기";
-      } else {
-        card.classList.add("unconfigured");
-        btn.classList.add("disabled");
-        btn.textContent = "준비 중 / 연동 대기";
-      }
+      card.classList.remove("unconfigured");
+      btn.classList.remove("disabled");
+      btn.textContent = "눌러서 시작하기";
     }
 
     function loadConfig() {
       document.getElementById("brainPathInput").value = getBrainTarget();
-      applyBrainCardState(Boolean(getBrainTarget()));
+      applyBrainCardState(true);
     }
 
     function saveBrainConfig() {
       const pathVal = document.getElementById("brainPathInput").value.trim();
       try { localStorage.setItem(BRAIN_KEY, pathVal); } catch (e) {}
-      applyBrainCardState(Boolean(pathVal));
+      applyBrainCardState(true);
       closeConfigModal();
-      showToast(pathVal ? "두뇌 튼튼 놀이 연동 주소가 저장되었습니다." : "연동 주소가 비워졌습니다.");
+      showToast(pathVal ? "두뇌 튼튼 놀이 연동 주소가 저장되었습니다." : "내장 두뇌 튼튼 놀이가 실행되도록 설정되었습니다.");
     }
 
     function openConfigModal() {
@@ -510,11 +508,14 @@
     }
 
     function onBrainCardClick() {
-      if (!brainConfigured) {
-        showToast("준비 중입니다. (상단 왼쪽 로고를 5번 터치해 연동 주소를 설정할 수 있습니다)");
+      const target = getBrainTarget();
+      if (target) {
+        // 외부 웹 주소 / 앱 패키지명 / 딥링크가 지정되어 있으면 그곳으로 연결
+        launchBrainTarget(target);
         return;
       }
-      launchBrainTarget(getBrainTarget());
+      // 비어 있으면 내장 '에어패스 두뇌 튼튼 놀이' 실행
+      location.href = BUILTIN_BRAIN;
     }
 
     updateClock();
