@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e6b57" />
+  <meta name="description" content="어르신을 위한 마음On 통합 앱 — 마음자리 생활 리듬·대화, AIRPASS 음성 말벗, 큰 글씨 TV 리모컨" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="마음On" />
+  <title>마음On — 마음자리 · AIRPASS 말벗 · TV 리모컨</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="main-col">
+    <header class="appbar">
+      <div class="brand">
+        <img src="assets/airpass-logo.png" alt="" class="brand-logo" onerror="this.style.display='none'" />
+        <div class="brand-title">마음On <span class="sprout">🌱</span></div>
+      </div>
+      <div class="appbar-right">
+        <div id="clock" class="clock">--:--</div>
+        <button id="installBtn" class="install-btn" type="button" hidden>⬇ 앱 설치</button>
+      </div>
+    </header>
+
+    <main class="views">
+
+      <!-- ================= 홈 ================= -->
+      <section class="view active" id="view-home" data-view="home" aria-label="홈">
+        <div class="home-hero">
+          <div class="hello" id="homeHello">안녕하세요!</div>
+          <div class="sub" id="homeSub">오늘도 편안하고 건강한 하루 되세요.</div>
+          <div class="big-clock" id="homeClock">--:--</div>
+        </div>
+
+        <div class="home-cards">
+          <button type="button" class="home-card care" data-goto="care">
+            <div>
+              <h3>마음자리</h3>
+              <p>오늘의 생활 리듬을 챙기고<br />다정한 대화를 나눠요</p>
+            </div>
+            <div class="hc-icon" aria-hidden="true">🌿</div>
+          </button>
+          <button type="button" class="home-card airpass" data-goto="airpass">
+            <div>
+              <h3>AIRPASS<br />음성 말벗</h3>
+              <p>말로 편하게 이야기해요<br />(Gemini · GPT · 음성인식)</p>
+            </div>
+            <div class="hc-icon" aria-hidden="true">👵</div>
+          </button>
+          <button type="button" class="home-card remote" data-goto="remote">
+            <div>
+              <h3>큰 글씨<br />TV 리모컨</h3>
+              <p>채널과 소리를 큰 버튼으로<br />간편하게 조절해요</p>
+            </div>
+            <div class="hc-icon" aria-hidden="true">📺</div>
+          </button>
+        </div>
+
+        <div class="status-row">
+          <span class="chip" id="homeChipNet">📶 연결 확인 중…</span>
+          <span class="chip" id="homeChipBridge">🛰 리모컨 연결 확인 중…</span>
+          <span class="chip" id="homeChipInstall">📲 홈 화면에 추가할 수 있어요</span>
+        </div>
+
+        <p class="home-foot">
+          <b>폰·태블릿에 앱처럼 설치하기</b><br />
+          크롬 오른쪽 위 <b>⋮ 메뉴 → 앱 설치(또는 홈 화면에 추가)</b>를 누르면 아이콘이 생기고, 인터넷이 없어도 화면은 열립니다.
+          AIRPASS 음성 대화는 <b>HTTPS 주소</b>(GitHub Pages)에서 마이크가 열리며, API 키는 이 기기 브라우저에만 저장됩니다.
+        </p>
+      </section>
+
+      <!-- ================= 마음자리 ================= -->
+      <section class="view" id="view-care" data-view="care" aria-label="마음자리">
+        <div class="care-hero">
+          <div class="greet" id="careGreet">좋은 하루예요</div>
+          <div class="date" id="careDate">2026년 12월 18일 금요일</div>
+          <div class="hint" id="careHint">천천히 숨을 쉬며 오늘의 나를 살펴봐요.</div>
+        </div>
+
+        <div class="sec-h">
+          <h2>오늘 기분은 어떠세요?</h2>
+        </div>
+        <div class="card">
+          <div class="mood-grid" id="careMoodGrid">
+            <button type="button" class="mood-btn" data-mood="great"><span class="emo">😊</span>아주 좋아요</button>
+            <button type="button" class="mood-btn" data-mood="good"><span class="emo">🙂</span>좋아요</button>
+            <button type="button" class="mood-btn" data-mood="ok"><span class="emo">😐</span>보통이에요</button>
+            <button type="button" class="mood-btn" data-mood="tired"><span class="emo">😪</span>조금 지쳐요</button>
+          </div>
+          <div class="mood-reply" id="careMoodReply" aria-live="polite"></div>
+          <div class="mood-week" id="careMoodWeek"></div>
+        </div>
+
+        <div class="sec-h">
+          <h2>오늘의 생활 리듬</h2>
+          <span class="sec-sub">누르면 체크돼요</span>
+        </div>
+        <div class="card">
+          <div class="rhythm-progress">
+            <div class="rhythm-bar"><div class="rhythm-fill" id="careRhythmFill"></div></div>
+            <div class="rhythm-count" id="careRhythmCount">0 / 8</div>
+          </div>
+          <div class="rhythm-grid" id="careRhythmGrid"></div>
+        </div>
+
+        <div class="sec-h">
+          <h2>오늘의 대화</h2>
+          <span class="sec-sub">누르면 읽어 드려요</span>
+        </div>
+        <div class="card">
+          <div class="talk-list" id="careTalkList"></div>
+          <button type="button" class="talk-go" id="careTalkGo">👵 말벗과 이야기하러 가기</button>
+        </div>
+      </section>
+
+      <!-- ================= AIRPASS 말벗 ================= -->
+      <section class="view view-airpass" id="view-airpass" data-view="airpass" aria-label="AIRPASS 음성 말벗">
+        <div class="ap-app state-idle" id="apApp">
+          <div class="ap-top">
+            <div class="ap-brand">
+              <div class="ap-badge">👵</div>
+              <div class="ap-brand-text">
+                <strong>AIRPASS 할머니비서</strong>
+                <span id="apClockLine">음성 말벗 · 모바일 웹</span>
+              </div>
+            </div>
+            <div class="ap-top-actions">
+              <button type="button" class="ap-engine-pill" id="apEngineBadge">Gemini Live</button>
+            </div>
+          </div>
+
+          <div class="ap-stage">
+            <section class="ap-bubble" aria-live="polite">
+              <p class="ap-bubble-sub" id="apBubbleSub" hidden></p>
+              <p class="ap-bubble-text" id="apBubbleText">무엇이든 편하게 말씀하세요!</p>
+            </section>
+
+            <div class="ap-avatar-wrap">
+              <svg class="ap-granny" viewBox="0 0 440 460" aria-hidden="true">
+                <defs>
+                  <radialGradient id="apSkinG" cx="40%" cy="32%" r="76%">
+                    <stop offset="0" stop-color="#ffe6d4"/><stop offset="1" stop-color="#eab393"/>
+                  </radialGradient>
+                  <linearGradient id="apHairG" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcd5ea"/>
+                  </linearGradient>
+                  <linearGradient id="apCardiG" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#b189f5"/><stop offset="1" stop-color="#6733bd"/>
+                  </linearGradient>
+                </defs>
+                <g fill="url(#apHairG)">
+                  <circle cx="220" cy="92" r="64"/><circle cx="152" cy="118" r="50"/><circle cx="288" cy="118" r="50"/>
+                  <circle cx="114" cy="172" r="42"/><circle cx="326" cy="172" r="42"/>
+                </g>
+                <path d="M220 292 C168 292 120 312 96 352 C76 386 70 420 68 460 L372 460 C370 420 364 386 344 352 C320 312 272 292 220 292 Z" fill="url(#apCardiG)"/>
+                <path d="M184 294 C194 336 204 358 220 380 C236 358 246 336 256 294 Z" fill="#fffdfb"/>
+                <ellipse cx="220" cy="198" rx="96" ry="100" fill="url(#apSkinG)"/>
+                <g fill="url(#apHairG)">
+                  <circle cx="150" cy="144" r="30"/><circle cx="184" cy="122" r="32"/><circle cx="220" cy="112" r="33"/><circle cx="256" cy="122" r="32"/><circle cx="290" cy="144" r="30"/>
+                </g>
+                <g stroke="#4a332e" stroke-width="6.5" fill="none" stroke-linecap="round">
+                  <path d="M172 208 q12 -15 24 0"/><path d="M244 208 q12 -15 24 0"/>
+                </g>
+                <g fill="rgba(226,244,255,.16)" stroke="#8c5c3c" stroke-width="5.5">
+                  <circle cx="184" cy="208" r="34"/><circle cx="256" cy="208" r="34"/>
+                </g>
+                <path d="M218 204 q2 -6 4 0" stroke="#8c5c3c" stroke-width="5" fill="none"/>
+                <ellipse cx="152" cy="242" rx="20" ry="12" fill="#f08f8f" opacity=".4"/>
+                <ellipse cx="288" cy="242" rx="20" ry="12" fill="#f08f8f" opacity=".4"/>
+                <path d="M192 258 Q220 294 248 258 Q220 270 192 258 Z" fill="#a8454a"/>
+              </svg>
+            </div>
+
+            <div class="ap-mic-area">
+              <button type="button" class="ap-mic-btn" id="apMicBtn" aria-label="말하기">
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                  <rect x="18" y="7" width="12" height="22" rx="6" fill="#fff"/>
+                  <path d="M12 24v2a12 12 0 0 0 24 0v-2M24 38v5M17 43h14" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
+                </svg>
+                <span id="apMicLabel">말씀하세요</span>
+              </button>
+              <div class="ap-status-line" id="apStatusLine">버튼을 누르거나 아래에 입력해 주세요</div>
+            </div>
+          </div>
+
+          <div class="ap-bottom">
+            <form class="ap-text-form" id="apTextForm" autocomplete="off">
+              <input type="text" id="apTextInput" maxlength="200" placeholder="여기에 글로 말씀하셔도 돼요" />
+              <button type="submit">전송</button>
+            </form>
+            <button type="button" class="ap-admin-btn" id="apAdminBtn">⚙ 관리자</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TV 리모컨 ================= -->
+      <section class="view" id="view-remote" data-view="remote" aria-label="큰 글씨 TV 리모컨">
+        <div class="rm-wrap">
+          <div class="rm-statusbar">
+            <span id="rmRoutePill" class="rm-pill">● 연결 확인 중…</span>
+            <div class="rm-status-actions">
+              <button class="rm-mini" id="rmVoiceBtn" type="button">🔊 음성 켜짐</button>
+              <button class="rm-mini primary" id="rmSettingsBtn" type="button">⚙ 리모컨 설정</button>
+            </div>
+          </div>
+
+          <nav class="rm-devices" aria-label="기기 선택">
+            <button class="rm-dev active" type="button" data-dev="삼성 TV" data-proto="samsung_707_ok">삼성 TV</button>
+            <button class="rm-dev" type="button" data-dev="LG TV" data-proto="lg_tv">LG TV</button>
+            <button class="rm-dev" type="button" data-dev="중소기업 TV" data-proto="smb_universal">중소기업 TV</button>
+            <button class="rm-dev" type="button" data-dev="IPTV 셋톱" data-proto="iptv_kt">IPTV 셋톱</button>
+            <button class="rm-dev" type="button" data-dev="케이블TV" data-proto="smb_universal">케이블TV</button>
+          </nav>
+
+          <div class="rm-screen" id="rmScreen">
+            <div class="rm-screen-main">
+              <div class="rm-screen-power" id="rmPowerIcon" aria-hidden="true">⏻</div>
+              <div class="rm-screen-info">
+                <div class="rm-screen-title" id="rmPowerTitle">전원이 꺼져 있습니다</div>
+                <div class="rm-ch-line">
+                  <span class="rm-ch-num" id="rmChNum">9</span>
+                  <span class="rm-ch-name" id="rmChName">KBS1</span>
+                  <span class="rm-badge" id="rmInputBadge">HDMI 1</span>
+                </div>
+                <div class="rm-vol-wrap">
+                  <span>소리</span>
+                  <div class="rm-vol-track"><div class="rm-vol-fill" id="rmVolFill"></div></div>
+                  <span id="rmVolNum">20</span>
+                </div>
+              </div>
+            </div>
+            <div class="rm-last" id="rmLastAction">최근 동작: 없음</div>
+          </div>
+
+          <div class="rm-top3">
+            <button class="rm-big power" type="button" id="rmPowerBtn"><span>⏻ 전원</span><small>켜기 · 끄기</small></button>
+            <button class="rm-big mute" type="button" id="rmMuteBtn"><span>🔇 조용히</span><small>소리 끄기</small></button>
+            <button class="rm-big input" type="button" id="rmInputBtn"><span>📺 외부입력</span><small id="rmInputSub">HDMI 1</small></button>
+          </div>
+
+          <div class="rm-pad" role="group" aria-label="숫자·소리·채널">
+            <button class="rm-key vol span2" type="button" id="rmVolUp" style="grid-column:1;grid-row:1 / span 2;">＋<small>소리 크게</small></button>
+            <button class="rm-key vol span2" type="button" id="rmVolDown" style="grid-column:1;grid-row:3 / span 2;">－<small>소리 작게</small></button>
+
+            <button class="rm-key digit" type="button" data-digit="1" style="grid-column:2;grid-row:1;">1</button>
+            <button class="rm-key digit" type="button" data-digit="2" style="grid-column:3;grid-row:1;">2</button>
+            <button class="rm-key digit" type="button" data-digit="3" style="grid-column:4;grid-row:1;">3</button>
+            <button class="rm-key digit" type="button" data-digit="4" style="grid-column:2;grid-row:2;">4</button>
+            <button class="rm-key digit" type="button" data-digit="5" style="grid-column:3;grid-row:2;">5</button>
+            <button class="rm-key digit" type="button" data-digit="6" style="grid-column:4;grid-row:2;">6</button>
+            <button class="rm-key digit" type="button" data-digit="7" style="grid-column:2;grid-row:3;">7</button>
+            <button class="rm-key digit" type="button" data-digit="8" style="grid-column:3;grid-row:3;">8</button>
+            <button class="rm-key digit" type="button" data-digit="9" style="grid-column:4;grid-row:3;">9</button>
+            <button class="rm-key clear" type="button" id="rmClearBtn" style="grid-column:2;grid-row:4;">⌫ 지우기</button>
+            <button class="rm-key digit" type="button" data-digit="0" style="grid-column:3;grid-row:4;">0</button>
+            <button class="rm-key ok" type="button" id="rmOkBtn" style="grid-column:4;grid-row:4;">✓ 확인</button>
+
+            <button class="rm-key ch" type="button" id="rmChUp" style="grid-column:5;grid-row:1;">▲<small>채널 올림</small></button>
+            <button class="rm-key ch" type="button" id="rmChDown" style="grid-column:5;grid-row:2;">▼<small>채널 내림</small></button>
+            <button class="rm-key ch" type="button" id="rmChPrev" style="grid-column:5;grid-row:3;">↺<small>이전 채널</small></button>
+            <button class="rm-key ch" type="button" id="rmOkRow4" style="grid-column:5;grid-row:4;">⏎<small>확인</small></button>
+          </div>
+
+          <div class="rm-fav-wrap">
+            <div class="rm-section-title">★ 자주 보는 채널 (누르면 TV가 켜지고 그 채널로 이동해요)</div>
+            <div class="rm-fav-grid" id="rmFavGrid"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 하단 탭바 -->
+  <nav class="tabbar" aria-label="주요 메뉴">
+    <button class="tab active" type="button" data-tab="home"><span class="tab-ic" aria-hidden="true">🏠</span><span class="tab-lb">홈</span></button>
+    <button class="tab" type="button" data-tab="care"><span class="tab-ic" aria-hidden="true">🌿</span><span class="tab-lb">마음자리</span></button>
+    <button class="tab" type="button" data-tab="airpass"><span class="tab-ic" aria-hidden="true">👵</span><span class="tab-lb">말벗</span></button>
+    <button class="tab" type="button" data-tab="remote"><span class="tab-ic" aria-hidden="true">📺</span><span class="tab-lb">리모컨</span></button>
+  </nav>
+</div>
+
+<!-- ============ AIRPASS 관리자 설정 모달 ============ -->
+<div class="ap-modal-backdrop" id="apSettingsModal" hidden>
+  <div class="ap-modal" role="dialog" aria-modal="true" aria-label="AIRPASS 관리자 설정">
+    <div class="ap-modal-head">
+      <h2>⚙ AIRPASS 관리자 설정</h2>
+      <button type="button" class="ap-modal-x" id="apSettingsClose">✕</button>
+    </div>
+    <div class="ap-seg" id="apProviderSeg" style="flex-wrap:wrap;">
+      <button type="button" data-provider="gemini_live" class="on">Gemini Live</button>
+      <button type="button" data-provider="openai_live">GPT Live</button>
+      <button type="button" data-provider="gemini">Gemini TTS</button>
+      <button type="button" data-provider="openai">GPT TTS</button>
+    </div>
+    <label class="ap-field" id="apGeminiField">
+      <span>Gemini API 키 (무료)</span>
+      <input type="password" id="apGeminiKey" placeholder="AIza..." autocomplete="off" />
+    </label>
+    <label class="ap-field" id="apGeminiModelField">
+      <span>Gemini 모델</span>
+      <select id="apGeminiModel">
+        <option value="gemini-3.8-flash">gemini-3.8-flash (권장)</option>
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (빠름)</option>
+      </select>
+    </label>
+    <label class="ap-field" id="apOpenaiField" hidden>
+      <span>OpenAI API 키 (유료 선불)</span>
+      <input type="password" id="apOpenaiKey" placeholder="sk-..." autocomplete="off" />
+    </label>
+    <div class="ap-checks">
+      <label><input type="checkbox" id="apGreetOnStart" /><span>열자마자 첫인사 후 바로 듣기</span></label>
+      <label><input type="checkbox" id="apAutoListen" /><span>답변 후 자동으로 다시 듣기</span></label>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="ap-btn-ghost" id="apMemViewBtn" style="font-size:.88rem;padding:0 12px;">📜 대화 기록 보기 (<span id="apMemCount">0</span>건)</button>
+      <button type="button" class="ap-btn-ghost" id="apMemClearBtn" style="font-size:.88rem;padding:0 12px;">🧹 기억 지우기</button>
+    </div>
+    <p class="ap-hint">설정과 API 키는 <b>이 기기 브라우저(localStorage)에만</b> 저장되며 어디에도 전송·보관되지 않습니다. 모바일 브라우저에서 마이크를 쓰려면 HTTPS 주소(GitHub Pages)로 열어야 음성 대화가 작동합니다.</p>
+    <div class="ap-modal-foot">
+      <button type="button" class="ap-btn-ghost" id="apSettingsCancel">닫기</button>
+      <button type="button" class="ap-btn-primary" id="apSettingsSave">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ AIRPASS 대화 기록 모달 ============ -->
+<div class="ap-modal-backdrop" id="apMemoryModal" hidden>
+  <div class="ap-modal" role="dialog" aria-modal="true" aria-label="저장된 대화 기록" style="max-width:520px;">
+    <div class="ap-modal-head">
+      <h2>📜 저장된 대화 기록</h2>
+      <button type="button" class="ap-modal-x" id="apMemModalX">✕</button>
+    </div>
+    <div id="apMemListBox" style="max-height:52dvh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+    <div class="ap-modal-foot">
+      <button type="button" class="ap-btn-ghost" id="apMemModalClear">전체 지우기</button>
+      <button type="button" class="ap-btn-primary" id="apMemModalClose">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 리모컨 설정 모달 ============ -->
+<div class="mo-backdrop" id="rmSettingsModal">
+  <div class="mo-card" role="dialog" aria-modal="true" aria-label="리모컨 설정">
+    <div class="mo-head">
+      <h2>⚙ 마음On 리모컨 설정</h2>
+      <button type="button" class="mo-x" id="rmSettingsClose">✕</button>
+    </div>
+
+    <div class="mo-sec">
+      <div class="mo-sec-title">① 조종 방법</div>
+      <div class="mo-field">
+        <label for="rmRouteSel">사용할 연결</label>
+        <select id="rmRouteSel">
+          <option value="auto">자동 (PC 브릿지 → SmartThings → 미리보기)</option>
+          <option value="bridge">PC 브릿지 (NT-IRTX 적외선)</option>
+          <option value="smartthings">삼성 SmartThings (Wi-Fi)</option>
+          <option value="preview">미리보기 (화면만 바뀜)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="mo-sec">
+      <div class="mo-sec-title">
+        <span>② PC 브릿지 서버 (NT-IRTX IR · SmartThings 중계)</span>
+      </div>
+      <div class="mo-field">
+        <label for="rmBridgeUrl">브릿지 서버 주소</label>
+        <div class="mo-row">
+          <input id="rmBridgeUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8765" value="http://localhost:8765" />
+          <button class="mo-btn primary" type="button" id="rmBridgeTest">연결 테스트</button>
+        </div>
+      </div>
+      <div class="mo-state" id="rmBridgeState">아직 확인하지 않았습니다.</div>
+      <p class="mo-note">
+        같은 와이파이의 PC에서 <b>bridge_server.py</b>를 실행하고 <b>http://192.168.x.x:8765</b>처럼 PC의 IP 주소를 넣습니다. PC에 뜨는 주소를 그대로 쓰면 돼요.<br />
+        · 이 앱을 <b>http://PC_IP:8765</b>로 열면(브릿지가 앱 화면도 함께 제공) 주소 입력 없이 바로 IR이 연결됩니다.<br />
+        · <b>HTTPS(GitHub Pages) 앱 → http://192.168…</b> 직접 호출은 크롬 보안 정책(Mixed Content)으로 막힐 수 있습니다. 그때는 SmartThings를 쓰거나, PC에서 앱을 http로 여세요.
+      </p>
+    </div>
+
+    <div class="mo-sec">
+      <div class="mo-sec-title">③ 삼성 SmartThings (Wi-Fi TV 제어)</div>
+      <div class="mo-field">
+        <label for="rmStToken">Personal Access Token</label>
+        <div class="mo-row">
+          <input id="rmStToken" type="password" autocomplete="off" spellcheck="false" placeholder="토큰을 붙여넣으세요" />
+          <button class="mo-btn" type="button" id="rmStEye">보기</button>
+        </div>
+      </div>
+      <div class="mo-field">
+        <label for="rmStDevice">기기 ID (Device ID)</label>
+        <input id="rmStDevice" type="text" autocomplete="off" spellcheck="false" placeholder="예: 5f1c2a3b-...." />
+      </div>
+      <div class="mo-row">
+        <button class="mo-btn blue" type="button" id="rmStTest">연결 확인</button>
+        <div class="mo-state" id="rmStState" style="align-self:center;">연결 안 됨</div>
+      </div>
+      <p class="mo-note">my.smartthings.com → Developer Workspace → Personal Access Token에서 발급해 붙여넣습니다. 토큰은 <b>이 기기에만</b> 저장되며, 브라우저에서 SmartThings API로 직접 보내고 막히면 PC 브릿지를 거쳐 보냅니다.</p>
+    </div>
+
+    <div class="mo-sec">
+      <div class="mo-sec-title">④ NT-IRTX Ver 7.0 코드 설정</div>
+      <div class="mo-grid2">
+        <div class="mo-field">
+          <label for="rmIrPort">NT-IRTX USB 포트</label>
+          <div class="mo-row">
+            <select id="rmIrPort"><option value="">자동 찾기</option></select>
+            <button class="mo-btn" type="button" id="rmIrFind">찾기</button>
+          </div>
+        </div>
+        <div class="mo-field">
+          <label for="rmIrProtocol">적용 대상(프로토콜)</label>
+          <select id="rmIrProtocol">
+            <option value="samsung_707_ok">삼성 TV — 확인된 코드 (0x707)</option>
+            <option value="samsung_lg">삼성 TV — SAMSUNGLG (0x7)</option>
+            <option value="samsung_std">삼성 TV — 표준 (0x7)</option>
+            <option value="lg_tv">LG TV (0x4)</option>
+            <option value="smb_universal">중소기업범용 TV (NEC 0x0)</option>
+            <option value="iptv_kt">IPTV — KT 지니 (0x20)</option>
+            <option value="iptv_sk">IPTV — SK Btv (0x4)</option>
+            <option value="iptv_lgu">IPTV — LG U+ (0x1)</option>
+          </select>
+        </div>
+      </div>
+      <div class="mo-row">
+        <button class="mo-btn" type="button" id="rmIrTest">선택 코드 테스트 (확인 키 전송)</button>
+      </div>
+      <div class="mo-state" id="rmIrTestState"></div>
+    </div>
+
+    <div class="mo-sec">
+      <div class="mo-sec-title">
+        <span>⑤ 자주 보는 채널 등록</span>
+        <button class="mo-btn" type="button" id="rmFavReset" style="min-height:40px;padding:0 12px;font-size:.88rem;">기본 채널 복원</button>
+      </div>
+      <div class="fav-edit" id="rmFavEdit"></div>
+      <div class="fav-edit-panel" id="rmFavEditPanel">
+        <div class="mo-grid2">
+          <div class="mo-field">
+            <label for="rmFavNum">채널 번호</label>
+            <input id="rmFavNum" type="text" readonly placeholder="아래 번호키로 입력" />
+          </div>
+          <div class="mo-field">
+            <label for="rmFavName">방송국 이름 (선택)</label>
+            <input id="rmFavName" type="text" placeholder="예: KBS1" />
+          </div>
+        </div>
+        <div class="fav-pad" id="rmFavPad">
+          <button type="button" data-fd="1">1</button><button type="button" data-fd="2">2</button><button type="button" data-fd="3">3</button>
+          <button type="button" data-fd="4">4</button><button type="button" data-fd="5">5</button><button type="button" data-fd="6">6</button>
+          <button type="button" data-fd="7">7</button><button type="button" data-fd="8">8</button><button type="button" data-fd="9">9</button>
+          <button type="button" data-fd="0">0</button><button type="button" data-fd="del">지우기</button>
+          <button type="button" class="mo-btn primary" id="rmFavSave" style="min-height:46px;padding:0 6px;">채널 저장</button>
+        </div>
+      </div>
+    </div>
+
+    <details class="mo-sec">
+      <summary>⑥ 상세 송신 로그</summary>
+      <div class="admin-log" id="rmLogBox">아직 기록이 없습니다.</div>
+      <div class="mo-row" style="justify-content:flex-end;">
+        <button class="mo-btn" type="button" id="rmLogClear">로그 지우기</button>
+      </div>
+    </details>
+
+    <div class="mo-footer">
+      <button class="mo-btn" type="button" id="rmSettingsCancel">닫기</button>
+      <button class="mo-btn primary" type="button" id="rmSaveBtn">설정 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 외부입력 선택 모달 -->
+<div class="mo-backdrop" id="rmInputModal">
+  <div class="mo-card" style="max-width:460px;" role="dialog" aria-modal="true" aria-label="외부입력 선택">
+    <div class="mo-head">
+      <h2>외부입력 선택</h2>
+      <button type="button" class="mo-x" id="rmInputClose">✕</button>
+    </div>
+    <div class="input-grid" id="rmInputGrid">
+      <button type="button" data-input="input_tv" data-label="TV">TV</button>
+      <button type="button" data-input="input_hdmi1" data-label="HDMI 1">HDMI 1</button>
+      <button type="button" data-input="input_hdmi2" data-label="HDMI 2">HDMI 2</button>
+      <button type="button" data-input="input_hdmi3" data-label="HDMI 3">HDMI 3</button>
+      <button type="button" data-input="input_hdmi4" data-label="HDMI 4">HDMI 4</button>
+      <button type="button" data-input="input_dvi" data-label="DVI">DVI</button>
+      <button type="button" class="wide" data-input="input_vga" data-label="VGA">VGA</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="airpass.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
