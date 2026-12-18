@@ -685,6 +685,7 @@ details.mo-sec[open] > summary::after { content: "▴"; }
   .talk-list { grid-template-columns: repeat(2, 1fr); }
   .rm-fav-grid { grid-template-columns: repeat(3, 1fr); }
   .rm-pad { grid-template-rows: repeat(4, minmax(76px, auto)); }
+  .ap-top, .ap-stage, .ap-bottom { width: 100%; max-width: 780px; margin-left: auto; margin-right: auto; }
 }
 
 /* 가로 태블릿: 탭바를 왼쪽 세로 레일로 */

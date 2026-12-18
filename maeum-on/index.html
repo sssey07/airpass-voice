@@ -15,6 +15,12 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png" />
   <link rel="stylesheet" href="app.css" />
+  <script>
+    /* 진단용: 화면에 뜬 스크립트 오류를 조용히 모아 둡니다 (화면에는 아무 영향 없음) */
+    window.__maeumErrors = [];
+    window.addEventListener('error', function (e) { try { window.__maeumErrors.push(String(e.message || 'error')); } catch (_) {} });
+    window.addEventListener('unhandledrejection', function (e) { try { window.__maeumErrors.push('rejection: ' + String((e.reason && e.reason.message) || e.reason)); } catch (_) {} });
+  </script>
 </head>
 <body>
 <div class="shell" id="shell">
