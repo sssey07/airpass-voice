@@ -76,6 +76,10 @@ object UsbIrProtocol {
         return out.toIntArray()
     }
 
+    private fun ByteArrayOutputStream.writeInts(arr: IntArray) {
+        for (v in arr) write(v and 0xFF)
+    }
+
     data class Pulse(val mark: Int, val space: Int)
 
     // ---- 2. 펄스 사전 압축 — [mark, space, …] µs ----
@@ -112,10 +116,10 @@ object UsbIrProtocol {
         val pair1 = top2[1]
 
         val out = ByteArrayOutputStream()
-        out.write(leb128Encode(pair1.mark))
-        out.write(leb128Encode(pair1.space))
-        out.write(leb128Encode(pair0.mark))
-        out.write(leb128Encode(pair0.space))
+        out.writeInts(leb128Encode(pair1.mark))
+        out.writeInts(leb128Encode(pair1.space))
+        out.writeInts(leb128Encode(pair0.mark))
+        out.writeInts(leb128Encode(pair0.space))
         out.write(0xFF); out.write(0xFF); out.write(0xFF)
 
         for (pair in pairs) {
@@ -124,8 +128,8 @@ object UsbIrProtocol {
             } else if (pair == pair1) {
                 out.write(0x01)
             } else {
-                out.write(leb128Encode(pair.mark))
-                out.write(leb128Encode(pair.space))
+                out.writeInts(leb128Encode(pair.mark))
+                out.writeInts(leb128Encode(pair.space))
             }
         }
         return out.toByteArray()

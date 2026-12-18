@@ -34,6 +34,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 연결 흐름: UsbManager 탐색 → (권한 없으면) PendingIntent 로 USB 권한 요청 → Bulk Endpoint(IN/OUT) 오픈
  *           → Ocrustar FC FC FC FC / FA FA FA FA 핸드셰이크 → D226/D552 IR 송신·학습
  */
+private fun hex4(v: Int): String = String.format(Locale.ROOT, "%04X", v and 0xFFFF)
+
 @CapacitorPlugin(name = "UsbIr")
 class UsbIrPlugin : Plugin() {
 
@@ -310,8 +312,6 @@ class UsbIrPlugin : Plugin() {
         out.put("endpointIn", String.format(Locale.ROOT, "0x%02X", (epIn?.address ?: 0) and 0xFF))
         out.put("endpointOut", String.format(Locale.ROOT, "0x%02X", (epOut?.address ?: 0) and 0xFF))
     }
-
-    private fun hex4(v: Int): String = String.format(Locale.ROOT, "%04X", v and 0xFFFF)
 
     /** USB 권한을 PendingIntent 브로드캐스트로 요청하고, 사용자가 응답할 때까지 기다린다. */
     @Suppress("DEPRECATION")
