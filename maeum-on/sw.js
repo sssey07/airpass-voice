@@ -3,9 +3,9 @@ const CACHE_VERSION = 'maeum-on-pwa-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',
-  './app.css',
-  './app.js',
-  './airpass.js',
+  './app.css?v=2.3.0',
+  './app.js?v=2.3.0',
+  './airpass.js?v=2.3.0',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
