@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">마음On</string>
-    <string name="title_activity_main">마음On</string>
-    <string name="package_name">com.maeumon.care</string>
-    <string name="custom_url_scheme">com.maeumon.care</string>
+    <string name="app_name">마음On 테이블</string>
+    <string name="title_activity_main">마음On 테이블</string>
+    <string name="package_name">com.maeumon.care.table</string>
+    <string name="custom_url_scheme">com.maeumon.care.table</string>
 </resources>

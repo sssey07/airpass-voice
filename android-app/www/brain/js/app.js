@@ -27,7 +27,7 @@
     return {
       sp01: {
         thumb: function () { return '<div class="sp-thumb sp-gostop">' + hw('m01_gwang') + hw('m08_gwang') + hw('m03_hong') + '<span class="sp-stamp">고!</span></div>'; },
-        intro: function () { return '<div class="sp-intro sp-gostop">' + hw('m01_gwang') + hw('m03_gwang') + hw('m08_gwang') + hw('m11_gwang') + hw('m12_gwang') + '<div class="sp-intro-cap">실제 화투 48장 + 보너스 쌍피 · 정식 룰 고스톱</div></div>'; }
+        intro: function () { return '<div class="sp-intro sp-gostop">' + hw('m01_gwang') + hw('m03_gwang') + hw('m08_gwang') + hw('m11_gwang') + hw('m12_gwang') + '<div class="sp-intro-cap">1~4인 테이블 회전 · 내 패 가림막 · 실제 화투 48장</div></div>'; }
       },
       sp02: {
         thumb: function () { return '<div class="sp-thumb sp-seotda">' + hw('m03_gwang') + hw('m08_gwang') + '<span class="sp-stamp">38광땡!</span></div>'; },
@@ -139,7 +139,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '법적 적용 v2.7-safe' : '원 기획안 v2.7-proto';
+      badge.textContent = SAFE ? '법적 적용 v2.7-safe' : '테이블 v2.8-table';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');

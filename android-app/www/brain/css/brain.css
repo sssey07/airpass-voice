@@ -1212,3 +1212,101 @@ button { font-family: inherit; color: inherit; }
   .pz-credit { font-size: 0.56rem; margin-top: 0.12rem; }
   .intro-credit { font-size: 0.58rem; padding: 0.15rem 0.35rem; margin-top: 0.2rem; }
 }
+
+/* ============================================================
+   v2.8 — 1~4인 고스톱 테이블 (회전 좌석 · 내 패 가림막)
+   ============================================================ */
+/* ----- 시작 화면 (인원 선택) ----- */
+.gostop-wrap.setup-wrap { align-items: center; justify-content: center; padding: 0.55rem; overflow: auto; }
+.gt-setup-card { width: min(96%, 64rem); max-height: 97%; overflow: auto; background: #fff; color: #1f2937; border-radius: 1.2rem; padding: 0.7rem 1rem 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; align-items: center; text-align: center; }
+.gt-setup-title { font-size: 1.75rem; font-weight: 900; color: #14532d; }
+.gt-setup-desc { font-size: 1rem; color: #334155; line-height: 1.4; }
+.gt-setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; width: 100%; }
+.gt-mode-btn { display: grid; grid-template-columns: auto 1fr; column-gap: 0.55rem; row-gap: 0.02rem; align-items: center; text-align: left; border: none; border-radius: 1rem; padding: 0.5rem 0.8rem; cursor: pointer; color: #fff; background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 4px 0 #14532d; }
+.gt-mode-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #14532d; }
+.gt-mode-btn.m1 { background: linear-gradient(135deg, #475569, #334155); box-shadow: 0 4px 0 #1e293b; }
+.gt-mode-btn.m2 { background: linear-gradient(135deg, #2563eb, #1d4ed8); box-shadow: 0 4px 0 #1e3a8a; }
+.gt-mode-btn.m3 { background: linear-gradient(135deg, #7c3aed, #6d28d9); box-shadow: 0 4px 0 #4c1d95; }
+.gt-mode-btn.m4 { background: linear-gradient(135deg, #b45309, #92400e); box-shadow: 0 4px 0 #78350f; }
+.gt-mode-emoji { grid-row: span 2; font-size: 2rem; line-height: 1; }
+.gt-mode-name { font-size: 1.32rem; font-weight: 900; line-height: 1.15; }
+.gt-mode-sub { font-size: 0.84rem; font-weight: 700; opacity: 0.95; line-height: 1.25; }
+.gt-setup-opts { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; justify-content: center; align-items: center; }
+.gt-opt { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 1rem; font-weight: 800; color: #1e293b; background: #f1f5f9; border: 2px solid #cbd5e1; border-radius: 999px; padding: 0.18rem 0.8rem; cursor: pointer; }
+.gt-opt input { width: 1.05rem; height: 1.05rem; accent-color: #d97706; }
+.gt-setup-rule { font-size: 0.86rem; color: #475569; background: #fef9c3; border: 1px solid #fde047; border-radius: 0.7rem; padding: 0.3rem 0.7rem; line-height: 1.5; text-align: left; }
+
+/* ----- 테이블 스테이지 ----- */
+.gostop-wrap.table-wrap { padding: 0; overflow: hidden; }
+.gt-stage { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
+
+/* 좌석: 무대 전체를 좌석 각도로 회전, 내용은 좌석의 '아래(화면 가장자리)'에 붙인다 */
+.gt-seat { position: absolute; inset: 0; pointer-events: none; transform: rotate(var(--rot, 0deg)); transform-origin: 50% 50%; }
+/* 좌/우(±90°) 좌석은 화면 가장자리까지 닿도록 세로로 긴 정사각 패널(높이=화면 폭)을 무대 가운데에 둔 뒤 회전한다 */
+.gt-seat.side { inset: auto; left: 0; top: 50%; width: 100%; height: 100vw; margin-top: -50vw; }
+.gt-seat-inner { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: min(84%, 68rem); pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 0.08rem; padding: 0.16rem 0.5rem 0.22rem; background: rgba(2, 6, 23, 0.45); border: 3px solid rgba(255, 255, 255, 0.14); border-bottom: none; border-radius: 1rem 1rem 0 0; }
+.gt-seat.side .gt-seat-inner { width: min(84%, 86vh); }
+.gt-seat.is-turn .gt-seat-inner { border-color: #fde047; background: rgba(2, 6, 23, 0.72); box-shadow: 0 0 0 4px rgba(253, 224, 71, 0.25), 0 -8px 28px rgba(253, 224, 71, 0.4); }
+.gt-seat.is-idle .gt-seat-inner { opacity: 0.55; border-style: dashed; }
+.gt-seat-head { display: flex; align-items: center; justify-content: center; gap: 0.32rem; flex-wrap: wrap; max-width: 100%; }
+.gt-who.seat { background: var(--seat-color, #b45309); color: #0b1220; font-size: 1.08rem; font-weight: 900; padding: 0.04rem 0.55rem; border-radius: 999px; }
+.gt-turn-chip { background: #fde047; color: #713f12; font-weight: 900; font-size: 0.98rem; border-radius: 999px; padding: 0.04rem 0.55rem; animation: gtPulse 1s infinite; }
+@keyframes gtPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.gt-idle-chip { font-size: 0.92rem; font-weight: 800; color: #cbd5e1; }
+.gt-hide-btn { background: #0284c7; color: #fff; border: 2px solid #7dd3fc; border-radius: 999px; font-size: 0.95rem; font-weight: 900; padding: 0.06rem 0.6rem; cursor: pointer; }
+.gt-mini-row.seat { width: 100%; justify-content: center; }
+.gt-seat-body { display: flex; align-items: center; justify-content: center; width: 100%; }
+.gt-seat-hand { position: relative; display: flex; justify-content: center; align-items: center; gap: 0.14rem; flex-wrap: nowrap; }
+.gt-seat-hand .hw-card.hand { width: clamp(28px, 4.2rem, 118px); }
+.gt-seat-hand .hw-card.back { opacity: 0.95; }
+.gt-seat-hand .hw-card.hand.playable { cursor: pointer; }
+.gt-peek-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; font-size: 1.32rem; font-weight: 900; white-space: nowrap; color: #3b1d02; background: linear-gradient(135deg, #fde047, #f59e0b); border: 3px solid #fff7d6; border-radius: 1rem; padding: 0.45rem 1.1rem; box-shadow: 0 0 0 5px rgba(253, 224, 71, 0.3), 0 5px 0 #b45309; cursor: pointer; animation: gtPeekPulse 1.05s infinite; }
+@keyframes gtPeekPulse { 0%, 100% { box-shadow: 0 0 0 5px rgba(253, 224, 71, 0.3), 0 5px 0 #b45309; } 50% { box-shadow: 0 0 0 12px rgba(253, 224, 71, 0.12), 0 5px 0 #b45309; } }
+
+/* ----- 가운데 공용 바닥 ----- */
+.gt-center-box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 0.12rem; width: min(58%, 46rem); max-height: 60%; }
+.gt-center-box .gt-floor-cards { flex: 0 1 auto; min-height: 0; max-height: 62%; overflow: hidden; padding-bottom: 0.35rem; }
+.gt-center-box .hw-card.floor, .gt-center-box .gt-pile .hw-card.pile { width: clamp(26px, 4.4rem, 126px); }
+.gt-center-box .gt-floor-cards { gap: 0.16rem; }
+.gt-turn-banner { display: flex; align-items: center; gap: 0.5rem; font-size: 1.3rem; font-weight: 900; color: #713f12; background: #fde047; border-radius: 999px; padding: 0.06rem 0.9rem; white-space: nowrap; box-shadow: 0 3px 0 #b45309; }
+.gt-turn-banner .gt-turn-hint { font-size: 0.88rem; font-weight: 800; color: #854d0e; }
+.gt-turn-banner.done { display: none; }
+.gt-center-tools { display: flex; justify-content: center; }
+.gt-small-btn { font-size: 0.82rem; font-weight: 800; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.3); color: #e2e8f0; border-radius: 999px; padding: 0.05rem 0.6rem; cursor: pointer; }
+.gt-center-box .gt-msg { max-width: 100%; }
+.gt-modal-card.gt-rot { transform-origin: 50% 50%; }
+
+/* ----- 작은 화면(844×390) 보정 ----- */
+@media (max-height: 480px) {
+  .gt-setup-card { padding: 0.4rem 0.6rem; gap: 0.22rem; }
+  .gt-setup-title { font-size: 1.2rem; }
+  .gt-setup-desc { font-size: 0.78rem; }
+  .gt-setup-grid { gap: 0.3rem; }
+  .gt-mode-btn { padding: 0.28rem 0.5rem; column-gap: 0.35rem; }
+  .gt-mode-emoji { font-size: 1.25rem; }
+  .gt-mode-name { font-size: 1rem; }
+  .gt-mode-sub { font-size: 0.66rem; }
+  .gt-opt { font-size: 0.78rem; padding: 0.08rem 0.5rem; }
+  .gt-setup-rule { font-size: 0.7rem; padding: 0.2rem 0.5rem; }
+  .gt-seat-inner { padding: 0.06rem 0.25rem 0.1rem; gap: 0.02rem; }
+  .gt-seat-head { gap: 0.22rem; }
+  .gt-who.seat { font-size: 0.8rem; padding: 0.02rem 0.4rem; }
+  .gt-turn-chip { font-size: 0.76rem; padding: 0.02rem 0.4rem; }
+  .gt-seat-head .gt-total { font-size: 0.8rem; padding: 0.02rem 0.4rem; }
+  .gt-seat-head .gt-counts { font-size: 0.68rem; }
+  .gt-seat-head .gt-handcount { display: none; }
+  .gt-hide-btn { font-size: 0.72rem; padding: 0.02rem 0.4rem; }
+  .gt-seat-hand .hw-card.hand { width: clamp(24px, 2.75rem, 46px); }
+  .gt-seat:not(.side) .gt-seat-hand .hw-card.hand { width: clamp(26px, 3.6rem, 58px); }
+  .gt-peek-btn { font-size: 0.92rem; padding: 0.22rem 0.6rem; border-radius: 0.6rem; border-width: 2px; box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.3), 0 3px 0 #b45309; }
+  .gt-center-box { width: min(60%, 30rem); max-height: 54%; gap: 0.05rem; }
+  .gt-center-box .hw-card.floor, .gt-center-box .gt-pile .hw-card.pile { width: clamp(22px, 2.9rem, 46px); }
+  .gt-center-box .gt-floor-cards { max-height: 66%; padding-bottom: 0.2rem; }
+  .gt-turn-banner { font-size: 0.96rem; padding: 0.02rem 0.55rem; gap: 0.3rem; box-shadow: 0 2px 0 #b45309; }
+  .gt-turn-banner .gt-turn-hint { font-size: 0.74rem; }
+  .gt-center-box .gt-msg { font-size: 0.7rem; padding: 0.02rem 0.4rem; min-height: 1rem; }
+  .gt-small-btn { font-size: 0.64rem; }
+  .gt-shake-btn { font-size: 0.76rem; padding: 0.04rem 0.45rem; }
+  .gt-notes .gt-note-chip { font-size: 0.72rem; }
+  .gt-modal-card { max-width: 92%; }
+}
