@@ -1,5 +1,5 @@
 /* ============================================================
-   special-gostop.js — 진짜 룰 고스톱(맞고) v2.8
+   special-gostop.js — 진짜 룰 고스톱(맞고) v2.9 (QR 패 컨트롤러 · 온라인 대전 진입 포함)
    - 1인 (AI 맞고) : 기존 1:1 AI 대전 (10장씩 + 바닥 8장 · 7점부터 고/스톱)
    - 2인 (앞·뒤 마주보기) : 아래 0° · 위 180° 회전 좌석 · 10장씩 · 7점부터
    - 3인 (3면 테이블) : 아래 0° · 왼쪽 90° · 위 180° · 7장씩 · 바닥 6장 · 3점부터
@@ -1232,6 +1232,10 @@
       '<div class="gt-setup-card">' +
       '<div class="gt-setup-title">🀄 진짜 고스톱 — 1~4인 테이블</div>' +
       '<div class="gt-setup-desc">인원을 고르면 바로 시작합니다. <b>2~4인은 한 화면을 둘러앉는 테이블 모드</b> — 좌석이 회전하고, 내 차례에만 <b>[👁 내 패 보기]</b>로 내 손패를 엽니다.</div>' +
+      '<div class="gt-online-row">' +
+        '<button class="gt-online-btn qr" data-gt-online="qr"><span class="gt-online-ico">📱</span><span><b>📱 폰으로 내 패 보기 (QR 컨트롤러)</b><small>2~4인 · 테이블에 방 코드·QR 표시 · 각자 폰으로 내 손패만 크게 보고 터치로 내기</small></span></button>' +
+        '<button class="gt-online-btn online" data-gt-online="online"><span class="gt-online-ico">🌐</span><span><b>🌐 온라인 대전</b><small>방 만들기 · 방 번호로 참가 · 2~4인 · 실시간 동기화 · 🎤 음성/💬 대화</small></span></button>' +
+      '</div>' +
       '<div class="gt-setup-grid">' +
       modeBtn(1, '🤖', '1인 (AI 맞고)', 'AI 1명과 1:1 · 10장씩 · 바닥 8장 · 7점부터 고/스톱') +
       modeBtn(2, '👥', '2인 (앞·뒤 마주보기)', '아래 0° · 위 180° 마주 앉기 · 10장씩 · 바닥 8장 · 7점부터') +
@@ -1254,6 +1258,14 @@
       ui.sfx('tap');
     };
     body.onclick = function (ev) {
+      var onl = ev.target.closest ? ev.target.closest('[data-gt-online]') : null;
+      if (onl) {
+        var kind = onl.getAttribute('data-gt-online');
+        ui.sfx('pop');
+        if (kind === 'qr' && window.SPECIAL_GOSTOP_ONLINE) window.SPECIAL_GOSTOP_ONLINE.startQrChoose(body, ui, session);
+        else if (kind === 'online' && window.SPECIAL_GOSTOP_ONLINE) window.SPECIAL_GOSTOP_ONLINE.startOnlineLobby(body, ui, session);
+        return;
+      }
       var el = ev.target.closest ? ev.target.closest('[data-gt-act="start"]') : null;
       if (!el) return;
       var count = Number(el.getAttribute('data-count'));

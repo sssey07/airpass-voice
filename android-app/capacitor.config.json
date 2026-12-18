@@ -1,6 +1,6 @@
 {
-  "appId": "com.maeumon.care.table",
-  "appName": "마음On 테이블",
+  "appId": "com.maeumon.care.online",
+  "appName": "마음On 온라인",
   "webDir": "www",
   "android": {
     "allowMixedContent": true,

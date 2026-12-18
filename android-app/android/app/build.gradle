@@ -5,11 +5,11 @@ android {
     namespace "com.maeumon.care"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.maeumon.care.table"
+        applicationId "com.maeumon.care.online"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 28
-        versionName "2.8-table"
+        versionCode 29
+        versionName "2.9-online"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -1,5 +1,5 @@
 /* 마음On 시니어 테이블 PWA — Service Worker (앱 껍데기 오프라인 캐시) */
-const CACHE_VERSION = 'maeum-on-pwa-v2.8.0-table';
+const CACHE_VERSION = 'maeum-on-pwa-v2.9.0-online';
 const APP_SHELL = [
   './audio-bridge.js',
   './maeum-edition.js',
@@ -17,6 +17,16 @@ const APP_SHELL = [
   './brain/js/hwatu-art.js',
   './brain/js/shop.js',
   './brain/js/special-gostop.js',
+  './brain/js/special-gostop-online.js',
+  './brain/js/gostop-net.js',
+  './brain/js/gostop-chat.js',
+  './brain/js/vendor/peerjs.min.js',
+  './brain/js/vendor/qrcode.min.js',
+  './brain/css/gostop-chat.css',
+  './brain/css/online.css',
+  './brain/controller.html',
+  './brain/css/controller.css',
+  './brain/js/controller.js',
   './brain/js/special-seotda.js',
   './brain/js/special-slot.js',
   './brain/assets/thumbs/b01_1.jpg',
