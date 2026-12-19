@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  
+  <script src="audio-bridge.js"></script><script src="maeum-edition.js"></script><script src="maeum-points.js"></script><script src="brain/js/cam-admin.js"></script><meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f1ea" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="마음On" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png" />
+  <title>마음On 시니어 테이블</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    .hidden { display: none !important; }
+
+    body {
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background-color: #f4f1ea;
+      color: #1f2937;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 상단 헤더 */
+    .top-bar {
+      background-color: #ffffff;
+      padding: clamp(6px, 1.7vh, 36px) clamp(14px, 2vw, 72px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #e5e7eb;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+    }
+
+    .airpass-logo {
+      height: clamp(20px, 3.3vh, 72px);
+      width: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .brand-divider {
+      width: 2px;
+      height: clamp(15px, 2.6vh, 56px);
+      background-color: #d1d5db;
+    }
+
+    .brand-title {
+      font-size: clamp(16px, 2.7vh, 60px);
+      font-weight: 800;
+      color: #1e293b;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sprout {
+      color: #2e8b75;
+      font-size: clamp(15px, 2.5vh, 56px);
+    }
+
+    .clock-text {
+      font-size: clamp(15px, 2.5vh, 56px);
+      font-weight: 700;
+      color: #1f2937;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* v2.7 메인 상단 고객명 · 현재 참여 누적 포인트 */
+    .user-status {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35em;
+      font-size: clamp(12px, 2.1vh, 46px);
+      font-weight: 800;
+      color: #0f766e;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .user-status .us-name {
+      color: #1e293b;
+      font-weight: 900;
+    }
+    .user-status .us-sep { color: #94a3b8; }
+    .user-status .us-points {
+      color: #b45309;
+      font-weight: 900;
+    }
+    @media (max-width: 960px) {
+      .user-status { font-size: clamp(10px, 1.85vh, 30px); gap: 0.22em; }
+      .user-status .us-label-long { display: inline; }
+    }
+
+    /* v2.7 2갈래 코스 선택 모달 */
+    .zone-card {
+      width: min(94vw, 1040px);
+      background: #ffffff;
+      border-radius: clamp(14px, 2vh, 36px);
+      padding: clamp(12px, 2.2vh, 40px) clamp(14px, 2.2vw, 46px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(7px, 1.4vh, 24px);
+      max-height: 94vh;
+      overflow-y: auto;
+    }
+    .zone-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .zone-title {
+      font-size: clamp(16px, 2.9vh, 46px);
+      font-weight: 900;
+      color: #1e293b;
+    }
+    .zone-sub {
+      font-size: clamp(10px, 1.65vh, 24px);
+      color: #475569;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .zone-close {
+      border: none;
+      background: #e2e8f0;
+      color: #334155;
+      border-radius: 999px;
+      padding: clamp(5px, 1vh, 14px) clamp(9px, 1.4vw, 24px);
+      font-size: clamp(11px, 1.75vh, 26px);
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .zone-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(7px, 1.3vh, 22px);
+    }
+    .zone-option {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: clamp(2px, 0.6vh, 10px);
+      border: none;
+      border-radius: clamp(12px, 1.8vh, 28px);
+      padding: clamp(10px, 1.8vh, 30px) clamp(12px, 1.6vw, 32px);
+      color: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease, filter 0.12s ease;
+      min-height: 0;
+    }
+    .zone-option:active { transform: scale(0.985); filter: brightness(0.96); }
+    .zone-option.aifit { background: linear-gradient(135deg, #1f8a70 0%, #14532d 100%); }
+    .zone-option.playzone { background: linear-gradient(135deg, #df6336 0%, #9a3412 100%); }
+    .zone-option .zo-emoji {
+      font-size: clamp(20px, 3.6vh, 56px);
+      line-height: 1;
+    }
+    .zone-option .zo-title {
+      font-size: clamp(15px, 2.6vh, 42px);
+      font-weight: 900;
+      letter-spacing: -0.4px;
+    }
+    .zone-option .zo-desc {
+      font-size: clamp(10px, 1.6vh, 24px);
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.93);
+      font-weight: 600;
+    }
+    .zone-option .zo-go {
+      margin-top: clamp(4px, 1vh, 16px);
+      width: 100%;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 999px;
+      padding: clamp(3px, 0.8vh, 12px) 8px;
+      font-size: clamp(10px, 1.65vh, 24px);
+      font-weight: 800;
+    }
+    .zone-safe-notice {
+      background: #fef3c7;
+      border: 1.5px solid #f59e0b;
+      color: #92400e;
+      border-radius: clamp(6px, 1vh, 14px);
+      padding: clamp(4px, 0.9vh, 12px) clamp(8px, 1.2vw, 18px);
+      font-size: clamp(10px, 1.6vh, 22px);
+      font-weight: 800;
+      text-align: center;
+    }
+    .zone-external {
+      border: 2px dashed #94a3b8;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: clamp(8px, 1.2vh, 18px);
+      padding: clamp(6px, 1.1vh, 16px) 12px;
+      font-size: clamp(11px, 1.7vh, 24px);
+      font-weight: 800;
+      cursor: pointer;
+    }
+    @media (max-width: 700px) {
+      .zone-grid { grid-template-columns: 1fr; }
+    }
+
+    /* 2x2 메인 그리드 */
+    .grid-container {
+      flex: 1;
+      padding: clamp(6px, 2vh, 56px) clamp(14px, 2vw, 72px);
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: clamp(7px, 1.8vh, 48px);
+    }
+
+    .card {
+      border-radius: clamp(12px, 2vh, 48px);
+      padding: clamp(8px, 2.2vh, 56px) clamp(12px, 2vw, 64px);
+      min-height: 0;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:active {
+      transform: scale(0.985);
+      filter: brightness(0.96);
+    }
+
+    .card-remote {
+      background: linear-gradient(135deg, #1b5e91 0%, #144870 100%);
+    }
+
+    .card-health {
+      background: linear-gradient(135deg, #1f8a70 0%, #166854 100%);
+    }
+
+    .card-brain {
+      background: linear-gradient(135deg, #df6336 0%, #c24d23 100%);
+    }
+
+    .card-brain.unconfigured {
+      cursor: default;
+    }
+
+    .card-grandma {
+      background: linear-gradient(135deg, #68458e 0%, #4e316d 100%);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: clamp(6px, 1.4vh, 32px);
+    }
+
+    .card-title {
+      font-size: clamp(17px, 3.5vh, 76px);
+      font-weight: 800;
+      line-height: 1.22;
+      margin-bottom: clamp(1px, .8vh, 20px);
+      letter-spacing: -0.5px;
+    }
+
+    .card-subtitle {
+      font-size: clamp(10px, 1.8vh, 40px);
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .modu-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: clamp(1px, .5vh, 12px);
+      margin-bottom: clamp(1px, .7vh, 16px);
+      font-size: clamp(11px, 1.9vh, 44px);
+      font-weight: 700;
+    }
+
+    .modu-logo {
+      height: clamp(13px, 2.3vh, 56px);
+      width: auto;
+      object-fit: contain;
+      background-color: rgba(255, 255, 255, 0.94);
+      padding: clamp(1px, .3vh, 6px) clamp(4px, .7vw, 16px);
+      border-radius: clamp(4px, .7vh, 16px);
+    }
+
+    .modu-notice {
+      font-size: clamp(9px, 1.25vh, 30px);
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.88);
+      max-width: 95%;
+    }
+
+    .card-icon {
+      width: clamp(30px, 6.4vh, 168px);
+      height: clamp(30px, 6.4vh, 168px);
+      border-radius: clamp(9px, 1.8vh, 40px);
+      background: rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(17px, 3.9vh, 88px);
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      width: 100%;
+      padding: clamp(5px, 1.25vh, 32px) 20px;
+      border-radius: clamp(8px, 1.3vh, 28px);
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      font-size: clamp(12px, 2.05vh, 48px);
+      font-weight: 700;
+      text-align: center;
+      margin-top: clamp(4px, 1.2vh, 32px);
+    }
+
+    .action-btn.disabled {
+      background: rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    /* 하단 토스트 안내 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(20px);
+      background-color: rgba(17, 24, 39, 0.92);
+      color: #ffffff;
+      padding: 14px 28px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 숨김 경로 설정 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.68);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(92vw, 640px);
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 26px 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal-card h3 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #1e293b;
+    }
+
+    .modal-card p {
+      font-size: 14px;
+      color: #475569;
+      line-height: 1.5;
+    }
+
+    .modal-card input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 15px;
+      user-select: text;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .modal-btn {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .modal-btn.cancel {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .modal-btn.save {
+      background: #0f766e;
+      color: #ffffff;
+    }
+    /* ===== v3.0 🏬 마음온 백화점 동기부여 팝업 ===== */
+    .promo-backdrop { z-index: 1100; }
+    .promo-card {
+      width: min(94vw, 1060px);
+      max-height: 96vh;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #fffbeb 0%, #ffffff 46%);
+      border: 3px solid #f59e0b;
+      border-radius: clamp(12px, 2vh, 34px);
+      padding: clamp(10px, 2.2vh, 34px) clamp(12px, 2.4vw, 44px);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(5px, 1.2vh, 18px);
+      color: #1f2937;
+    }
+    .promo-head { display: flex; align-items: center; gap: clamp(6px, 1vw, 16px); }
+    .promo-emoji { font-size: clamp(22px, 4.4vh, 60px); line-height: 1; flex-shrink: 0; }
+    .promo-titles { flex: 1; min-width: 0; }
+    .promo-title { font-size: clamp(15px, 3vh, 42px); font-weight: 900; color: #b45309; letter-spacing: -0.5px; }
+    .promo-cardline { font-size: clamp(11px, 1.95vh, 27px); font-weight: 800; color: #0f766e; margin-top: 1px; }
+    .promo-close {
+      border: none; background: #fde68a; color: #78350f; border-radius: 999px;
+      padding: clamp(3px, 0.8vh, 10px) clamp(8px, 1.2vw, 18px);
+      font-size: clamp(10px, 1.6vh, 22px); font-weight: 800; cursor: pointer; flex-shrink: 0;
+    }
+    .promo-lead {
+      font-size: clamp(12px, 2.25vh, 32px); font-weight: 800; line-height: 1.4; color: #1e293b;
+      background: #ffffff; border: 2px solid #fde68a; border-radius: clamp(8px, 1.3vh, 20px);
+      padding: clamp(5px, 1.1vh, 16px) clamp(8px, 1.4vw, 24px);
+    }
+    .promo-lead b { color: #b45309; }
+    .promo-points { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(4px, 0.9vh, 12px); }
+    .promo-point {
+      display: flex; align-items: center; gap: clamp(4px, 0.6vw, 10px);
+      background: #f0fdfa; border: 1.5px solid #99f6e4; border-radius: clamp(6px, 1vh, 16px);
+      padding: clamp(4px, 0.9vh, 12px) clamp(6px, 0.9vw, 16px);
+      font-size: clamp(10px, 1.7vh, 24px); font-weight: 800; color: #115e59; line-height: 1.3;
+    }
+    .promo-point b { color: #b45309; }
+    .promo-point .pp-ico { font-size: clamp(14px, 2.4vh, 34px); flex-shrink: 0; }
+    .promo-safe {
+      font-size: clamp(10px, 1.6vh, 22px); font-weight: 700; line-height: 1.4; color: #92400e;
+      background: #fef3c7; border: 1.5px solid #f59e0b; border-radius: clamp(6px, 1vh, 16px);
+      padding: clamp(4px, 0.9vh, 12px) clamp(7px, 1.1vw, 20px);
+    }
+    .promo-safe b { font-weight: 900; }
+    .promo-bottom { display: flex; align-items: center; justify-content: space-between; gap: clamp(6px, 1.2vw, 20px); flex-wrap: wrap; }
+    .promo-today {
+      display: flex; align-items: center; gap: clamp(4px, 0.6vw, 10px);
+      font-size: clamp(11px, 1.9vh, 26px); font-weight: 800; color: #334155;
+      cursor: pointer; user-select: none; padding: clamp(3px, 0.7vh, 10px) 0;
+    }
+    .promo-today input { width: clamp(15px, 2.4vh, 34px); height: clamp(15px, 2.4vh, 34px); accent-color: #d97706; }
+    .promo-start {
+      flex: 1; min-width: clamp(150px, 40%, 420px); border: none;
+      border-radius: clamp(10px, 1.6vh, 26px);
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #ffffff; font-size: clamp(14px, 2.7vh, 40px); font-weight: 900;
+      padding: clamp(6px, 1.5vh, 24px) clamp(12px, 2vw, 40px);
+      box-shadow: 0 4px 0 #92400e; cursor: pointer; letter-spacing: -0.3px;
+    }
+    .promo-start:active { transform: translateY(2px); box-shadow: 0 2px 0 #92400e; }
+    @media (max-width: 760px) { .promo-points { grid-template-columns: 1fr; } }
+    @media (max-height: 480px) {
+      .promo-card { gap: 4px; padding: 8px 14px; }
+      .promo-lead { padding: 5px 8px; }
+      .promo-point { padding: 3px 6px; }
+      .promo-safe { padding: 4px 8px; }
+      .promo-start { padding: 4px 12px; box-shadow: 0 3px 0 #92400e; }
+    }
+    /* v4.0 숨은 관리자 모달 */
+    .admin-card { width: min(94vw, 760px); max-height: 92vh; overflow-y: auto; }
+    .admin-pin-msg { min-height: 20px; font-size: 14px; font-weight: 800; color: #dc2626; }
+    .admin-radio { display: flex; gap: 12px; align-items: flex-start; background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; cursor: pointer; }
+    .admin-radio:has(input:checked) { border-color: #0d9488; background: #f0fdfa; }
+    .admin-radio input[type="radio"] { width: 22px; height: 22px; margin-top: 2px; accent-color: #0d9488; flex-shrink: 0; }
+    .admin-radio span { display: flex; flex-direction: column; gap: 3px; font-size: 16px; font-weight: 800; color: #0f172a; }
+    .admin-radio small { font-size: 13px; font-weight: 700; color: #64748b; line-height: 1.4; }
+    .admin-note { font-size: 12.5px; color: #64748b; line-height: 1.55; }
+    .admin-note code { background: #f1f5f9; border-radius: 5px; padding: 1px 5px; }
+    .admin-divider { height: 2px; background: #e2e8f0; border-radius: 2px; margin: 4px 0; }
+    .admin-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .admin-acc-now { font-size: 18px; font-weight: 900; color: #0d9488; }
+    .modal-btn.cam-admin-open { background: #0f766e; color: #fff; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div id="adminBrandTrigger" class="brand-group" title="상단 왼쪽 로고를 5번 터치하면 숨은 관리자 설정이 열립니다">
+      <img
+        src="airpass-logo.png"
+        alt="airpass"
+        class="airpass-logo"
+        onerror="this.style.display='none';"
+      />
+      <div class="brand-divider"></div>
+      <div class="brand-title">
+        <span>마음On 시니어 테이블</span>
+        <span class="sprout">🌱</span>
+      </div>
+    </div>
+    <div id="userStatus" class="user-status" title="건강체크에서 설정한 고객명과 참여 누적 포인트">
+      <span id="userName" class="us-name">어르신님</span>
+      <span class="us-sep">·</span>
+      <span class="us-label-long">현재 참여 누적 포인트</span>
+      <span id="userPoints" class="us-points">0점</span>
+    </div>
+    <div id="clock" class="clock-text">오후 5:17</div>
+  </header>
+
+  <main class="grid-container">
+    <!-- 1. TV 리모컨 -->
+    <section class="card card-remote" onclick="openProgram('remote')">
+      <div class="card-top">
+        <div>
+          <h2 class="card-title">마음On<br />큰글씨 TV 리모컨</h2>
+          <p class="card-subtitle">채널과 소리를 큰 버튼으로 편리하게 조절</p>
+        </div>
+        <div class="card-icon">📺</div>
+      </div>
+      <div class="action-btn">눌러서 시작하기</div>
+    </section>
+
+    <!-- 2. 오늘의 건강체크 -->
+    <section class="card card-health" onclick="openProgram('vital')">
+      <div class="card-top">
+        <div>
+          <h2 class="card-title">마음On<br />오늘의 건강체크</h2>
+          <p class="card-subtitle">화면을 보며 활력과 건강 상태 확인하기</p>
+        </div>
+        <div class="card-icon">❤️</div>
+      </div>
+      <div class="action-btn">눌러서 시작하기</div>
+    </section>
+
+    <!-- 3. 에어패스 두뇌 튼튼 놀이 -->
+    <section id="brainCard" class="card card-brain" onclick="onBrainCardClick()">
+      <div class="card-top">
+        <div>
+          <h2 class="card-title">에어패스<br />두뇌 튼튼 놀이</h2>
+          <p class="card-subtitle">재미있는 인지 프로그램으로 두뇌 운동하기</p>
+        </div>
+        <div class="card-icon">🧩</div>
+      </div>
+      <div id="brainActionBtn" class="action-btn">눌러서 시작하기</div>
+    </section>
+
+    <!-- 4. 할머니비서 대화하기 -->
+    <section class="card card-grandma" onclick="openProgram('grandma')">
+      <div class="card-top">
+        <div>
+          <h2 class="card-title">할머니비서 대화하기</h2>
+          <div class="modu-row">
+            <span>국민</span>
+            <img
+              src="modu-ai-logo.png"
+              alt="모두의 AI"
+              class="modu-logo"
+              onerror="this.replaceWith(Object.assign(document.createElement('span'), { textContent: '모두의 AI' }));"
+            />
+          </div>
+          <p class="modu-notice">
+            과학기술 정통부가 주관하는 모두의 AI 는 아직 서비스 적용 전입니다. (현재 OpenAI와 Google의 서비스를 사용하고 있습니다.)
+          </p>
+        </div>
+        <div class="card-icon">👵</div>
+      </div>
+      <div class="action-btn">눌러서 시작하기</div>
+    </section>
+  </main>
+
+  <!-- v2.7 2갈래 코스 선택 모달 (에어패스 두뇌 튼튼 놀이 카드 클릭) -->
+  <div id="zoneModal" class="modal-backdrop zone-backdrop" onclick="if(event.target.id==='zoneModal') closeZoneModal()">
+    <div class="zone-card" onclick="event.stopPropagation()">
+      <div class="zone-head">
+        <div>
+          <h3 class="zone-title">🧩 에어패스 두뇌 튼튼 놀이</h3>
+          <p class="zone-sub">어떤 놀이를 하시겠어요? 원하는 코스를 눌러 주세요.</p>
+        </div>
+        <button type="button" class="zone-close" onclick="closeZoneModal()">✕ 닫기</button>
+      </div>
+      <div class="zone-grid">
+        <button type="button" id="zoneAifit" class="zone-option aifit" onclick="openZone('aifit')">
+          <div class="zo-emoji">🧠</div>
+          <div class="zo-title">아이핏 9988 핸디형</div>
+          <div class="zo-desc">뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12</div>
+          <div class="zo-go">▶ 두뇌·건강 놀이 시작</div>
+        </button>
+        <button type="button" id="zonePlayzone" class="zone-option playzone" onclick="openZone('playzone')">
+          <div class="zo-emoji">🎮</div>
+          <div class="zo-title">도전 리얼 플레이존</div>
+          <div class="zo-desc">고스톱(1~4인 테이블) · 섯다 · 슬롯머신 + 🏬 마음온 백화점</div>
+          <div class="zo-go">▶ 스페셜 게임 시작</div>
+        </button>
+      </div>
+      <div id="zoneSafeNotice" class="zone-safe-notice hidden">🪙 게임 코인은 재미·기록용 점수입니다. 상품 교환·할인에는 사용할 수 없습니다.</div>
+      <button type="button" id="zoneExternal" class="zone-external hidden" onclick="runExternalBrain()">🔗 외부 연동 프로그램 실행</button>
+    </div>
+  </div>
+
+  <!-- v3.0 🏬 마음온 백화점 동기부여 팝업 (4개 카드 중 어느 카드를 눌러도 먼저 표시) -->
+  <div id="maeumDeptPromoModal" class="modal-backdrop promo-backdrop" onclick="if(event.target.id==='maeumDeptPromoModal') closeMaeumDeptPromo()">
+    <div class="promo-card" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
+      <div class="promo-head">
+        <span class="promo-emoji">🏬</span>
+        <div class="promo-titles">
+          <div class="promo-title" id="promoTitle">마음온 백화점</div>
+          <div class="promo-cardline" id="promoCardLine">매일의 건강 습관이 포인트가 됩니다!</div>
+        </div>
+        <button type="button" class="promo-close" onclick="closeMaeumDeptPromo()">✕ 닫기</button>
+      </div>
+      <div class="promo-lead">
+        매일 <b>건강체크</b>와 <b>두뇌 놀이</b>에 꾸준히 참여하시면 <b>활동 포인트</b>가 차곡차곡 쌓여,
+        <b>마음온 백화점</b>에서 건강식품뿐 아니라 생활용품·건강용품 등 <b>각종 상품</b>을 할인받아 챙기실 수 있어요!
+      </div>
+      <div class="promo-points">
+        <div class="promo-point"><span class="pp-ico">❤️</span><span>오늘의 건강체크 완료 <b>+500 활동 포인트</b></span></div>
+        <div class="promo-point"><span class="pp-ico">🧩</span><span>아이핏 9988 두뇌 놀이 참여 <b>+200 활동 포인트</b></span></div>
+        <div class="promo-point"><span class="pp-ico">🏬</span><span><b>10 포인트 = 1원</b> · 첫 3회 최대 <b>100% 할인</b>, 이후 최대 30%</span></div>
+      </div>
+      <div class="promo-safe">
+        ⚖️ 고스톱·섯다·슬롯머신의 게임 점수는 <b>재미·기록용 게임 코인</b>이라 상품 할인에 사용할 수 없어요.
+        마음온 백화점 할인은 <b>건강체크·두뇌 놀이로 쌓은 활동 포인트</b>로만 받으실 수 있습니다.
+      </div>
+      <div class="promo-bottom">
+        <label class="promo-today"><input type="checkbox" id="promoTodaysSkip" /> <span>오늘 다시 보지 않기</span></label>
+        <button type="button" class="promo-start" id="promoStartBtn" onclick="confirmMaeumDeptPromo()">시작하기 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v4.0 숨은 관리자 모달 (상단 왼쪽 5회 터치 → PIN 1234) -->
+  <div id="configModal" class="modal-backdrop" onclick="if(event.target.id==='configModal') closeConfigModal()">
+    <div class="modal-card admin-card" onclick="event.stopPropagation()">
+      <!-- PIN 인증 -->
+      <div id="adminPinGate">
+        <h3>🔒 숨은 관리자 인증</h3>
+        <p>관리자 PIN 4자리를 입력해 주세요. (기본 <b>1234</b>)</p>
+        <input id="adminPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4자리" autocomplete="off" />
+        <div id="adminPinMsg" class="admin-pin-msg"></div>
+        <div class="modal-actions">
+          <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
+          <button type="button" class="modal-btn save" id="adminPinOkBtn" onclick="verifyAdminPin()">확인</button>
+        </div>
+      </div>
+      <!-- 관리자 설정 본문 -->
+      <div id="adminBody" class="hidden">
+        <h3>⚙ 관리자 설정 — 에어패스 실행 모드</h3>
+        <p>메인 화면의 <b>「에어패스 두뇌 튼튼 놀이」</b> 카드를 눌렀을 때 무엇을 실행할지 고릅니다.</p>
+        <label class="admin-radio">
+          <input type="radio" name="airpassLaunchMode" id="launchModeBuiltin" value="builtin" />
+          <span><b>내장 프로그램 실행</b><small>v4.0 마음On 프로 AIFIT 9988 · 카메라 AR 게임 · 마음온 백화점</small></span>
+        </label>
+        <label class="admin-radio">
+          <input type="radio" name="airpassLaunchMode" id="launchModeOriginal" value="original" />
+          <span><b>에어패스 오리지날 루트 실행</b><small>PC: <code>web_server.py</code> / <code>bridge_server.py</code> 가 아래 경로·exe·URL 을 실행합니다.</small></span>
+        </label>
+        <input id="airpassOriginalPathInput" type="text" placeholder="예: C:\\AirPass\\airpass.exe · D:\\airpass\\start.bat · https://..." autocomplete="off" />
+        <p class="admin-note">· Android 앱: 패키지명 또는 딥링크(예: <code>com.airpass.brain</code>)를 넣으면 AppLaunch 로 실행합니다.<br>· PC 로컬 서버(http://127.0.0.1:8080): exe · bat · 폴더 · URL 모두 실행합니다.</p>
+        <div class="admin-divider"></div>
+        <h3>🎮 카메라 콘텐츠 관리자</h3>
+        <p>모든 카메라 AR 게임의 <b>판정 기준(정확도)</b>을 0~100% (5% 단위 · 기본 80%)로 조절합니다.</p>
+        <div class="admin-row">
+          <span id="adminAccNow" class="admin-acc-now">판정 기준: 80%</span>
+          <button type="button" class="modal-btn cam-admin-open" id="adminOpenCamAdminBtn">⚙ 카메라 판정 관리자 열기</button>
+        </div>
+        <div class="admin-divider"></div>
+        <p>두뇌 튼튼 놀이 외부 연동 주소(선택): 비워 두면 내장 두뇌 놀이를 실행합니다.</p>
+        <input id="brainPathInput" type="text" placeholder="외부 웹 주소 / 앱 패키지명 (선택)" />
+        <div class="modal-actions">
+          <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
+          <button type="button" class="modal-btn save" onclick="saveBrainConfig()">저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const BRAIN_KEY = "maeumon_brain_target_v1";
+    let brainConfigured = false;
+    let secretTapCount = 0;
+    let secretTapTimer = null;
+    let configUserName = "";
+
+    /* ---------- v2.7 상단 고객명 · 참여 누적 포인트 ---------- */
+    function readVitalUserName() {
+      try {
+        const raw = localStorage.getItem("maeum_on_v6_persistent_config");
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && String(c.userName || "").trim()) return String(c.userName).trim();
+        }
+      } catch (e) {}
+      try {
+        const mu = localStorage.getItem("maeumon_user");
+        if (mu) {
+          try {
+            const j = JSON.parse(mu);
+            const n = j && (j.userName || j.name);
+            if (n && String(n).trim()) return String(n).trim();
+          } catch (e2) {
+            if (mu.trim() && mu.trim().charAt(0) !== "{") return mu.trim();
+          }
+        }
+        const un = localStorage.getItem("userName");
+        if (un && un.trim()) return un.trim();
+      } catch (e) {}
+      return "";
+    }
+
+    function readCurrentPoints() {
+      try {
+        if (window.MaeumPoints && window.MaeumPoints.getPointsState) return window.MaeumPoints.getPointsState().points;
+        const raw = localStorage.getItem("maeumon_special_points_v1");
+        if (raw) { const s = JSON.parse(raw); return Math.max(0, Math.floor(Number(s.points) || 0)); }
+      } catch (e) {}
+      return 0;
+    }
+
+    function updateUserStatus() {
+      const name = readVitalUserName() || configUserName || "어르신";
+      const pts = readCurrentPoints();
+      const nameEl = document.getElementById("userName");
+      const ptsEl = document.getElementById("userPoints");
+      if (nameEl) nameEl.textContent = name + "님";
+      if (ptsEl) ptsEl.textContent = Math.round(pts).toLocaleString("ko-KR") + "점";
+    }
+    window.updateUserStatus = updateUserStatus;
+
+    function loadConfigUserName() {
+      fetch("vital/maeum_on_config.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => {
+          if (c && String(c.userName || "").trim()) {
+            configUserName = String(c.userName).trim();
+            updateUserStatus();
+          }
+        })
+        .catch(() => {});
+    }
+
+    function updateClock() {
+      const now = new Date();
+      let hours = now.getHours();
+      const minutes = String(now.getMinutes()).padStart(2, "0");
+      const period = hours >= 12 ? "오후" : "오전";
+      hours = hours % 12;
+      if (hours === 0) hours = 12;
+      document.getElementById("clock").textContent = `${period} ${hours}:${minutes}`;
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+      }, 2600);
+    }
+
+    function getBrainTarget() {
+      try { return (localStorage.getItem(BRAIN_KEY) || "").trim(); } catch (e) { return ""; }
+    }
+
+    const BUILTIN_BRAIN = "./brain/index.html";
+
+    function applyBrainCardState(configured) {
+      // 내장 두뇌 튼튼 놀이가 항상 준비되어 있으므로 카드는 기본 활성화 상태다.
+      brainConfigured = true;
+      const card = document.getElementById("brainCard");
+      const btn = document.getElementById("brainActionBtn");
+      card.classList.remove("unconfigured");
+      btn.classList.remove("disabled");
+      btn.textContent = "눌러서 시작하기";
+    }
+
+    /* ---------- v4.0 숨은 관리자 (5회 터치 → PIN 1234) ---------- */
+    const LAUNCH_MODE_KEY = "maeumon_airpass_launch_mode";
+    const ORIGINAL_PATH_KEY = "maeumon_airpass_original_path_v1";
+    const ADMIN_PIN_V40 = "1234";
+    let adminAuthedV40 = false;
+
+    function getLaunchMode() {
+      try { return localStorage.getItem(LAUNCH_MODE_KEY) === "original" ? "original" : "builtin"; } catch (e) { return "builtin"; }
+    }
+    function getOriginalPath() {
+      try { return String(localStorage.getItem(ORIGINAL_PATH_KEY) || "").trim(); } catch (e) { return ""; }
+    }
+    function refreshAdminAccLabel() {
+      const pct = (window.CamAdmin && window.CamAdmin.getPct) ? window.CamAdmin.getPct() : 80;
+      const el = document.getElementById("adminAccNow");
+      if (el) el.textContent = "판정 기준: " + pct + "%";
+    }
+
+    function loadConfig() {
+      document.getElementById("brainPathInput").value = getBrainTarget();
+      const mode = getLaunchMode();
+      document.getElementById("launchModeBuiltin").checked = (mode === "builtin");
+      document.getElementById("launchModeOriginal").checked = (mode === "original");
+      document.getElementById("airpassOriginalPathInput").value = getOriginalPath();
+      refreshAdminAccLabel();
+      applyBrainCardState(true);
+    }
+
+    function verifyAdminPin() {
+      const inp = document.getElementById("adminPinInput");
+      const val = (inp && inp.value || "").trim();
+      const msg = document.getElementById("adminPinMsg");
+      if (val === ADMIN_PIN_V40) {
+        adminAuthedV40 = true;
+        document.getElementById("adminPinGate").classList.add("hidden");
+        document.getElementById("adminBody").classList.remove("hidden");
+        if (msg) msg.textContent = "";
+        return;
+      }
+      if (msg) msg.textContent = "PIN이 틀렸어요. 다시 입력해 주세요.";
+      if (inp) { inp.value = ""; inp.focus(); }
+    }
+
+    function saveBrainConfig() {
+      const pathVal = document.getElementById("brainPathInput").value.trim();
+      const originalPath = document.getElementById("airpassOriginalPathInput").value.trim();
+      const mode = document.getElementById("launchModeOriginal").checked ? "original" : "builtin";
+      try {
+        localStorage.setItem(BRAIN_KEY, pathVal);
+        localStorage.setItem(LAUNCH_MODE_KEY, mode);
+        localStorage.setItem(ORIGINAL_PATH_KEY, originalPath);
+      } catch (e) {}
+      applyBrainCardState(true);
+      closeConfigModal();
+      if (mode === "original") showToast(originalPath ? "에어패스 오리지날 실행 모드로 저장했습니다." : "오리지날 모드 — 경로가 비어 있어 내장 프로그램이 실행됩니다.");
+      else showToast("내장 프로그램 실행 모드로 저장했습니다.");
+    }
+
+    function openConfigModal() {
+      loadConfig();
+      adminAuthedV40 = false;
+      document.getElementById("adminPinGate").classList.remove("hidden");
+      document.getElementById("adminBody").classList.add("hidden");
+      document.getElementById("adminPinInput").value = "";
+      document.getElementById("adminPinMsg").textContent = "";
+      document.getElementById("configModal").classList.add("open");
+      setTimeout(() => { try { document.getElementById("adminPinInput").focus(); } catch (e) {} }, 80);
+    }
+
+    function closeConfigModal() {
+      document.getElementById("configModal").classList.remove("open");
+    }
+
+    document.getElementById("adminOpenCamAdminBtn").addEventListener("click", () => {
+      if (!window.CamAdmin) return;
+      window.CamAdmin.open({
+        authed: true,
+        onSave: (p) => { refreshAdminAccLabel(); showToast("카메라 판정 기준을 " + p + "%로 저장했습니다."); }
+      });
+    });
+    document.getElementById("adminPinInput").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); verifyAdminPin(); }
+    });
+
+    document.getElementById("adminBrandTrigger").addEventListener("click", () => {
+      secretTapCount += 1;
+      clearTimeout(secretTapTimer);
+      if (secretTapCount >= 5) {
+        secretTapCount = 0;
+        openConfigModal();
+      } else {
+        secretTapTimer = setTimeout(() => {
+          secretTapCount = 0;
+        }, 2500);
+      }
+    });
+
+    function doOpenProgram(name) {
+      location.href = "./" + name + "/index.html";
+    }
+
+    /* ---------- v3.0 🏬 마음온 백화점 동기부여 팝업 ---------- */
+    const PROMO_SKIP_KEY = "maeumon_maeum_dept_promo_skip_date_v1";
+    const PROMO_CARD_LINES = {
+      remote: "📺 큰글씨 TV 리모컨, 편하게 쓰시고 오늘의 건강 습관도 함께 챙겨 보세요!",
+      vital: "❤️ 오늘의 건강체크를 완료하면 활동 포인트 +500점이 차곡차곡 쌓여요!",
+      brain: "🧩 에어패스 두뇌 튼튼 놀이에 참여하면 활동 포인트 +200점이 쌓여요!",
+      grandma: "👵 할머니비서와 즐겁게 이야기하며 매일 건강 습관도 이어 가세요!"
+    };
+    let promoPending = null;
+
+    function promoTodayStr() {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function promoSkipToday() {
+      try { return localStorage.getItem(PROMO_SKIP_KEY) === promoTodayStr(); } catch (e) { return false; }
+    }
+    function showMaeumDeptPromo(action, cardKey) {
+      promoPending = action;
+      const lineEl = document.getElementById("promoCardLine");
+      if (lineEl) lineEl.textContent = PROMO_CARD_LINES[cardKey] || PROMO_CARD_LINES.vital;
+      const cb = document.getElementById("promoTodaysSkip");
+      if (cb) cb.checked = false;
+      const modal = document.getElementById("maeumDeptPromoModal");
+      if (modal) modal.classList.add("open");
+    }
+    function closeMaeumDeptPromo() {
+      const modal = document.getElementById("maeumDeptPromoModal");
+      if (modal) modal.classList.remove("open");
+      promoPending = null;
+    }
+    function confirmMaeumDeptPromo() {
+      const cb = document.getElementById("promoTodaysSkip");
+      if (cb && cb.checked) {
+        try { localStorage.setItem(PROMO_SKIP_KEY, promoTodayStr()); } catch (e) {}
+      }
+      const action = promoPending;
+      promoPending = null;
+      const modal = document.getElementById("maeumDeptPromoModal");
+      if (modal) modal.classList.remove("open");
+      if (!action) return;
+      if (action.type === "program") doOpenProgram(action.name);
+      else if (action.type === "zone") proceedBrain();
+    }
+
+    function openProgram(name) {
+      if (promoSkipToday()) { doOpenProgram(name); return; }
+      showMaeumDeptPromo({ type: "program", name: name }, name);
+    }
+
+    function launchBrainTarget(target) {
+      const t = String(target || "").trim();
+      if (!t) return;
+      const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppLaunch;
+      if (cap) {
+        cap.open({ target: t }).catch((err) => showToast("실행할 수 없습니다: " + ((err && err.message) || err)));
+        return;
+      }
+      if (/^https?:\/\//i.test(t)) { window.open(t, "_blank", "noopener"); return; }
+      if (t.indexOf("://") >= 0) { location.href = t; return; }
+      if (/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(t)) {
+        showToast("안드로이드 앱(APK)에서만 앱을 바로 열 수 있습니다. 웹 주소(https://…)를 넣어 주세요.");
+        return;
+      }
+      window.open(t, "_blank", "noopener");
+    }
+
+    /* v4.0: 저장된 에어패스 실행 모드에 따라 내장(2갈래 코스) 또는 오리지날 루트 실행 */
+    function proceedBrain() {
+      if (getLaunchMode() === "original" && getOriginalPath()) { runAirpassOriginal(); return; }
+      openZoneModal();
+    }
+
+    function runAirpassOriginal() {
+      const target = getOriginalPath();
+      if (!target) { openZoneModal(); return; }
+      /* 1) Android 앱: AppLaunch 플러그인 (패키지명·딥링크·URL) */
+      const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppLaunch;
+      if (cap && typeof cap.open === "function") {
+        cap.open({ target: target }).catch((err) => showToast("실행할 수 없습니다: " + ((err && err.message) || err)));
+        return;
+      }
+      /* 2) PC 로컬 서버: /api/launch-airpass-original 로 exe·bat·폴더·URL 실행 */
+      const isLocalHttp = /^https?:$/.test(location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+      if (isLocalHttp) {
+        const payload = JSON.stringify({ path: target });
+        const tryPort = (base) => fetch(base + "/api/launch-airpass-original", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: payload
+        }).then((r) => r.json().then((j) => ({ ok: r.ok, status: r.status, j: j })));
+        tryPort("").then((res) => {
+          if (res.ok && res.j && res.j.ok) {
+            showToast(res.j.message || "에어패스 오리지날을 실행했습니다.");
+            if (res.j.url) window.open(res.j.url, "_blank", "noopener");
+            return;
+          }
+          if (res.status === 404) return tryPort("http://127.0.0.1:8765");
+          throw new Error((res.j && res.j.error) || "실행 실패");
+        }).then((res2) => {
+          if (!res2) return;
+          if (res2.ok && res2.j && res2.j.ok) { showToast(res2.j.message || "에어패스 오리지날을 실행했습니다."); if (res2.j.url) window.open(res2.j.url, "_blank", "noopener"); return; }
+          showToast("실행하지 못했습니다: " + ((res2.j && res2.j.error) || "경로를 확인해 주세요"));
+        }).catch((err) => {
+          if (/^https?:\/\//i.test(target)) { window.open(target, "_blank", "noopener"); return; }
+          showToast("에어패스 오리지날을 실행하지 못했어요: " + ((err && err.message) || err) + " — PC 로컬 서버(마음On_프로_시작.bat)로 열어 주세요.");
+        });
+        return;
+      }
+      /* 3) GitHub Pages 등: URL 이면 새 창으로 */
+      if (/^https?:\/\//i.test(target)) { window.open(target, "_blank", "noopener"); return; }
+      launchBrainTarget(target);
+    }
+
+    function onBrainCardClick() {
+      // v4.0: 먼저 마음온 백화점 동기부여 팝업 → [시작하기] 후 저장된 에어패스 실행 모드로 진행
+      if (promoSkipToday()) { proceedBrain(); return; }
+      showMaeumDeptPromo({ type: "zone" }, "brain");
+    }
+
+    function openZoneModal() {
+      const target = getBrainTarget();
+      const safeNotice = document.getElementById("zoneSafeNotice");
+      if (safeNotice) safeNotice.classList.toggle("hidden", !window.MAEUM_SAFE);
+      const ext = document.getElementById("zoneExternal");
+      if (ext) {
+        ext.classList.toggle("hidden", !target);
+        if (target) ext.textContent = "🔗 외부 연동 프로그램 실행 · " + target;
+      }
+      document.getElementById("zoneModal").classList.add("open");
+    }
+
+    function closeZoneModal() {
+      document.getElementById("zoneModal").classList.remove("open");
+    }
+
+    function openZone(zone) {
+      closeZoneModal();
+      location.href = "./brain/index.html?zone=" + encodeURIComponent(zone);
+    }
+
+    function runExternalBrain() {
+      const target = getBrainTarget();
+      closeZoneModal();
+      if (target) launchBrainTarget(target);
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+    loadConfig();
+    updateUserStatus();
+    loadConfigUserName();
+    window.addEventListener("pageshow", updateUserStatus);
+    window.addEventListener("focus", updateUserStatus);
+    window.addEventListener("storage", updateUserStatus);
+    document.addEventListener("maeum-points-change", updateUserStatus);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) updateUserStatus(); });
+    setInterval(updateUserStatus, 5000);
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

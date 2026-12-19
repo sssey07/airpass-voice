@@ -1,0 +1,94 @@
+{
+  "name": "마음On 프로 — 시니어 케어 (마음On 시니어케어 v4.0 프로)",
+  "short_name": "마음On 프로",
+  "description": "마음On 프로 v4.0 — 오프라인 MediaPipe AI 자세 인식 내장 · 상반신/전신 정밀 트래킹 · 판정 정확도 0~100% 관리자 · HDMI/무선 미러링/QR 스마트폰 보조 모니터 · 고스톱 QR 컨트롤러 간편 한마디 · 할머니비서 최근 대화 100개 + 영구 일정 기억 · 마음온 백화점 · 1~4인 고스톱 테이블 · TV 리모컨 · 건강체크 · 두뇌 튼튼 놀이",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "fullscreen",
+    "minimal-ui"
+  ],
+  "orientation": "landscape",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1e6b57",
+  "categories": [
+    "health",
+    "lifestyle",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "마음On 큰글씨 TV 리모컨",
+      "short_name": "TV 리모컨",
+      "url": "./remote/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "마음On 오늘의 건강체크 (스마트 활력테이블)",
+      "short_name": "건강체크",
+      "url": "./vital/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "에어패스 두뇌 튼튼 놀이 (AIFIT 9988)",
+      "short_name": "두뇌 놀이",
+      "url": "./brain/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "할머니비서 대화하기 (AIRPASS)",
+      "short_name": "할머니비서",
+      "url": "./grandma/index.html",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

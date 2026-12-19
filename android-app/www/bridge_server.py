@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -295,6 +296,52 @@ def write_serial_lines(port: str, lines: list[bytes], interval_ms: int = 120) ->
                     time.sleep(delay_sec)
 
 
+def launch_airpass_original(target: str) -> dict:
+    """v4.0: 에어패스 오리지날 루트 실행 — URL · exe · bat · 폴더 · html"""
+    target = str(target or "").strip().strip('"')
+    if not target:
+        return {"ok": False, "error": "경로 또는 URL이 비어 있습니다."}
+    if re.match(r"^https?://", target, re.I):
+        try:
+            import webbrowser
+            webbrowser.open(target)
+        except Exception:
+            pass
+        return {"ok": True, "kind": "url", "url": target, "message": "에어패스 오리지날 주소를 열었습니다."}
+    if "://" in target:
+        return {"ok": False, "error": "딥링크는 안드로이드 앱에서만 바로 열 수 있습니다."}
+    path = os.path.normpath(os.path.join(BASE_DIR, os.path.expanduser(target))) if not os.path.isabs(os.path.expanduser(target)) else os.path.normpath(os.path.expanduser(target))
+    if not os.path.exists(path):
+        return {"ok": False, "error": "경로를 찾을 수 없습니다: " + path}
+    try:
+        ext = os.path.splitext(path)[1].lower()
+        if os.path.isdir(path):
+            cands = sorted(f for f in os.listdir(path) if f.lower().endswith((".exe", ".bat", ".cmd")))
+            if cands:
+                path = os.path.join(path, cands[0])
+                ext = os.path.splitext(path)[1].lower()
+            elif sys.platform.startswith("win"):
+                os.startfile(path)  # type: ignore[attr-defined]
+                return {"ok": True, "kind": "folder", "message": "폴더를 열었습니다: " + path}
+            else:
+                return {"ok": False, "error": "폴더 안에 실행 파일(.exe/.bat)이 없습니다: " + path}
+        if ext in (".html", ".htm"):
+            url = "file:///" + path.replace("\\", "/").lstrip("/")
+            try:
+                import webbrowser
+                webbrowser.open(url)
+            except Exception:
+                pass
+            return {"ok": True, "kind": "html", "url": url, "message": "에어패스 오리지날 페이지를 열었습니다."}
+        if sys.platform.startswith("win"):
+            os.startfile(path)  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen([path], cwd=os.path.dirname(path) or None)
+        return {"ok": True, "kind": "file", "message": "에어패스 오리지날을 실행했습니다: " + os.path.basename(path)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+
+
 def _shutdown_server():
     time.sleep(0.2)
     os._exit(0)
@@ -478,6 +525,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, "closing": True})
                 threading.Thread(target=_shutdown_server, daemon=True).start()
                 return
+            if path == "/api/launch-airpass-original":
+                target = (body.get("path") or body.get("target") or "") if isinstance(body, dict) else ""
+                res = launch_airpass_original(target)
+                return self._send_json(200 if res.get("ok") else 400, res)
             if path == "/ir/ports":
                 ports = list_serial_ports()
                 return self._send_json(200, {

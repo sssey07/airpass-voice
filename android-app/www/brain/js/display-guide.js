@@ -1,0 +1,454 @@
+/* ============================================================
+   display-guide.js — 마음On v4.0 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터
+   ------------------------------------------------------------
+   · 카메라 AR 게임 화면의 [📺 HDMI 연결 안내] [📡 무선 미러링] [📱 폰으로 보기(QR)]
+     버튼이 여는 단계별 큰 글씨 카드 + TTS 큐 한 단계씩 음성 안내
+   · Android 네이티브 Display.wirelessMirroring() → 캐스트/무선 디스플레이 설정 Intent
+   · PC: Win+K 무선 디스플레이 안내 + 듀얼화면(별도 팝업 창 window.open)
+   · QR: brain/mirror.html + PeerJS(WebRTC) 상태·카메라 스트림 동기화
+   · TV 안내 배너 "오늘 다시 듣지 않기" (maeumon_tv_hint_skip_date_v1)
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var TV_SKIP_KEY = 'maeumon_tv_hint_skip_date_v1';
+  var TV_TEXT = '집의 TV에 HDMI나 무선 미러링으로 연결하면 더 크게 보실 수 있어요';
+
+  /* ---------- 날짜(오늘 다시 듣지 않기) ---------- */
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function tvHintSkippedToday() {
+    try { return localStorage.getItem(TV_SKIP_KEY) === todayStr(); } catch (e) { return false; }
+  }
+  function skipTvHintToday() {
+    try { localStorage.setItem(TV_SKIP_KEY, todayStr()); } catch (e) {}
+  }
+  function resetTvHintSkip() {
+    try { localStorage.removeItem(TV_SKIP_KEY); } catch (e) {}
+  }
+
+  /* ---------- TTS (단일 큐) ---------- */
+  function say(text, urgent) {
+    if (!text) return;
+    try {
+      if (window.TTSQueue && window.TTSQueue.speak) {
+        window.TTSQueue.speak(text, { rate: 0.94, urgent: urgent !== false });
+        return;
+      }
+      if (window.MaeumAudio && window.MaeumAudio.speak) { window.MaeumAudio.speak(text, { rate: 0.94, interrupt: urgent !== false }); return; }
+      if ('speechSynthesis' in window) {
+        if (urgent !== false) window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.rate = 0.94;
+        window.speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+  }
+
+  /* ---------- 스타일 자체 주입 ---------- */
+  function injectStyle() {
+    if (document.getElementById('dgStyle')) return;
+    var st = document.createElement('style');
+    st.id = 'dgStyle';
+    st.textContent = [
+      '.dg-back{position:fixed;inset:0;z-index:99980;background:rgba(8,15,32,.82);display:flex;align-items:center;justify-content:center;padding:2vh 2vw;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;}',
+      '.dg-card{width:min(96vw,1180px);max-height:96vh;overflow:auto;background:linear-gradient(180deg,#ffffff 0%,#f0fdfa 100%);border-radius:32px;box-shadow:0 30px 90px rgba(0,0,0,.55);padding:clamp(16px,2.6vh,32px) clamp(18px,3vw,48px);color:#0f172a;}',
+      '.dg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;}',
+      '.dg-badge{display:inline-flex;align-items:center;gap:8px;background:#0d9488;color:#fff;border-radius:999px;padding:clamp(6px,1.1vh,12px) clamp(14px,1.8vw,26px);font-size:clamp(17px,2.5vh,28px);font-weight:900;letter-spacing:-.5px;}',
+      '.dg-x{border:0;background:#e2e8f0;color:#334155;border-radius:999px;font-weight:900;font-size:clamp(17px,2.3vh,24px);padding:clamp(7px,1.1vh,12px) clamp(14px,1.6vw,24px);cursor:pointer;}',
+      '.dg-stepno{text-align:center;font-size:clamp(16px,2.4vh,26px);font-weight:900;color:#0f766e;margin-top:2px;letter-spacing:-.3px;}',
+      '.dg-dots{display:flex;justify-content:center;gap:10px;margin:8px 0 4px;}',
+      '.dg-dots i{width:14px;height:14px;border-radius:50%;background:#cbd5e1;display:block;}',
+      '.dg-dots i.on{background:#0d9488;transform:scale(1.25);}',
+      '.dg-dots i.done{background:#5eead4;}',
+      '.dg-emoji{text-align:center;font-size:clamp(54px,11vh,120px);line-height:1.05;margin:clamp(4px,1vh,14px) 0;}',
+      '.dg-title{text-align:center;font-size:clamp(26px,4.6vh,54px);font-weight:900;letter-spacing:-1px;color:#0f172a;margin-bottom:clamp(6px,1.2vh,16px);word-break:keep-all;}',
+      '.dg-desc{text-align:center;font-size:clamp(19px,3vh,34px);font-weight:800;line-height:1.5;color:#334155;max-width:980px;margin:0 auto;word-break:keep-all;}',
+      '.dg-extra{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:clamp(10px,1.8vh,22px);}',
+      '.dg-extra button{border:0;border-radius:18px;padding:clamp(10px,1.7vh,18px) clamp(16px,2.2vw,30px);font-size:clamp(17px,2.5vh,26px);font-weight:900;cursor:pointer;background:#0f766e;color:#fff;box-shadow:0 4px 0 #115e59;}',
+      '.dg-extra button.alt{background:#f59e0b;color:#fff;box-shadow:0 4px 0 #b45309;}',
+      '.dg-extra button:active{transform:translateY(2px);box-shadow:none;}',
+      '.dg-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:clamp(14px,2.4vh,30px);}',
+      '.dg-actions button{border:0;border-radius:20px;padding:clamp(12px,2vh,20px) clamp(18px,2.4vw,36px);font-size:clamp(19px,2.8vh,30px);font-weight:900;cursor:pointer;}',
+      '.dg-actions .prev{background:#e2e8f0;color:#334155;}',
+      '.dg-actions .next{background:#0d9488;color:#fff;box-shadow:0 5px 0 #0f766e;}',
+      '.dg-actions .restart{background:#fef3c7;color:#92400e;}',
+      '.dg-actions .close{background:#fee2e2;color:#b91c1c;}',
+      '.dg-actions button:active{transform:translateY(2px);box-shadow:none;}',
+      '.dg-actions button[disabled]{opacity:.35;cursor:default;}',
+      '.dg-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;}',
+      '.dg-qr-box{background:#fff;border:4px solid #0d9488;border-radius:22px;padding:12px;width:300px;height:300px;display:flex;align-items:center;justify-content:center;}',
+      '.dg-qr-box img,.dg-qr-box canvas{width:268px!important;height:268px!important;display:block;}',
+      '.dg-url{font-size:14px;font-weight:700;color:#475569;word-break:break-all;text-align:center;max-width:92%;background:#f1f5f9;border-radius:10px;padding:6px 10px;margin-top:4px;}',
+      '.dg-qr-status{text-align:center;font-size:clamp(16px,2.2vh,22px);font-weight:900;color:#0f766e;margin-top:6px;}',
+      '.dg-qr-status.on{color:#15803d;}',
+      '.dg-list{font-size:clamp(16px,2.1vh,22px);font-weight:800;color:#334155;line-height:1.55;margin:8px auto 0;max-width:820px;padding-left:22px;}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  /* ---------- 화면 크기 / PC 여부 ---------- */
+  function isTouch() { try { return ('ontouchstart' in window) || navigator.maxTouchPoints > 0; } catch (e) { return false; } }
+  function hasNativeDisplay() {
+    try { return !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Display); } catch (e) { return false; }
+  }
+  function isAndroidNative() { return hasNativeDisplay(); }
+
+  /* ---------- Android 네이티브 무선 미러링 설정 열기 ---------- */
+  function openWirelessMirroringSettings() {
+    try {
+      var cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Display;
+      if (cap && typeof cap.wirelessMirroring === 'function') {
+        cap.wirelessMirroring().then(function (res) {
+          try { if (res && res.launched) toast('무선 화면 설정을 열었어요. 목록에서 TV를 골라 주세요.'); } catch (e) {}
+        }).catch(function () {
+          toast('설정 화면을 열지 못했어요. 휴대폰 설정 > 연결 > 화면 공유를 열어 주세요.');
+        });
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function toast(msg) {
+    try { if (window.BRAIN_APP && window.BRAIN_APP.toast) { window.BRAIN_APP.toast(msg); return; } } catch (e) {}
+    try {
+      var t = document.getElementById('toast');
+      if (t) { t.textContent = msg; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2600); return; }
+    } catch (e) {}
+  }
+
+  /* ============================================================
+     PeerJS 호스트 (QR 폰 보조 모니터로 실시간 상태·화면 전송)
+     ============================================================ */
+  var host = {
+    peer: null, id: '', ready: false, conns: [], statusCb: null, lastError: '',
+    provider: null,        // () => state JSON
+    streamProvider: null   // () => MediaStream (카메라)
+  };
+
+  function hostNotify() {
+    if (typeof host.statusCb === 'function') {
+      try { host.statusCb({ ready: host.ready, connections: host.conns.length, id: host.id, error: host.lastError }); } catch (e) {}
+    }
+  }
+
+  function ensureHostPeer() {
+    if (host.peer) return host.id;
+    if (typeof window.Peer !== 'function') { host.lastError = 'PeerJS 없음'; return ''; }
+    var id = 'maumon40-' + Math.random().toString(36).slice(2, 7) + Date.now().toString(36).slice(-4);
+    try {
+      host.peer = new window.Peer(id, { debug: 0 });
+      host.id = id;
+      host.peer.on('open', function () { host.ready = true; hostNotify(); });
+      host.peer.on('error', function (err) { host.lastError = String((err && err.type) || err || 'peer-error'); hostNotify(); });
+      host.peer.on('disconnected', function () { host.ready = false; hostNotify(); try { host.peer.reconnect(); } catch (e) {} });
+      host.peer.on('connection', function (conn) {
+        host.conns.push(conn);
+        function hello() {
+          try { if (host.provider) conn.send(host.provider()); } catch (e) {}
+          try {
+            if (host.streamProvider) {
+              var st = host.streamProvider();
+              if (st && host.peer) host.peer.call(conn.peer, st);
+            }
+          } catch (e) {}
+          hostNotify();
+        }
+        conn.on('open', hello);
+        conn.on('data', function (d) { if (d && d.type === 'hello') hello(); });
+        conn.on('close', function () { host.conns = host.conns.filter(function (c) { return c !== conn; }); hostNotify(); });
+        conn.on('error', function () {});
+      });
+    } catch (e) { host.lastError = String(e); return ''; }
+    return host.id;
+  }
+
+  function pushState(state) {
+    if (!state) return;
+    for (var i = 0; i < host.conns.length; i++) {
+      var c = host.conns[i];
+      try { if (c.open) c.send(Object.assign({ type: 'state' }, state)); } catch (e) {}
+    }
+  }
+
+  function setLiveProvider(fn) { host.provider = fn; }
+  function setStreamProvider(fn) { host.streamProvider = fn; }
+
+  /* ---------- QR 주소 (같은 망 URL 파라미터 포함) ---------- */
+  function buildMirrorUrl(opts, hostId) {
+    var url;
+    try { url = new URL('mirror.html', location.href); } catch (e) { url = null; }
+    if (!url) return 'mirror.html?game=' + encodeURIComponent(opts.game || '');
+    url.search = '';
+    url.searchParams.set('game', opts.game || '');
+    if (opts.room) url.searchParams.set('room', opts.room);
+    if (hostId) url.searchParams.set('host', hostId);
+    if (opts.dual) url.searchParams.set('dual', '1');
+    if (opts.name) url.searchParams.set('name', opts.name);
+    return url.href;
+  }
+
+  /* localhost 로 열었으면 같은 Wi-Fi 폰이 접속할 수 있게 LAN IP 를 찾아 준다 */
+  function resolveLanBase(cb) {
+    var hn = location.hostname;
+    if (hn && !/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(hn)) { cb(location.origin); return; }
+    var called = false;
+    function done(origin) { if (called) return; called = true; cb(origin); }
+    try {
+      var pc = new RTCPeerConnection({ iceServers: [] });
+      pc.createDataChannel('probe');
+      pc.onicecandidate = function (e) {
+        if (!e || !e.candidate) return;
+        var m = /(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)/.exec(e.candidate.candidate || '');
+        if (m) { try { pc.close(); } catch (e2) {} done(location.protocol + '//' + m[1] + (location.port ? ':' + location.port : '')); }
+      };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () {});
+      setTimeout(function () { try { pc.close(); } catch (e3) {} done(location.origin); }, 1600);
+    } catch (e) { done(location.origin); }
+  }
+  function buildMirrorUrlWithLan(opts, hostId, cb) {
+    resolveLanBase(function (origin) {
+      var url = buildMirrorUrl(opts, hostId);
+      try {
+        var u = new URL(url);
+        if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+          var o = new URL(origin);
+          u.protocol = o.protocol; u.hostname = o.hostname; u.port = o.port;
+          url = u.href;
+        }
+      } catch (e) {}
+      cb(url);
+    });
+  }
+
+  /* ---------- 듀얼화면: 별도 팝업 창(window.open)으로 TV 모니터에 띄우기 ---------- */
+  function openDualWindow(opts) {
+    opts = opts || {};
+    var hostId = opts.hostId || '';
+    var url = buildMirrorUrl({ game: opts.game, room: opts.room || ('d' + Math.floor(Math.random() * 9000 + 1000)), host: hostId, dual: true, name: opts.name }, hostId);
+    // 같은 기기 창이면 hostPeerId 로 실시간 미러링, 아니면 해당 게임 가이드 화면을 크게 표시
+    var w = 1280, h = 720;
+    var left = 80 + Math.round(Math.random() * 60), top = 60 + Math.round(Math.random() * 40);
+    var win = null;
+    try {
+      win = window.open(url, 'maeumon_tv_dual', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top + ',menubar=no,toolbar=no,location=no,status=no,scrollbars=yes,resizable=yes');
+    } catch (e) {}
+    if (!win) toast('팝업 창이 차단되었어요. 브라우저 주소창의 [팝업 허용]을 눌러 주세요.');
+    return win;
+  }
+
+  /* ---------- 단계별 카드 ---------- */
+  var ui = { modal: null, kind: '', step: 0, steps: [], opts: {}, timer: null };
+
+  function hdmiSteps(opts) {
+    var pc = !isAndroidNative();
+    var arr = [
+      { emoji: '🔌', title: 'HDMI 케이블로 연결해요', desc: '마음On 기기(태블릿·PC·안드로이드 박스)의 HDMI 단자와 TV의 HDMI 단자를 HDMI 케이블로 연결하세요.' },
+      { emoji: '📺', title: 'TV 리모컨으로 입력을 바꿔요', desc: 'TV 리모컨의 [외부입력]·[SOURCE] 버튼을 눌러 방금 연결한 HDMI 번호(예: HDMI 1)를 골라 주세요.' },
+      { emoji: '🔊', title: '화면이 그대로 크게 나와요', desc: 'TV에 마음On 화면이 그대로 나오면 성공! TV 리모컨으로 소리 크기를 편하게 조절하세요.' }
+    ];
+    if (pc) arr.push({ emoji: '💻', title: 'PC·노트북은 Win + P', desc: 'Windows 키보드에서 [Win] 키와 [P] 키를 함께 누르고 [복제]를 고르면 TV에 화면이 그대로 나옵니다.', extra: [{ label: '🖥 TV 모니터 창으로 띄우기 (듀얼화면)', act: 'dual', cls: 'alt' }] });
+    arr.push({ emoji: '✅', title: '이제 시작하기를 눌러요', desc: 'TV 큰 화면을 보면서 하시면 훨씬 크고 편하게 운동하실 수 있어요.' });
+    return arr;
+  }
+
+  function wirelessSteps(opts) {
+    var android = isAndroidNative();
+    var arr = [
+      { emoji: '📶', title: 'TV와 같은 Wi-Fi에 있어야 해요', desc: '무선 미러링은 TV와 마음On 기기가 같은 공유기(Wi-Fi)에 연결되어 있어야 화면이 보입니다.' },
+      android
+        ? { emoji: '📡', title: '무선 디스플레이 설정을 열어요', desc: '[무선 디스플레이 설정 열기] 버튼을 누르면 휴대폰의 화면 공유 설정이 바로 열립니다.', extra: [{ label: '📡 무선 디스플레이 설정 열기', act: 'cast', cls: '' }] }
+        : { emoji: '📡', title: 'Windows: Win + K를 눌러요', desc: '키보드에서 [Win] 키와 [K] 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.', extra: [{ label: '📡 무선 디스플레이 설정 안내 다시 듣기', act: 'cast', cls: '' }, { label: '🖥 TV 모니터 창으로 띄우기 (듀얼화면)', act: 'dual', cls: 'alt' }] },
+      { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: 'TV 이름(삼성·LG·안드로이드 TV 등)을 누르면 화면이 TV로 넘어갑니다.' },
+      { emoji: '🛠', title: 'TV 목록에 안 보이면', desc: 'TV 설정에서 [화면 공유]·[미러링]·[AirPlay] 메뉴를 켜고, 같은 Wi-Fi인지 다시 확인해 주세요.' },
+      { emoji: '✅', title: '연결되면 시작하기를 눌러요', desc: 'TV에 내 모습과 운동 화면이 크게 나와요. 이제 [시작하기]를 눌러 운동을 시작하세요.' }
+    ];
+    return arr;
+  }
+
+  function injectModal() {
+    injectStyle();
+    if (ui.modal && ui.modal.parentNode) ui.modal.parentNode.removeChild(ui.modal);
+    ui.modal = document.createElement('div');
+    ui.modal.className = 'dg-back';
+    ui.modal.id = 'dgModal';
+    ui.modal.addEventListener('click', function (ev) {
+      if (ev.target === ui.modal) { close(); return; }
+      var b = ev.target.closest ? ev.target.closest('[data-dg-act]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-dg-act');
+      if (act === 'close') close();
+      else if (act === 'next') gotoStep(ui.step + 1);
+      else if (act === 'prev') gotoStep(ui.step - 1);
+      else if (act === 'restart') gotoStep(0);
+      else if (act === 'cast') {
+        if (!openWirelessMirroringSettings()) say('Windows에서는 윈도우 키와 K 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.', true);
+      } else if (act === 'dual') {
+        var hid = ensureHostPeer();
+        openDualWindow({ game: ui.opts.game, room: ui.opts.room, name: ui.opts.name, hostId: hid });
+      }
+    });
+    document.body.appendChild(ui.modal);
+  }
+
+  function renderStep() {
+    if (!ui.modal || !ui.steps.length) return;
+    var s = ui.steps[ui.step];
+    var n = ui.steps.length;
+    var dots = '';
+    for (var i = 0; i < n; i++) dots += '<i class="' + (i < ui.step ? 'done' : (i === ui.step ? 'on' : '')) + '"></i>';
+    var extra = '';
+    (s.extra || []).forEach(function (x) {
+      extra += '<button type="button" class="' + (x.cls || '') + '" data-dg-act="' + x.act + '">' + x.label + '</button>';
+    });
+    ui.modal.innerHTML =
+      '<div class="dg-card" role="dialog" aria-modal="true" aria-label="' + (ui.kind === 'hdmi' ? 'HDMI 연결 안내' : '무선 미러링 안내') + '">' +
+        '<div class="dg-head">' +
+          '<span class="dg-badge">' + (ui.kind === 'hdmi' ? '📺 HDMI 연결 안내' : '📡 무선 미러링') + '</span>' +
+          '<button type="button" class="dg-x" data-dg-act="close">✕ 닫기</button>' +
+        '</div>' +
+        '<div class="dg-stepno">' + (ui.step + 1) + ' / ' + n + ' 단계</div>' +
+        '<div class="dg-dots">' + dots + '</div>' +
+        '<div class="dg-emoji">' + s.emoji + '</div>' +
+        '<div class="dg-title">' + s.title + '</div>' +
+        '<div class="dg-desc">' + s.desc + '</div>' +
+        (extra ? '<div class="dg-extra">' + extra + '</div>' : '') +
+        '<div class="dg-actions">' +
+          '<button type="button" class="prev" data-dg-act="prev"' + (ui.step <= 0 ? ' disabled' : '') + '>◀ 이전</button>' +
+          '<button type="button" class="next" data-dg-act="next"' + (ui.step >= n - 1 ? ' disabled' : '') + '>다음 단계 ▶</button>' +
+          '<button type="button" class="restart" data-dg-act="restart">🔄 처음부터</button>' +
+          '<button type="button" class="close" data-dg-act="close">✕ 닫기</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function speakStep() {
+    var s = ui.steps[ui.step];
+    if (!s) return;
+    say((ui.step + 1) + '단계. ' + s.title + '. ' + s.desc, true);
+  }
+
+  function gotoStep(i) {
+    if (i < 0 || i >= ui.steps.length) return;
+    ui.step = i;
+    renderStep();
+    speakStep();
+  }
+
+  function open(kind, opts) {
+    opts = opts || {};
+    if (kind === 'qr') { openQr(opts); return; }
+    if (ui.modal) close(true);
+    injectModal();
+    ui.kind = kind;
+    ui.opts = opts;
+    ui.step = 0;
+    ui.steps = kind === 'hdmi' ? hdmiSteps(opts) : wirelessSteps(opts);
+    renderStep();
+    speakStep();
+  }
+
+  /* ---------- QR 스마트폰 보조 모니터 ---------- */
+  function openQr(opts) {
+    opts = opts || {};
+    injectStyle();
+    if (ui.modal && ui.modal.parentNode) ui.modal.parentNode.removeChild(ui.modal);
+    var room = opts.room || String(Math.floor(1000 + Math.random() * 9000));
+    var hostId = ensureHostPeer();
+    ui.kind = 'qr'; ui.opts = opts;
+    ui.modal = document.createElement('div');
+    ui.modal.className = 'dg-back'; ui.modal.id = 'dgModal';
+    ui.modal.addEventListener('click', function (ev) {
+      if (ev.target === ui.modal) { close(); return; }
+      var b = ev.target.closest ? ev.target.closest('[data-dg-act]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-dg-act');
+      if (act === 'close') close();
+      else if (act === 'openHere') { try { window.open(b.getAttribute('data-url'), '_blank'); } catch (e) {} }
+      else if (act === 'copy') {
+        try {
+          var u = b.getAttribute('data-url');
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u);
+          toast('주소를 복사했어요.');
+        } catch (e) {}
+      }
+    });
+    document.body.appendChild(ui.modal);
+    ui.modal.innerHTML =
+      '<div class="dg-card" role="dialog" aria-modal="true" aria-label="폰으로 보기 QR">' +
+        '<div class="dg-head"><span class="dg-badge">📱 폰으로 보기 — 스마트폰 보조 모니터</span><button type="button" class="dg-x" data-dg-act="close">✕ 닫기</button></div>' +
+        '<div class="dg-qr-wrap">' +
+          '<div class="dg-qr-box" id="dgQrBox"></div>' +
+          '<div class="dg-url" id="dgQrUrl">주소 준비 중…</div>' +
+          '<div class="dg-qr-status" id="dgQrStatus">📱 폰 연결 대기 중… 폰 카메라로 QR을 찍어 주세요.</div>' +
+        '</div>' +
+        '<ul class="dg-list">' +
+          '<li>폰 카메라(또는 QR 앱)로 위 QR을 찍으면 <b>폰이 보조 모니터</b>로 열립니다.</li>' +
+          '<li>폰을 테이블에 세워 두고 <b>내 자세와 게임 가이드</b>를 크게 보며 운동하세요. (집에 TV가 없어도 OK!)</li>' +
+          '<li>같은 Wi-Fi가 아니어도 인터넷만 되면 연결됩니다. 연결되면 테이블의 <b>실시간 자세·점수</b>가 폰에 크게 나옵니다.</li>' +
+        '</ul>' +
+        '<div class="dg-actions">' +
+          '<button type="button" class="prev" data-dg-act="copy">📋 주소 복사</button>' +
+          '<button type="button" class="restart" data-dg-act="openHere" id="dgQrOpenHere">📱 이 기기에서 열어보기</button>' +
+          '<button type="button" class="close" data-dg-act="close">✕ 닫기</button>' +
+        '</div>' +
+      '</div>';
+
+    host.statusCb = function (st) {
+      try {
+        var el = document.getElementById('dgQrStatus');
+        if (!el) return;
+        if (st.connections > 0) { el.classList.add('on'); el.textContent = '✅ 폰 ' + st.connections + '대 연결됨 — 실시간 자세·점수를 보내고 있어요'; }
+        else { el.classList.remove('on'); el.textContent = st.ready ? '📱 폰 연결 대기 중… 폰 카메라로 QR을 찍어 주세요.' : '📱 연결 준비 중… (인터넷 연결 확인)'; }
+      } catch (e) {}
+    };
+    hostNotify();
+
+    buildMirrorUrlWithLan({ game: opts.game, room: room, host: hostId, name: opts.name }, hostId, function (url) {
+      if (!ui.modal || ui.kind !== 'qr') return;
+      var box = document.getElementById('dgQrBox');
+      var urlEl = document.getElementById('dgQrUrl');
+      var openBtn = document.getElementById('dgQrOpenHere');
+      if (urlEl) urlEl.textContent = url;
+      if (openBtn) openBtn.setAttribute('data-url', url);
+      if (box) {
+        box.innerHTML = '';
+        try {
+          if (window.QRCode) {
+            new window.QRCode(box, { text: url, width: 268, height: 268, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.M });
+          } else { box.textContent = 'QR 라이브러리를 불러오지 못했어요.'; }
+        } catch (e) { box.textContent = url; }
+      }
+      window.__dgQrUrl = url;
+    });
+    say('폰으로 보기. 폰 카메라로 화면의 QR을 찍으면 폰이 보조 모니터가 됩니다. 폰을 세워 두고 내 자세를 크게 보면서 운동하세요.', true);
+  }
+
+  function close(silent) {
+    if (ui.modal && ui.modal.parentNode) ui.modal.parentNode.removeChild(ui.modal);
+    ui.modal = null; ui.kind = '';
+    try { if (window.TTSQueue && window.TTSQueue.cancel) window.TTSQueue.cancel(); } catch (e) {}
+  }
+
+  window.DisplayGuide = {
+    open: open,
+    close: close,
+    openQr: openQr,
+    openDualWindow: openDualWindow,
+    ensureHostPeer: ensureHostPeer,
+    pushState: pushState,
+    setLiveProvider: setLiveProvider,
+    setStreamProvider: setStreamProvider,
+    buildMirrorUrl: buildMirrorUrl,
+    hostState: function () { return { id: host.id, ready: host.ready, connections: host.conns.length, error: host.lastError }; },
+    openWirelessMirroringSettings: openWirelessMirroringSettings,
+    hasNativeDisplay: hasNativeDisplay,
+    TV_SKIP_KEY: TV_SKIP_KEY,
+    TV_TEXT: TV_TEXT,
+    tvHintSkippedToday: tvHintSkippedToday,
+    skipTvHintToday: skipTvHintToday,
+    resetTvHintSkip: resetTvHintSkip
+  };
+})();

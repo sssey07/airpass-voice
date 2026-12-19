@@ -33,6 +33,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(TtsPlugin::class.java)
         // v3.1: 동글 없는 Wi-Fi TV 제어(삼성 로컬 WebSocket · LG SSAP · Broadlink IR 허브) + USB 오디오 장치 조회
         registerPlugin(TvNetPlugin::class.java)
+        // v4.0: 무선 미러링 설정 진입 (Settings.ACTION_CAST_SETTINGS → WIFI_DISPLAY → DISPLAY)
+        registerPlugin(DisplayPlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // 가로 고정 (센서 가로: 정/역 가로 회전만 허용)

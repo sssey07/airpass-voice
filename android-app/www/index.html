@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   
-  <script src="audio-bridge.js"></script><script src="maeum-edition.js"></script><script src="maeum-points.js"></script><meta charset="UTF-8" />
+  <script src="audio-bridge.js"></script><script src="maeum-edition.js"></script><script src="maeum-points.js"></script><script src="brain/js/cam-admin.js"></script><meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f1ea" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -524,11 +524,25 @@
       .promo-safe { padding: 4px 8px; }
       .promo-start { padding: 4px 12px; box-shadow: 0 3px 0 #92400e; }
     }
+    /* v4.0 숨은 관리자 모달 */
+    .admin-card { width: min(94vw, 760px); max-height: 92vh; overflow-y: auto; }
+    .admin-pin-msg { min-height: 20px; font-size: 14px; font-weight: 800; color: #dc2626; }
+    .admin-radio { display: flex; gap: 12px; align-items: flex-start; background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; cursor: pointer; }
+    .admin-radio:has(input:checked) { border-color: #0d9488; background: #f0fdfa; }
+    .admin-radio input[type="radio"] { width: 22px; height: 22px; margin-top: 2px; accent-color: #0d9488; flex-shrink: 0; }
+    .admin-radio span { display: flex; flex-direction: column; gap: 3px; font-size: 16px; font-weight: 800; color: #0f172a; }
+    .admin-radio small { font-size: 13px; font-weight: 700; color: #64748b; line-height: 1.4; }
+    .admin-note { font-size: 12.5px; color: #64748b; line-height: 1.55; }
+    .admin-note code { background: #f1f5f9; border-radius: 5px; padding: 1px 5px; }
+    .admin-divider { height: 2px; background: #e2e8f0; border-radius: 2px; margin: 4px 0; }
+    .admin-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .admin-acc-now { font-size: 18px; font-weight: 900; color: #0d9488; }
+    .modal-btn.cam-admin-open { background: #0f766e; color: #fff; }
   </style>
 </head>
 <body>
   <header class="top-bar">
-    <div id="adminBrandTrigger" class="brand-group" title="5번 터치하면 경로 설정이 열립니다">
+    <div id="adminBrandTrigger" class="brand-group" title="상단 왼쪽 로고를 5번 터치하면 숨은 관리자 설정이 열립니다">
       <img
         src="airpass-logo.png"
         alt="airpass"
@@ -671,19 +685,48 @@
     </div>
   </div>
 
-  <!-- 경로 지정 모달 (상단 왼쪽 5번 터치) -->
+  <!-- v4.0 숨은 관리자 모달 (상단 왼쪽 5회 터치 → PIN 1234) -->
   <div id="configModal" class="modal-backdrop" onclick="if(event.target.id==='configModal') closeConfigModal()">
-    <div class="modal-card" onclick="event.stopPropagation()">
-      <h3>⚙ 에어패스 두뇌 튼튼 놀이 연동 설정</h3>
-      <p>
-        두뇌 튼튼 놀이로 연결할 <b>웹 주소</b> 또는 <b>안드로이드 앱 패키지명/딥링크</b>를 입력해 주세요.<br />
-        예: <code>https://brain.example.com</code> · <code>com.airpass.brain</code> · <code>airpass-brain://start</code><br />
-        <b>비워 두면 내장된 '에어패스 두뇌 튼튼 놀이'(AIFIT 9988 · 89종)가 바로 실행됩니다.</b>
-      </p>
-      <input id="brainPathInput" type="text" placeholder="비워 두면 내장 두뇌 놀이 실행 · 외부 웹 주소 / 앱 패키지명" />
-      <div class="modal-actions">
-        <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
-        <button type="button" class="modal-btn save" onclick="saveBrainConfig()">저장</button>
+    <div class="modal-card admin-card" onclick="event.stopPropagation()">
+      <!-- PIN 인증 -->
+      <div id="adminPinGate">
+        <h3>🔒 숨은 관리자 인증</h3>
+        <p>관리자 PIN 4자리를 입력해 주세요. (기본 <b>1234</b>)</p>
+        <input id="adminPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4자리" autocomplete="off" />
+        <div id="adminPinMsg" class="admin-pin-msg"></div>
+        <div class="modal-actions">
+          <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
+          <button type="button" class="modal-btn save" id="adminPinOkBtn" onclick="verifyAdminPin()">확인</button>
+        </div>
+      </div>
+      <!-- 관리자 설정 본문 -->
+      <div id="adminBody" class="hidden">
+        <h3>⚙ 관리자 설정 — 에어패스 실행 모드</h3>
+        <p>메인 화면의 <b>「에어패스 두뇌 튼튼 놀이」</b> 카드를 눌렀을 때 무엇을 실행할지 고릅니다.</p>
+        <label class="admin-radio">
+          <input type="radio" name="airpassLaunchMode" id="launchModeBuiltin" value="builtin" />
+          <span><b>내장 프로그램 실행</b><small>v4.0 마음On 프로 AIFIT 9988 · 카메라 AR 게임 · 마음온 백화점</small></span>
+        </label>
+        <label class="admin-radio">
+          <input type="radio" name="airpassLaunchMode" id="launchModeOriginal" value="original" />
+          <span><b>에어패스 오리지날 루트 실행</b><small>PC: <code>web_server.py</code> / <code>bridge_server.py</code> 가 아래 경로·exe·URL 을 실행합니다.</small></span>
+        </label>
+        <input id="airpassOriginalPathInput" type="text" placeholder="예: C:\\AirPass\\airpass.exe · D:\\airpass\\start.bat · https://..." autocomplete="off" />
+        <p class="admin-note">· Android 앱: 패키지명 또는 딥링크(예: <code>com.airpass.brain</code>)를 넣으면 AppLaunch 로 실행합니다.<br>· PC 로컬 서버(http://127.0.0.1:8080): exe · bat · 폴더 · URL 모두 실행합니다.</p>
+        <div class="admin-divider"></div>
+        <h3>🎮 카메라 콘텐츠 관리자</h3>
+        <p>모든 카메라 AR 게임의 <b>판정 기준(정확도)</b>을 0~100% (5% 단위 · 기본 80%)로 조절합니다.</p>
+        <div class="admin-row">
+          <span id="adminAccNow" class="admin-acc-now">판정 기준: 80%</span>
+          <button type="button" class="modal-btn cam-admin-open" id="adminOpenCamAdminBtn">⚙ 카메라 판정 관리자 열기</button>
+        </div>
+        <div class="admin-divider"></div>
+        <p>두뇌 튼튼 놀이 외부 연동 주소(선택): 비워 두면 내장 두뇌 놀이를 실행합니다.</p>
+        <input id="brainPathInput" type="text" placeholder="외부 웹 주소 / 앱 패키지명 (선택)" />
+        <div class="modal-actions">
+          <button type="button" class="modal-btn cancel" onclick="closeConfigModal()">닫기</button>
+          <button type="button" class="modal-btn save" onclick="saveBrainConfig()">저장</button>
+        </div>
       </div>
     </div>
   </div>
@@ -791,28 +834,89 @@
       btn.textContent = "눌러서 시작하기";
     }
 
+    /* ---------- v4.0 숨은 관리자 (5회 터치 → PIN 1234) ---------- */
+    const LAUNCH_MODE_KEY = "maeumon_airpass_launch_mode";
+    const ORIGINAL_PATH_KEY = "maeumon_airpass_original_path_v1";
+    const ADMIN_PIN_V40 = "1234";
+    let adminAuthedV40 = false;
+
+    function getLaunchMode() {
+      try { return localStorage.getItem(LAUNCH_MODE_KEY) === "original" ? "original" : "builtin"; } catch (e) { return "builtin"; }
+    }
+    function getOriginalPath() {
+      try { return String(localStorage.getItem(ORIGINAL_PATH_KEY) || "").trim(); } catch (e) { return ""; }
+    }
+    function refreshAdminAccLabel() {
+      const pct = (window.CamAdmin && window.CamAdmin.getPct) ? window.CamAdmin.getPct() : 80;
+      const el = document.getElementById("adminAccNow");
+      if (el) el.textContent = "판정 기준: " + pct + "%";
+    }
+
     function loadConfig() {
       document.getElementById("brainPathInput").value = getBrainTarget();
+      const mode = getLaunchMode();
+      document.getElementById("launchModeBuiltin").checked = (mode === "builtin");
+      document.getElementById("launchModeOriginal").checked = (mode === "original");
+      document.getElementById("airpassOriginalPathInput").value = getOriginalPath();
+      refreshAdminAccLabel();
       applyBrainCardState(true);
+    }
+
+    function verifyAdminPin() {
+      const inp = document.getElementById("adminPinInput");
+      const val = (inp && inp.value || "").trim();
+      const msg = document.getElementById("adminPinMsg");
+      if (val === ADMIN_PIN_V40) {
+        adminAuthedV40 = true;
+        document.getElementById("adminPinGate").classList.add("hidden");
+        document.getElementById("adminBody").classList.remove("hidden");
+        if (msg) msg.textContent = "";
+        return;
+      }
+      if (msg) msg.textContent = "PIN이 틀렸어요. 다시 입력해 주세요.";
+      if (inp) { inp.value = ""; inp.focus(); }
     }
 
     function saveBrainConfig() {
       const pathVal = document.getElementById("brainPathInput").value.trim();
-      try { localStorage.setItem(BRAIN_KEY, pathVal); } catch (e) {}
+      const originalPath = document.getElementById("airpassOriginalPathInput").value.trim();
+      const mode = document.getElementById("launchModeOriginal").checked ? "original" : "builtin";
+      try {
+        localStorage.setItem(BRAIN_KEY, pathVal);
+        localStorage.setItem(LAUNCH_MODE_KEY, mode);
+        localStorage.setItem(ORIGINAL_PATH_KEY, originalPath);
+      } catch (e) {}
       applyBrainCardState(true);
       closeConfigModal();
-      showToast(pathVal ? "두뇌 튼튼 놀이 연동 주소가 저장되었습니다." : "내장 두뇌 튼튼 놀이가 실행되도록 설정되었습니다.");
+      if (mode === "original") showToast(originalPath ? "에어패스 오리지날 실행 모드로 저장했습니다." : "오리지날 모드 — 경로가 비어 있어 내장 프로그램이 실행됩니다.");
+      else showToast("내장 프로그램 실행 모드로 저장했습니다.");
     }
 
     function openConfigModal() {
       loadConfig();
+      adminAuthedV40 = false;
+      document.getElementById("adminPinGate").classList.remove("hidden");
+      document.getElementById("adminBody").classList.add("hidden");
+      document.getElementById("adminPinInput").value = "";
+      document.getElementById("adminPinMsg").textContent = "";
       document.getElementById("configModal").classList.add("open");
-      setTimeout(() => document.getElementById("brainPathInput").focus(), 80);
+      setTimeout(() => { try { document.getElementById("adminPinInput").focus(); } catch (e) {} }, 80);
     }
 
     function closeConfigModal() {
       document.getElementById("configModal").classList.remove("open");
     }
+
+    document.getElementById("adminOpenCamAdminBtn").addEventListener("click", () => {
+      if (!window.CamAdmin) return;
+      window.CamAdmin.open({
+        authed: true,
+        onSave: (p) => { refreshAdminAccLabel(); showToast("카메라 판정 기준을 " + p + "%로 저장했습니다."); }
+      });
+    });
+    document.getElementById("adminPinInput").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); verifyAdminPin(); }
+    });
 
     document.getElementById("adminBrandTrigger").addEventListener("click", () => {
       secretTapCount += 1;
@@ -873,7 +977,7 @@
       if (modal) modal.classList.remove("open");
       if (!action) return;
       if (action.type === "program") doOpenProgram(action.name);
-      else if (action.type === "zone") openZoneModal();
+      else if (action.type === "zone") proceedBrain();
     }
 
     function openProgram(name) {
@@ -898,9 +1002,54 @@
       window.open(t, "_blank", "noopener");
     }
 
+    /* v4.0: 저장된 에어패스 실행 모드에 따라 내장(2갈래 코스) 또는 오리지날 루트 실행 */
+    function proceedBrain() {
+      if (getLaunchMode() === "original" && getOriginalPath()) { runAirpassOriginal(); return; }
+      openZoneModal();
+    }
+
+    function runAirpassOriginal() {
+      const target = getOriginalPath();
+      if (!target) { openZoneModal(); return; }
+      /* 1) Android 앱: AppLaunch 플러그인 (패키지명·딥링크·URL) */
+      const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppLaunch;
+      if (cap && typeof cap.open === "function") {
+        cap.open({ target: target }).catch((err) => showToast("실행할 수 없습니다: " + ((err && err.message) || err)));
+        return;
+      }
+      /* 2) PC 로컬 서버: /api/launch-airpass-original 로 exe·bat·폴더·URL 실행 */
+      const isLocalHttp = /^https?:$/.test(location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+      if (isLocalHttp) {
+        const payload = JSON.stringify({ path: target });
+        const tryPort = (base) => fetch(base + "/api/launch-airpass-original", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: payload
+        }).then((r) => r.json().then((j) => ({ ok: r.ok, status: r.status, j: j })));
+        tryPort("").then((res) => {
+          if (res.ok && res.j && res.j.ok) {
+            showToast(res.j.message || "에어패스 오리지날을 실행했습니다.");
+            if (res.j.url) window.open(res.j.url, "_blank", "noopener");
+            return;
+          }
+          if (res.status === 404) return tryPort("http://127.0.0.1:8765");
+          throw new Error((res.j && res.j.error) || "실행 실패");
+        }).then((res2) => {
+          if (!res2) return;
+          if (res2.ok && res2.j && res2.j.ok) { showToast(res2.j.message || "에어패스 오리지날을 실행했습니다."); if (res2.j.url) window.open(res2.j.url, "_blank", "noopener"); return; }
+          showToast("실행하지 못했습니다: " + ((res2.j && res2.j.error) || "경로를 확인해 주세요"));
+        }).catch((err) => {
+          if (/^https?:\/\//i.test(target)) { window.open(target, "_blank", "noopener"); return; }
+          showToast("에어패스 오리지날을 실행하지 못했어요: " + ((err && err.message) || err) + " — PC 로컬 서버(마음On_프로_시작.bat)로 열어 주세요.");
+        });
+        return;
+      }
+      /* 3) GitHub Pages 등: URL 이면 새 창으로 */
+      if (/^https?:\/\//i.test(target)) { window.open(target, "_blank", "noopener"); return; }
+      launchBrainTarget(target);
+    }
+
     function onBrainCardClick() {
-      // v3.0: 먼저 마음온 백화점 동기부여 팝업 → [시작하기] 후 2갈래 코스 선택 모달
-      if (promoSkipToday()) { openZoneModal(); return; }
+      // v4.0: 먼저 마음온 백화점 동기부여 팝업 → [시작하기] 후 저장된 에어패스 실행 모드로 진행
+      if (promoSkipToday()) { proceedBrain(); return; }
       showMaeumDeptPromo({ type: "zone" }, "brain");
     }
 

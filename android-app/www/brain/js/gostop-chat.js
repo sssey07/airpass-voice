@@ -10,6 +10,23 @@
 
   var QUICK = ['잘 치시네! 👏', '한 판 더! 🎴', '잠깐만요~ ✋', '고! 🔥', '스톱! 🛑', '감사합니다 😊'];
 
+  /* v4.0 프로: 고스톱 QR 컨트롤러(휴대폰) 전용 — 자유 입력·음성 대화 없이 원탭 추천 문장만!
+     화면(패)을 가리지 않는 하단 슬라이드형 「💬 간편 한마디」 */
+  var QUICK_SENIOR = [
+    '좋은거 들고 있나봐요?',
+    '못드셔도 고지요!',
+    '저는 급한일이생겨서 빠져야 겟습니다.',
+    '고!',
+    '스톱!',
+    '한 판 더 하실래요?',
+    '잘 치시네요!',
+    '잠깐만요~',
+    '운이 좋으시네요!',
+    '감사합니다!',
+    '조심히 들어가세요!',
+    '다음에 또 해요!'
+  ];
+
   function stripEmoji(t) {
     return String(t == null ? '' : t).replace(/[\uD800-\uDFFF\u2600-\u27BF\uFE0F]/g, '').replace(/\s+/g, ' ').trim();
   }
@@ -208,9 +225,70 @@
     return api;
   }
 
+  /* ============================================================
+     v4.0 프로: QR 컨트롤러용 「💬 간편 한마디」 원탭 추천 문장 바
+     — 자유 입력(input) 없음 · 음성 대화 버튼/패널 없음
+     — 누르면 테이블에 말풍선 토스트로만 표시(패를 가리지 않음)
+     ============================================================ */
+  function mountController(container, opts) {
+    opts = opts || {};
+    var api = { open: false, onSend: opts.onSend || null, log: [] };
+    var el = document.createElement('div');
+    el.className = 'cq-wrap';
+    el.innerHTML =
+      '<div class="cq-sheet hidden" data-cq="sheet">' +
+        '<div class="cq-head"><span>💬 간편 한마디</span><button type="button" class="cq-x" data-cq="close" aria-label="닫기">✕</button></div>' +
+        '<div class="cq-grid">' +
+          QUICK_SENIOR.map(function (q) { return '<button type="button" class="cq-btn" data-cq="say" data-text="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') +
+        '</div>' +
+      '</div>';
+    container.appendChild(el);
+    var sheet = el.querySelector('[data-cq="sheet"]');
+
+    function setOpen(o) {
+      api.open = !!o;
+      sheet.classList.toggle('hidden', !api.open);
+      try { container.classList.toggle('cq-open', api.open); } catch (e) {}
+    }
+    function doSay(text) {
+      text = String(text == null ? '' : text).trim();
+      if (!text) return;
+      api.log.push({ text: text, at: Date.now() });
+      if (typeof api.onSend === 'function') api.onSend(text, 'quick');
+      showToast('나', text);
+      ding();
+    }
+    el.addEventListener('click', function (ev) {
+      var b = ev.target.closest ? ev.target.closest('[data-cq]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-cq');
+      if (act === 'toggle') { setOpen(!api.open); return; }
+      if (act === 'close') { setOpen(false); return; }
+      if (act === 'say') { doSay(b.getAttribute('data-text')); return; }
+    });
+    api.el = el;
+    api.setOpen = setOpen;
+    api.toggle = function () { setOpen(!api.open); };
+    api.say = doSay;
+    api.receive = function (msg) {
+      if (!msg || !msg.text) return;
+      var who = msg.who || msg.name || (msg.seat != null ? (msg.seat + 1) + '번 어르신' : '친구');
+      showToast(who, msg.text);
+      ding();
+      speak(who + ': ' + msg.text);
+    };
+    api.local = function (text) { showToast('나', text); };
+    api.toast = showToast;
+    api.destroy = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+    setOpen(false);
+    return api;
+  }
+
   window.GOSTOP_CHAT = {
     QUICK: QUICK,
+    QUICK_SENIOR: QUICK_SENIOR,
     mount: mount,
+    mountController: mountController,
     speak: speak,
     ding: ding,
     showToast: showToast,

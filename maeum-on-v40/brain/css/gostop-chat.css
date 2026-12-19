@@ -1,0 +1,83 @@
+/* ============================================================
+   gostop-chat.css — 마음On v2.9 대화 패널 · 말풍선 토스트 · 음성 대화
+   (brain/index.html 과 controller.html 양쪽에서 함께 사용)
+   ============================================================ */
+/* ---------- 말풍선 토스트 (화면 상단, 크게) ---------- */
+.gc-toast-host {
+  position: fixed; top: clamp(8px, 1.8vh, 26px); left: 50%; transform: translateX(-50%);
+  z-index: 9999; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(94vw, 860px);
+}
+.gc-toast-msg {
+  background: #ffffff; color: #0f172a; border-radius: 999px; padding: 10px 24px;
+  font-weight: 900; font-size: clamp(18px, 2.1vw, 34px); line-height: 1.25;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); border: 4px solid #f59e0b;
+  opacity: 0; transform: translateY(-18px) scale(0.96); transition: opacity .25s ease, transform .25s ease;
+  display: flex; gap: 12px; align-items: center; max-width: 100%; flex-wrap: wrap; justify-content: center;
+}
+.gc-toast-msg.show { opacity: 1; transform: translateY(0) scale(1); }
+.gc-toast-who { color: #b45309; white-space: nowrap; }
+.gc-toast-text { color: #0f172a; }
+
+/* ---------- 대화 패널 ---------- */
+.gc-fixed { position: fixed; z-index: 900; }
+.gc-fixed-online { right: 8px; bottom: 8px; width: auto; }
+.gc-fixed-qr { right: 8px; bottom: 8px; width: auto; }
+.gc-fixed-bottom { left: 0; right: 0; bottom: 0; width: 100%; z-index: 950; }
+
+.gc-panel {
+  display: flex; flex-direction: column; background: #0f172a; color: #f8fafc;
+  border-radius: 18px; box-shadow: 0 -8px 34px rgba(0, 0, 0, 0.55), 0 8px 24px rgba(0,0,0,.4);
+  overflow: hidden; width: min(440px, 46vw); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.gc-fixed-qr .gc-panel { width: min(440px, 40vw); }
+.gc-panel.collapsed { width: auto; }
+.gc-panel.collapsed .gc-voice { display: none; }
+.gc-panel:not(.collapsed) { height: min(76vh, 620px); }
+.gc-fixed-bottom .gc-panel, .gc-fixed-bottom .gc-panel.collapsed { width: 100%; border-radius: 20px 20px 0 0; }
+.gc-fixed-bottom .gc-panel.collapsed .gc-voice { display: inline-block; }
+.gc-fixed-bottom .gc-panel:not(.collapsed) { height: min(64vh, 560px); }
+
+.gc-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px; flex-shrink: 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+.gc-toggle {
+  flex: 1; text-align: left; background: transparent; border: none; color: #f8fafc;
+  font-size: 1.05rem; font-weight: 900; padding: 8px 6px; cursor: pointer; font-family: inherit;
+}
+.gc-caret { font-size: 0.78em; font-weight: 800; color: #fbbf24; margin-left: 2px; }
+.gc-voice {
+  border: none; border-radius: 999px; padding: 8px 14px; font-size: 0.95rem; font-weight: 900;
+  cursor: pointer; color: #fff; background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 3px 0 #92400e; font-family: inherit; white-space: nowrap;
+}
+.gc-voice.on { background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 3px 0 #7f1d1d; }
+.gc-voice:disabled { filter: grayscale(0.8); opacity: 0.6; cursor: default; }
+.gc-vstatus { font-size: 0.82rem; font-weight: 800; color: #cbd5e1; padding: 4px 14px 6px; flex-shrink: 0; }
+.gc-vstatus.on { color: #86efac; }
+
+.gc-body { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; flex: 1; min-height: 0; }
+.gc-panel.collapsed .gc-body, .gc-panel.collapsed .gc-vstatus { display: none; }
+
+.gc-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+.gc-quick-btn {
+  background: #1e293b; color: #f1f5f9; border: 2px solid #334155; border-radius: 12px;
+  font-size: 0.92rem; font-weight: 900; padding: 0.5rem 0.25rem; cursor: pointer; font-family: inherit;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.gc-quick-btn:active { transform: scale(0.96); background: #334155; }
+.gc-form { display: flex; gap: 6px; flex-shrink: 0; }
+.gc-input {
+  flex: 1; min-width: 0; font-size: 1rem; padding: 0.5rem 0.7rem; border-radius: 12px;
+  border: 2px solid #334155; background: #1e293b; color: #fff; font-family: inherit;
+}
+.gc-send {
+  background: #16a34a; color: #fff; border: none; border-radius: 12px; font-size: 0.98rem;
+  font-weight: 900; padding: 0 1rem; cursor: pointer; font-family: inherit;
+}
+.gc-log {
+  flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 6px 8px;
+}
+.gc-row { font-size: 0.9rem; display: flex; gap: 6px; align-items: baseline; }
+.gc-row-who { font-weight: 900; color: #fbbf24; white-space: nowrap; }
+.gc-row.mine .gc-row-who { color: #86efac; }
+.gc-row-text { color: #f8fafc; word-break: break-word; }

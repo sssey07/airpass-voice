@@ -1,21 +1,22 @@
 /* ============================================================
-   controller.js — 마음On v2.9 📱 스마트폰 QR 개인 패 컨트롤러
+   controller.js — 마음On v4.0 프로 📱 스마트폰 QR 개인 패 컨트롤러
    - QR 링크: brain/controller.html?room=XXXX&role=controller
    - 또는 방 코드 4자리 직접 입력으로 접속
    - 내 손패만 크게 표시(진짜 화투패 48장 SVG) · 내 차례 진동/소리 알림 ·
-     패 터치 시 호스트 테이블로 즉시 전송 · 고/스톱·흔들기 · 대화(인사 6종·음성)
+     패 터치 시 호스트 테이블로 즉시 전송 · 고/스톱·흔들기
+   - v4.0: 자유 입력 채팅창(input) · 음성 대화 버튼/패널 제거 →
+     하단 슬라이드형 「💬 간편 한마디」 원탭 추천 문장 12개만 배치 (패를 가리지 않음)
    ============================================================ */
 (function () {
   'use strict';
   var ART = window.HWATU_ART;
   var NET = window.GOSTOP_NET;
   var CHAT = window.GOSTOP_CHAT;
-  var VOICE = window.GOSTOP_VOICE;
   var SEAT_NAMES = ['1번 어르신', '2번 어르신', '3번 어르신', '4번 어르신'];
   var qs = new URLSearchParams(location.search);
   var ROOM = NET.normalizeRoom(qs.get('room') || '');
   var stage = document.getElementById('ctrlStage');
-  var chatWrap = document.getElementById('ctrlChat');
+  var chatWrap = document.getElementById('ctrlQuick');
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -30,7 +31,7 @@
     client: null, chat: null,
     welcome: null, state: null,
     connState: 'connecting', connTransport: 'none', rejectReason: '',
-    chatOpen: false, unread: 0,
+    quickOpen: false,
     tts: CHAT.talkEnabled(),
     busyUntil: 0
   };
@@ -184,10 +185,9 @@
       html += '</div></main>';
     }
 
-    /* 하단 버튼 */
+    /* 하단 버튼 — v4.0: 대화/음성 버튼 제거, 원탭 간편 한마디 + 나가기만 */
     html += '<footer class="ctrl-foot">' +
-      '<button type="button" class="ctrl-foot-btn chat' + (S.chatOpen ? ' on' : '') + '" data-cact="chat">💬 대화' + (S.unread ? ' <span class="ctrl-unread">' + S.unread + '</span>' : '') + '</button>' +
-      '<button type="button" class="ctrl-foot-btn voice' + (VOICE && VOICE.isEnabled() ? ' on' : '') + '" data-cact="voice">' + (VOICE && VOICE.isEnabled() ? '🔴 음성 끄기' : '🎤 음성 대화') + '</button>' +
+      '<button type="button" class="ctrl-foot-btn quick' + (S.quickOpen ? ' on' : '') + '" data-cact="quick">💬 간편 한마디</button>' +
       '<button type="button" class="ctrl-foot-btn leave" data-cact="leave">↩ 나가기</button>' +
       '</footer>';
 
@@ -252,56 +252,23 @@
     el.textContent = ci.emoji + ' ' + ci.text;
   }
 
-  /* ---------------- 채팅 · 음성 ---------------- */
-  function updateVoiceUi(info) {
-    info = info || { text: '', enabled: false };
-    var local = S.connTransport === 'local';
-    var text = local ? '같은 기기 연습 모드에서는 음성 통화를 쓸 수 없어요 (실제 휴대폰으로 접속하면 사용 가능)' : (info.text || '');
-    var on = local ? false : !!info.enabled;
-    if (S.chat) S.chat.setVoice(text, on, local);
-    var b = stage.querySelector('[data-cact="voice"]');
-    if (b) {
-      b.classList.toggle('on', on);
-      b.textContent = on ? '🔴 음성 끄기' : '🎤 음성 대화';
-      b.disabled = local;
-    }
-  }
-
-  function toggleVoice() {
-    if (!S.client) return;
-    if (S.connTransport === 'local') {
-      updateVoiceUi({ text: '같은 기기 연습 모드에서는 음성 통화를 쓸 수 없어요 — 실제 휴대폰으로 접속하면 사용할 수 있습니다', enabled: false });
-      return;
-    }
-    if (VOICE.isEnabled()) {
-      VOICE.disable();
-      S.client.send({ t: 'voice', on: false });
-      updateVoiceUi(VOICE.info());
-      return;
-    }
-    VOICE.enable().then(function (r) {
-      if (r.ok) { S.client.send({ t: 'voice', on: true }); updateVoiceUi(VOICE.info()); }
-      else updateVoiceUi({ text: r.text || '마이크를 켤 수 없어요', enabled: false });
-    });
-  }
-
-  function setupChat() {
+  /* ---------------- 💬 간편 한마디 (원탭 추천 문장 · 음성/자유입력 없음) ---------------- */
+  function setupQuick() {
     if (S.chat) { S.chat.destroy(); S.chat = null; }
     chatWrap.innerHTML = '';
-    S.chat = CHAT.mount(chatWrap, {
-      title: '💬 대화', collapsed: false,
+    S.chat = CHAT.mountController(chatWrap, {
       onSend: function (text, kind) {
-        if (S.client) S.client.send({ t: 'chat', text: text, kind: kind || 'text' });
-      },
-      onVoiceClick: toggleVoice
+        if (S.client) S.client.send({ t: 'chat', text: text, kind: kind || 'quick' });
+      }
     });
-    chatWrap.classList.toggle('hidden', !S.chatOpen);
+    chatWrap.classList.toggle('hidden', !S.quickOpen);
+    if (S.quickOpen) S.chat.setOpen(true);
   }
 
-  function setChatOpen(open) {
-    S.chatOpen = !!open;
-    if (S.chatOpen) { S.unread = 0; if (S.chat) S.chat.setCollapsed(false); }
-    chatWrap.classList.toggle('hidden', !S.chatOpen);
+  function setQuickOpen(open) {
+    S.quickOpen = !!open;
+    if (S.chat) S.chat.setOpen(S.quickOpen);
+    chatWrap.classList.toggle('hidden', !S.quickOpen);
     if (S.screen === 'main') render();
   }
 
@@ -309,7 +276,6 @@
   function resetClient() {
     if (S.client) { try { S.client.close(); } catch (e) {} }
     S.client = null;
-    try { VOICE.reset(); } catch (e) {}
   }
 
   function connectTo(room) {
@@ -318,7 +284,6 @@
     resetClient();
     S.room = room; S.screen = 'connecting'; S.welcome = null; S.state = null;
     S.connState = 'connecting'; S.connTransport = 'none';
-    S.unread = 0;
     render();
     var rid = null;
     try { rid = sessionStorage.getItem('gc_ctrl_rid_' + room) || null; } catch (e) {}
@@ -340,7 +305,6 @@
           S.screen = 'main';
           S.connState = 'connected';
           if (d.state) S.state = d.state; else if (!d.started) S.state = null;
-          updateVoiceUi(VOICE ? VOICE.info() : { text: '', enabled: false });
           render();
           if (firstWelcome) {
             vibrate([60, 60, 120]);
@@ -350,15 +314,10 @@
         }
         if (d.t === 'state') { applyState(d); return; }
         if (d.t === 'chat') {
-          if (!S.chatOpen) S.unread++;
+          /* 말풍선 토스트로만 표시 — 패를 가리지 않는다 */
           if (S.chat) S.chat.receive({ who: d.who || (d.seat >= 0 ? nm(d.seat) : '테이블'), text: d.text, kind: d.kind });
-          if (S.screen === 'main') {
-            var cb = stage.querySelector('[data-cact="chat"]');
-            if (cb) cb.innerHTML = '💬 대화' + (S.unread ? ' <span class="ctrl-unread">' + S.unread + '</span>' : '');
-          }
           return;
         }
-        if (d.t === 'roster') { if (VOICE) VOICE.setRoster(d.list); return; }
         if (d.t === 'rejected') { S.rejectReason = d.reason || 'full'; S.screen = 'rejected'; render(); return; }
       },
       onStatus: function (st) {
@@ -370,8 +329,7 @@
       }
     });
     S.client = client;
-    setupChat();
-    if (VOICE) VOICE.init({ peer: client.peer, myPeerId: client.peerId, onStatus: updateVoiceUi });
+    setupQuick();
   }
 
   /* ---------------- 클릭 처리 ---------------- */
@@ -401,13 +359,12 @@
       render();
       return;
     }
-    if (act === 'chat') { setChatOpen(!S.chatOpen); return; }
-    if (act === 'voice') { toggleVoice(); return; }
+    if (act === 'quick') { setQuickOpen(!S.quickOpen); return; }
     if (act === 'leave') {
       resetClient();
       if (S.chat) { S.chat.destroy(); S.chat = null; }
       chatWrap.classList.add('hidden');
-      S.screen = 'enter'; S.entry = ''; S.state = null; S.welcome = null; S.chatOpen = false;
+      S.screen = 'enter'; S.entry = ''; S.state = null; S.welcome = null; S.quickOpen = false;
       try { history.replaceState(null, '', '?role=controller'); } catch (e) {}
       render();
       return;

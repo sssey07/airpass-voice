@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+
+  <script src="../audio-bridge.js"></script><script src="../media-devices.js"></script><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2352">
+<title>AIRPASS · 행복한 경로당 AI 말벗</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stageWrap">
+  <p class="rotate-hint">📱 화면을 가로로 돌리시면 더 크게 보여요</p>
+  <div id="stage" class="stage state-idle">
+
+    <!-- ── 배경 웨이브 ── -->
+    <svg class="bg-waves" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="waveTop" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#2f6fd0" stop-opacity=".20"/>
+          <stop offset=".5" stop-color="#63b8f5" stop-opacity=".38"/>
+          <stop offset="1" stop-color="#2f6fd0" stop-opacity=".20"/>
+        </linearGradient>
+        <linearGradient id="waveMid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8ad4ff" stop-opacity=".34"/>
+          <stop offset="1" stop-color="#1b4ea8" stop-opacity=".10"/>
+        </linearGradient>
+        <linearGradient id="waveLow" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#a9e2ff" stop-opacity=".22"/>
+          <stop offset="1" stop-color="#0b2a66" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#bfeaff" stop-opacity="0"/>
+          <stop offset=".35" stop-color="#cdefff" stop-opacity=".55"/>
+          <stop offset=".65" stop-color="#9fd8ff" stop-opacity=".35"/>
+          <stop offset="1" stop-color="#bfeaff" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+
+      <g class="wlayer w1">
+        <path d="M0,548 C190,498 330,580 520,548 C710,516 840,596 1040,558 C1240,520 1420,586 1600,540 L1600,900 L0,900 Z" fill="url(#waveMid)"/>
+      </g>
+      <g class="wlayer w2">
+        <path d="M0,640 C210,596 380,672 580,640 C780,608 940,676 1140,644 C1340,612 1470,668 1600,634 L1600,900 L0,900 Z" fill="url(#waveLow)"/>
+      </g>
+      <g class="wlayer w3">
+        <path d="M-40,452 C160,412 300,470 470,444" stroke="url(#ribbon)" stroke-width="18" fill="none" stroke-linecap="round"/>
+        <path d="M-40,486 C180,446 330,506 520,478" stroke="url(#ribbon)" stroke-width="7" fill="none" stroke-linecap="round" opacity=".8"/>
+        <path d="M1090,430 C1260,404 1400,450 1640,414" stroke="url(#ribbon)" stroke-width="22" fill="none" stroke-linecap="round" opacity=".55"/>
+        <path d="M1120,472 C1290,446 1430,492 1640,458" stroke="url(#ribbon)" stroke-width="8" fill="none" stroke-linecap="round" opacity=".7"/>
+      </g>
+      <g class="wlayer w4">
+        <path d="M0,742 C220,712 400,772 620,746 C840,720 1010,780 1230,752 C1400,730 1520,766 1600,748 L1600,900 L0,900 Z" fill="url(#waveTop)"/>
+      </g>
+    </svg>
+    <div class="glow-spot"></div>
+
+    <!-- ── 상단 바 ── -->
+    <header class="topbar">
+      <div class="brand" id="brandSecretTrigger" title="AIRPASS">
+        <svg class="cloud" viewBox="0 0 64 42" aria-hidden="true">
+          <defs>
+            <linearGradient id="cloudG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset="1" stop-color="#cfe6ff"/>
+            </linearGradient>
+          </defs>
+          <path d="M14.5 36C7.6 36 2 30.7 2 24.1c0-6.1 4.8-11.1 11-11.6C15.4 6.3 21.6 1.6 29 1.6c8.6 0 15.7 6.4 16.4 14.6 4.9.6 8.6 4.6 8.6 9.5 0 5.4-4.5 9.7-10.1 9.7H14.5z" fill="url(#cloudG)"/>
+        </svg>
+        <span class="brand-name">AIRPASS</span>
+        <span class="brand-divider"></span>
+        <span class="brand-copy">
+          <strong>행복한 경로당</strong>
+          <em>AI 디지털 테이블</em>
+        </span>
+      </div>
+
+      <div class="topright-wrap">
+        <div class="topright">
+          <div class="clockline">
+            <span id="clockDate">12월 12일 (금)</span>
+            <span class="clock-dot">·</span>
+            <span id="clockTime">오전 6:19</span>
+          </div>
+          <div class="badgerow">
+            <span class="pill-health">☀ 오늘도 건강하세요!</span>
+            <span class="pill-engine" id="engineBadge">Gemini Live</span>
+          </div>
+        </div>
+        <button type="button" class="exit-pill" id="exitBtn" aria-label="처음 화면(통합 UI)으로 돌아가기">🏠 홈으로</button>
+      </div>
+    </header>
+
+    <!-- ── 중앙 무대 ── -->
+    <main class="scene">
+
+      <!-- 말풍선 -->
+      <section class="bubble" id="bubble" aria-live="polite">
+        <p class="bubble-sub" id="bubbleSub" hidden></p>
+        <p class="bubble-text" id="bubbleText">무엇이든 편하게 말씀하세요!</p>
+        <span class="bubble-tail"></span>
+      </section>
+
+      <!-- 할머니 AI 비서 -->
+      <div class="character" id="character">
+        <svg class="granny" viewBox="0 0 440 520" aria-hidden="true">
+          <defs>
+            <radialGradient id="skinG" cx="40%" cy="32%" r="76%">
+              <stop offset="0" stop-color="#ffe6d4"/>
+              <stop offset=".6" stop-color="#f9cfb4"/>
+              <stop offset="1" stop-color="#eab393"/>
+            </radialGradient>
+            <linearGradient id="hairG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset=".55" stop-color="#f4f0fa"/>
+              <stop offset="1" stop-color="#dcd5ea"/>
+            </linearGradient>
+            <linearGradient id="cardiG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#b189f5"/>
+              <stop offset=".5" stop-color="#8d55e3"/>
+              <stop offset="1" stop-color="#6733bd"/>
+            </linearGradient>
+            <linearGradient id="cardiSideG" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7a46d0"/>
+              <stop offset="1" stop-color="#5326a2"/>
+            </linearGradient>
+            <linearGradient id="blouseG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fffdfb"/>
+              <stop offset="1" stop-color="#efe2d8"/>
+            </linearGradient>
+            <radialGradient id="palmG" cx="45%" cy="35%" r="70%">
+              <stop offset="0" stop-color="#ffe3cf"/>
+              <stop offset="1" stop-color="#f0b998"/>
+            </radialGradient>
+            <linearGradient id="bodyFadeG" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0.88" stop-color="#ffffff" stop-opacity="1"/>
+              <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+            <mask id="bodyFade" maskUnits="userSpaceOnUse" x="0" y="0" width="440" height="520">
+              <rect x="0" y="0" width="440" height="520" fill="url(#bodyFadeG)"/>
+            </mask>
+          </defs>
+
+          <g id="grannyBody" mask="url(#bodyFade)">
+            <!-- 뒤 머리 (파마 실루엣) -->
+            <g fill="url(#hairG)">
+              <circle cx="220" cy="92" r="64"/>
+              <circle cx="152" cy="118" r="50"/>
+              <circle cx="288" cy="118" r="50"/>
+              <circle cx="114" cy="172" r="42"/>
+              <circle cx="326" cy="172" r="42"/>
+              <circle cx="106" cy="222" r="34"/>
+              <circle cx="334" cy="222" r="34"/>
+              <circle cx="118" cy="248" r="30"/>
+              <circle cx="322" cy="248" r="30"/>
+            </g>
+
+            <!-- 몸통 (보라 가디건) -->
+            <path d="M220 292 C168 292 120 312 96 352 C72 392 66 452 64 520 L376 520 C374 452 368 392 344 352 C320 312 272 292 220 292 Z" fill="url(#cardiG)"/>
+            <path d="M220 292 C168 292 120 312 96 352 C78 382 70 424 66 468 L118 468 C124 410 142 360 172 330 Z" fill="url(#cardiSideG)" opacity=".35"/>
+            <path d="M220 292 C272 292 320 312 344 352 C362 382 370 424 374 468 L322 468 C316 410 298 360 268 330 Z" fill="url(#cardiSideG)" opacity=".35"/>
+            <path d="M96 352 C86 392 80 452 78 520" stroke="#c9a9ff" stroke-width="4" fill="none" opacity=".35"/>
+            <path d="M344 352 C354 392 360 452 362 520" stroke="#c9a9ff" stroke-width="4" fill="none" opacity=".35"/>
+
+            <!-- 블라우스 V넥 -->
+            <path d="M184 294 C192 336 202 360 220 384 C238 360 248 336 256 294 C246 288 194 288 184 294 Z" fill="url(#blouseG)"/>
+            <path d="M184 294 C170 300 160 312 154 326 L178 348 C186 330 192 314 196 300 Z" fill="#f6e9df"/>
+            <path d="M256 294 C270 300 280 312 286 326 L262 348 C254 330 248 314 244 300 Z" fill="#f6e9df"/>
+
+            <!-- 진주 목걸이 -->
+            <g fill="#ffffff" stroke="#d8e4f0" stroke-width="1.6">
+              <circle cx="196" cy="300" r="6"/>
+              <circle cx="208" cy="310" r="6"/>
+              <circle cx="220" cy="314" r="6.4"/>
+              <circle cx="232" cy="310" r="6"/>
+              <circle cx="244" cy="300" r="6"/>
+            </g>
+
+            <!-- 목 -->
+            <path d="M190 244 H250 V286 Q220 310 190 286 Z" fill="#eebd9f"/>
+            <path d="M190 244 H250 V262 Q220 276 190 262 Z" fill="#e0a98b" opacity=".55"/>
+
+            <!-- 귀 -->
+            <ellipse cx="124" cy="206" rx="17" ry="25" fill="#f5c5a8"/>
+            <ellipse cx="316" cy="206" rx="17" ry="25" fill="#f5c5a8"/>
+
+            <!-- 얼굴 -->
+            <ellipse cx="220" cy="198" rx="96" ry="101" fill="url(#skinG)"/>
+            <path d="M220 96 C164 96 128 128 126 178" stroke="#f3c3a3" stroke-width="3" fill="none" opacity=".7"/>
+
+            <!-- 앞머리 컬 -->
+            <g fill="url(#hairG)">
+              <circle cx="150" cy="144" r="31"/>
+              <circle cx="180" cy="122" r="33"/>
+              <circle cx="214" cy="110" r="34"/>
+              <circle cx="248" cy="120" r="33"/>
+              <circle cx="280" cy="142" r="31"/>
+              <circle cx="122" cy="190" r="26"/>
+              <circle cx="318" cy="190" r="26"/>
+              <circle cx="136" cy="184" r="23"/>
+              <circle cx="304" cy="184" r="23"/>
+            </g>
+            <g fill="none" stroke="#e6dff2" stroke-width="3" opacity=".9" stroke-linecap="round">
+              <path d="M168 132 q14 -12 30 -6"/>
+              <path d="M236 124 q16 -6 28 6"/>
+              <path d="M136 168 q10 -10 22 -8"/>
+              <path d="M290 162 q12 0 20 10"/>
+            </g>
+
+            <!-- 눈썹 -->
+            <path d="M164 166 q22 -14 44 -5" stroke="#f6f2fc" stroke-width="10" fill="none" stroke-linecap="round"/>
+            <path d="M232 161 q22 -9 44 5" stroke="#f6f2fc" stroke-width="10" fill="none" stroke-linecap="round"/>
+
+            <!-- 눈 (웃는 눈 / 말할 때 뜬 눈) -->
+            <g class="eyes-smile" stroke="#4a332e" stroke-width="6.5" fill="none" stroke-linecap="round">
+              <path d="M172 208 q12 -15 24 0"/>
+              <path d="M244 208 q12 -15 24 0"/>
+            </g>
+            <g class="eyes-open" opacity="0">
+              <ellipse cx="184" cy="206" rx="8.5" ry="9.5" fill="#3d2a26"/>
+              <ellipse cx="256" cy="206" rx="8.5" ry="9.5" fill="#3d2a26"/>
+              <circle cx="181" cy="203" r="2.8" fill="#fff" opacity=".9"/>
+              <circle cx="253" cy="203" r="2.8" fill="#fff" opacity=".9"/>
+            </g>
+
+            <!-- 둥근 안경 -->
+            <g fill="rgba(226,244,255,.16)" stroke="#8c5c3c" stroke-width="5.5">
+              <circle cx="184" cy="208" r="34"/>
+              <circle cx="256" cy="208" r="34"/>
+            </g>
+            <path d="M218 204 q2 -6 4 0" stroke="#8c5c3c" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M150 202 L124 196" stroke="#8c5c3c" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M290 202 L316 196" stroke="#8c5c3c" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M172 192 q12 -10 26 -8" stroke="#ffffff" stroke-width="3" fill="none" opacity=".55" stroke-linecap="round"/>
+            <path d="M244 192 q12 -10 26 -8" stroke="#ffffff" stroke-width="3" fill="none" opacity=".55" stroke-linecap="round"/>
+
+            <!-- 볼 -->
+            <ellipse cx="152" cy="242" rx="22" ry="13" fill="#f08f8f" opacity=".4"/>
+            <ellipse cx="288" cy="242" rx="22" ry="13" fill="#f08f8f" opacity=".4"/>
+
+            <!-- 코 -->
+            <path d="M220 216 q-9 22 1 28 q8 5 15 -1" stroke="#d89c7c" stroke-width="5" fill="none" stroke-linecap="round"/>
+
+            <!-- 주름 (잔잔하게) -->
+            <g stroke="#e5ab8b" stroke-width="2.6" fill="none" opacity=".65" stroke-linecap="round">
+              <path d="M138 232 q-8 6 -6 16"/>
+              <path d="M302 232 q8 6 6 16"/>
+              <path d="M160 268 q-6 8 -3 16"/>
+              <path d="M280 268 q6 8 3 16"/>
+            </g>
+
+            <!-- 입 -->
+            <g class="mouth">
+              <path d="M192 258 Q220 296 248 258 Q220 272 192 258 Z" fill="#a8454a"/>
+              <path d="M198 259 Q220 268 242 259 Q220 264 198 259 Z" fill="#fff6f3"/>
+              <ellipse cx="220" cy="278" rx="13" ry="6" fill="#c4666a" opacity=".85"/>
+            </g>
+
+            <!-- 왼팔 (손 흔들기) -->
+            <g class="wave-arm">
+              <path d="M150 356 C132 320 108 288 82 266 C72 257 58 264 62 278 C74 314 98 344 116 366 Z" fill="url(#cardiG)"/>
+              <path d="M116 366 C104 344 88 318 76 300" stroke="#c9a9ff" stroke-width="3" fill="none" opacity=".4"/>
+              <g transform="translate(62,252) rotate(-14)">
+                <!-- 손바닥 -->
+                <ellipse cx="0" cy="0" rx="27" ry="30" fill="url(#palmG)"/>
+                <!-- 손가락 -->
+                <rect x="-24" y="-46" width="13" height="36" rx="6.5" fill="#fbd3b8" transform="rotate(-14 -17.5 -28)"/>
+                <rect x="-9" y="-52" width="13" height="42" rx="6.5" fill="#fdd8bf" transform="rotate(-5 -2.5 -31)"/>
+                <rect x="5" y="-50" width="13" height="40" rx="6.5" fill="#fdd8bf" transform="rotate(4 11.5 -30)"/>
+                <rect x="18" y="-44" width="12" height="34" rx="6" fill="#fbd3b8" transform="rotate(13 24 -27)"/>
+                <!-- 엄지 -->
+                <rect x="16" y="4" width="30" height="13" rx="6.5" fill="#fbd3b8" transform="rotate(18 31 10)"/>
+                <!-- 손금 -->
+                <path d="M-14 -6 q12 10 26 -2" stroke="#e7a887" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".8"/>
+              </g>
+            </g>
+
+            <!-- 오른팔 (편안히) -->
+            <path d="M300 350 C322 372 338 402 346 436 L318 446 C308 412 296 388 282 372 Z" fill="url(#cardiSideG)" opacity=".5"/>
+
+            <!-- 가디건 여밈 -->
+            <path d="M206 372 C202 424 202 476 204 520 L236 520 C238 476 238 424 234 372 Z" fill="#a97ef2" opacity=".45"/>
+            <path d="M206 372 L206 520" stroke="#d7bcff" stroke-width="2.6" opacity=".35"/>
+            <path d="M234 372 L234 520" stroke="#5b2ba6" stroke-width="2.6" opacity=".3"/>
+            <!-- 단추 -->
+            <g fill="#f3ecff" opacity=".9">
+              <circle cx="220" cy="404" r="5"/>
+              <circle cx="220" cy="440" r="5"/>
+              <circle cx="220" cy="476" r="5"/>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 마이크 -->
+      <div class="mic-cluster">
+        <svg class="soundwave left" viewBox="0 0 150 180" aria-hidden="true">
+          <g fill="none" stroke="#cfeaff" stroke-linecap="round">
+            <path class="bar b1" d="M132 52 A58 58 0 0 0 132 128" stroke-width="9"/>
+            <path class="bar b2" d="M110 36 A86 86 0 0 0 110 144" stroke-width="8"/>
+            <path class="bar b3" d="M86 22 A112 112 0 0 0 86 158" stroke-width="7"/>
+            <path class="bar b4" d="M60 12 A134 134 0 0 0 60 168" stroke-width="6"/>
+          </g>
+        </svg>
+
+        <button class="mic-btn" id="micBtn" type="button" aria-label="말벗에게 말하기">
+          <span class="mic-halo"></span>
+          <span class="mic-ring r1"></span>
+          <span class="mic-ring r2"></span>
+          <svg class="mic-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <defs>
+              <linearGradient id="micG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffffff"/>
+                <stop offset="1" stop-color="#dceaff"/>
+              </linearGradient>
+            </defs>
+            <rect x="18" y="7" width="12" height="22" rx="6" fill="url(#micG)"/>
+            <path d="M12 24v2a12 12 0 0 0 24 0v-2" fill="none" stroke="url(#micG)" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M24 38v5" stroke="url(#micG)" stroke-width="3.4" stroke-linecap="round"/>
+            <path d="M17 43h14" stroke="url(#micG)" stroke-width="3.4" stroke-linecap="round"/>
+          </svg>
+          <svg class="stop-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="12" y="12" width="24" height="24" rx="6" fill="#ffffff"/>
+          </svg>
+          <span class="mic-label" id="micLabel">말씀하세요</span>
+        </button>
+
+        <svg class="soundwave right" viewBox="0 0 150 180" aria-hidden="true">
+          <g fill="none" stroke="#cfeaff" stroke-linecap="round">
+            <path class="bar b1" d="M18 52 A58 58 0 0 1 18 128" stroke-width="9"/>
+            <path class="bar b2" d="M40 36 A86 86 0 0 1 40 144" stroke-width="8"/>
+            <path class="bar b3" d="M64 22 A112 112 0 0 1 64 158" stroke-width="7"/>
+            <path class="bar b4" d="M90 12 A134 134 0 0 1 90 168" stroke-width="6"/>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 상태 -->
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot"></span>
+        <span id="statusText">마이크를 눌러 말씀하세요</span>
+      </div>
+    </main>
+
+    <!-- ── 보조 제어 (원버튼 모드에서는 숨김) ── -->
+    <div class="utility legacy-only">
+      <div class="quick-chips" id="quickChips">
+        <button type="button" data-q="오늘 날씨 어때?">오늘 날씨 어때?</button>
+        <button type="button" data-q="요즘 잠이 안 와">요즘 잠이 안 와</button>
+        <button type="button" data-q="재밌는 이야기 해줘">재밌는 이야기 해줘</button>
+        <button type="button" data-q="몇 시야?">몇 시야?</button>
+      </div>
+      <form class="text-form" id="textForm" autocomplete="off">
+        <input id="textInput" type="text" maxlength="200" placeholder="마이크가 안 되면 여기에 쓰고 보내세요" aria-label="대화 내용 입력">
+        <button type="submit" class="send-btn" aria-label="보내기">보내기</button>
+      </form>
+    </div>
+
+    <!-- ── 하단 버튼 (원버튼 모드에서는 숨김) ── -->
+    <footer class="actions legacy-only">
+      <button type="button" class="action home" id="homeBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3 10.4v9.4c0 .6.4 1 1 1h5.4v-6h5.2v6H20c.6 0 1-.4 1-1v-9.4L12 3.2Z" fill="currentColor"/></svg>
+        <span>처음화면</span>
+      </button>
+      <button type="button" class="action stop" id="stopBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.6" fill="currentColor"/></svg>
+        <span>대화 종료</span>
+      </button>
+      <button type="button" class="action settings" id="settingsBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 3.4c0 .6-.1 1.1-.2 1.6l2 1.5-2 3.4-2.3-.9c-.8.6-1.6 1.1-2.6 1.4l-.4 2.4h-4l-.4-2.4c-.9-.3-1.8-.8-2.6-1.4l-2.3.9-2-3.4 2-1.5c-.1-.5-.2-1-.2-1.6s.1-1.1.2-1.6l-2-1.5 2-3.4 2.3.9c.8-.6 1.6-1.1 2.6-1.4l.4-2.4h4l.4 2.4c.9.3 1.8.8 2.6 1.4l2.3-.9 2 3.4-2 1.5c.1.5.2 1 .2 1.6Z" fill="currentColor"/></svg>
+        <span>설정</span>
+      </button>
+    </footer>
+
+    <!-- 일반 사용자 설정 (작고 은은하게, 우측 하단 구석) -->
+    <button type="button" class="admin-pill" id="adminBtn" aria-label="설정 열기">⚙ 설정</button>
+
+    <!-- 마이크를 쓸 수 없을 때 임시 글 입력 -->
+    <div class="quick-ask" id="quickAsk" hidden>
+      <p class="qa-title">마이크를 쓸 수 없어요. 여기에 쓰시면 제가 읽어 드릴게요.</p>
+      <form class="qa-form" id="qaForm" autocomplete="off">
+        <input id="qaInput" type="text" maxlength="200" placeholder="예: 오늘 날씨 어때?" aria-label="말벗에게 할 말 쓰기">
+        <button type="submit" class="qa-send">보내기</button>
+        <button type="button" class="qa-close" id="qaClose">닫기</button>
+      </form>
+    </div>
+
+    <!-- 안내 토스트 -->
+    <div class="toast" id="toast" role="status"></div>
+
+    <!-- 일반 설정 모달 (사용자용) -->
+    <div class="modal-backdrop" id="settingsModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-head">
+          <h2 id="settingsTitle">⚙ 설정</h2>
+          <button type="button" class="modal-x" id="settingsClose" aria-label="닫기">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <section class="set-group wide">
+            <h3>AI 선택</h3>
+            <div class="segmented" id="providerSeg">
+              <button type="button" data-provider="gemini_live" class="on">Gemini Live (무료)</button>
+              <button type="button" data-provider="chatgpt_web">ChatGPT 크롬 (무료)</button>
+              <button type="button" data-provider="gemini">Gemini TTS (무료)</button>
+              <button type="button" data-provider="openai_live">GPT Live (유료)</button>
+              <button type="button" data-provider="openai">GPT TTS (유료)</button>
+            </div>
+            <p class="hint"><b>무료</b> 엔진은 별도 요금 없이 쓸 수 있고, <b>유료</b> 엔진(GPT)은 등록된 OpenAI 선불 크레딧을 사용합니다.</p>
+          </section>
+
+          <section class="set-group wide">
+            <h3>어르신 화면</h3>
+            <label class="check big"><input type="checkbox" id="oneButtonMode"><span>원버튼 모드 (큰 버튼 하나로 시작·대화·종료)</span></label>
+            <p class="hint small">끄면 빠른 질문·글 입력창·하단 버튼(처음화면 / 대화 종료 / 설정)이 다시 보입니다. 기본값은 켜짐입니다.</p>
+          </section>
+
+          <section class="set-group">
+            <h3>목소리</h3>
+            <label class="field row">
+              <span>말하기 속도 <b id="rateVal">0.88x</b></span>
+              <input type="range" id="rateRange" min="0.75" max="1.15" step="0.01" value="0.88">
+            </label>
+            <label class="field row">
+              <span>음높이 <b id="pitchVal">1.00</b></span>
+              <input type="range" id="pitchRange" min="0.8" max="1.25" step="0.01" value="1.0">
+            </label>
+            <label class="field row">
+              <span>음량 <b id="volumeVal">100%</b></span>
+              <input type="range" id="volumeRange" min="0" max="1" step="0.05" value="1">
+            </label>
+            <label class="field">
+              <span>목소리</span>
+              <select id="voiceSelect"></select>
+            </label>
+            <button type="button" class="ghost-btn" id="testVoiceBtn">🔊 목소리 미리듣기</button>
+          </section>
+
+          <section class="set-group">
+            <h3>대화 방식</h3>
+            <div class="checks-row">
+              <label class="check"><input type="checkbox" id="greetOnStart"><span>첫인사 자동 발화</span></label>
+              <label class="check"><input type="checkbox" id="autoListen"><span>답변 후 자동으로 다시 듣기 (연속 대화)</span></label>
+              <label class="check"><input type="checkbox" id="wakeEnabled"><span>호출어로 대화 시작하기</span></label>
+            </div>
+            <label class="field">
+              <span>호출어</span>
+              <input type="text" id="wakeWord" maxlength="12" placeholder="이보게">
+            </label>
+            <p class="hint small">호출어를 켜면 대기 중에 “이보게” 같은 말을 알아듣고 대답합니다.</p>
+          </section>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="ghost-btn" id="settingsCancel">닫기</button>
+          <button type="button" class="primary-btn" id="settingsSave">저장하기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 히든 관리자 비밀번호 모달 -->
+    <div class="modal-backdrop" id="pinModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pinTitle" style="max-width:420px;">
+        <div class="modal-head">
+          <h2 id="pinTitle">🔒 관리자 인증</h2>
+          <button type="button" class="modal-x" id="pinClose" aria-label="닫기">✕</button>
+        </div>
+        <div class="modal-body" style="grid-template-columns:1fr;">
+          <section class="set-group wide">
+            <p class="hint">관리자 비밀번호를 입력해 주세요. (기본 비밀번호: <b>1234</b>)</p>
+            <label class="field">
+              <span>비밀번호</span>
+              <input type="password" id="adminPinInput" placeholder="비밀번호 4자리" autocomplete="off" inputmode="numeric">
+            </label>
+          </section>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="ghost-btn" id="pinCancel">취소</button>
+          <button type="button" class="primary-btn" id="pinConfirm">확인</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 히든 관리자 설정 모달 -->
+    <div class="modal-backdrop" id="adminModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+        <div class="modal-head">
+          <h2 id="adminTitle">🛠 관리자 설정 (키 · 연결 · 한도)</h2>
+          <button type="button" class="modal-x" id="adminClose" aria-label="닫기">✕</button>
+        </div>
+        <div class="modal-body">
+          <section class="set-group wide">
+            <h3>API 키 및 모델</h3>
+            <label class="field" id="geminiField">
+              <span>Gemini API 키 (무료)</span>
+              <input type="password" id="geminiKey" placeholder="AIza..." autocomplete="off">
+            </label>
+            <label class="field" id="geminiModelField">
+              <span>Gemini TTS 예비 모델</span>
+              <select id="geminiModel">
+                <option value="gemini-3.8-flash">gemini-3.8-flash (기본 · 권장)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (가볍고 빠름)</option>
+              </select>
+            </label>
+            <label class="field" id="openaiField">
+              <span>OpenAI API 키 (유료)</span>
+              <input type="password" id="openaiKey" placeholder="sk-..." autocomplete="off">
+            </label>
+          </section>
+
+          <section class="set-group wide">
+            <h3>ChatGPT 크롬 연결</h3>
+            <div class="bridge-box" id="chatgptBridge">
+              <div class="bridge-row">
+                <span class="bridge-dot checking" id="bridgeDot"></span>
+                <b class="bridge-status" id="bridgeStatus">연결 확인 중...</b>
+                <button type="button" class="ghost-btn tiny" id="bridgeCheckBtn">연결 확인</button>
+              </div>
+              <ol class="steps bridge-steps">
+                <li>크롬에서 <b>chrome://extensions</b> 를 열고 <b>개발자 모드</b>를 켠 뒤, 동봉된 <b>airpass_chatgpt_chrome_ext</b> 폴더를 로드합니다.</li>
+                <li>크롬에 <a href="https://chatgpt.com/" target="_blank" rel="noopener">chatgpt.com</a> 로그인이 되어 있으면, 대화 시작 시 자동으로 열리고 ✕ 닫기 시 함께 닫힙니다.</li>
+              </ol>
+            </div>
+          </section>
+
+          <section class="set-group wide">
+            <h3>AI 일일 한도 보호</h3>
+            <div class="quota-row">
+              <div class="quota-now">오늘 AI 호출: <b id="usageNow">0 / 200회</b></div>
+              <button type="button" class="ghost-btn tiny" id="usageResetBtn">사용량 초기화</button>
+            </div>
+            <div class="usage-bar" id="usageBarWrap"><span id="usageBar"></span></div>
+            <label class="field row">
+              <span>일일 최대 호출 <b id="limitVal">200회</b></span>
+              <input type="range" id="limitRange" min="50" max="1000" step="50" value="200">
+            </label>
+          </section>
+
+          <section class="set-group wide">
+            <h3>대화 기억 및 관리자 비밀번호</h3>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="ghost-btn" id="memoryViewBtn">📜 대화 기록 보기 (<span id="memoryCount">0</span>건) · 📌 영구 기억 <span id="permCount">0</span></button>
+              <button type="button" class="ghost-btn" id="memoryResetBtn">🧹 저장된 대화 기억 지우기</button>
+            </div>
+            <label class="field" style="margin-top:10px;">
+              <span>관리자 비밀번호 변경 (비워 두면 유지)</span>
+              <input type="password" id="newAdminPin" placeholder="새 비밀번호 (기본 1234)" autocomplete="off">
+            </label>
+          </section>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="ghost-btn" id="adminCancel">닫기</button>
+          <button type="button" class="primary-btn" id="adminSave">저장하기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle" hidden>
+      <div class="modal" style="max-width:820px;">
+        <div class="modal-head">
+          <h2 id="memoryTitle">📜 저장된 대화 기록</h2>
+          <button type="button" class="icon-btn" id="memoryClose" aria-label="닫기">✕</button>
+        </div>
+        <div style="display:flex;gap:8px;padding:0 22px 10px;flex-wrap:wrap;">
+          <button type="button" class="ghost-btn mem-tab active" id="memTabHistory" style="font-weight:900;background:#0d9488;color:#fff;border-color:#0d9488;">📜 최근 대화 (<span id="memTabHistoryCount">0</span> / 100)</button>
+          <button type="button" class="ghost-btn mem-tab" id="memTabPermanent" style="font-weight:900;">📌 영구 기억(일정·중요 메모) (<span id="memTabPermanentCount">0</span>)</button>
+        </div>
+        <div class="modal-body" id="memoryListBox" style="max-height:560px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;"></div>
+        <div class="modal-body" id="memPermanentPane" style="display:none;max-height:560px;overflow-y:auto;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+            <input type="text" id="memPermInput" placeholder="예: 다음 주 화요일 2시 서울병원 진료" style="flex:1;min-width:220px;padding:12px 14px;border-radius:12px;border:2px solid #cbd5e1;font-size:18px;" />
+            <select id="memPermKind" style="padding:12px;border-radius:12px;border:2px solid #cbd5e1;font-size:16px;">
+              <option>병원일정</option><option>가족모임</option><option>동창회</option><option>약복용</option><option>생일/기념일</option><option>약속</option><option>전화번호</option><option>중요 메모</option>
+            </select>
+            <button type="button" class="primary-btn" id="memPermAddBtn">➕ 추가</button>
+          </div>
+          <div id="memPermanentList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="ghost-btn" id="memoryModalClear">최근 대화 전체 지우기</button>
+          <button type="button" class="primary-btn" id="memoryModalClose">닫기</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/memory_store.js"></script>
+<script src="js/chat_brain.js"></script>
+<script src="js/voice_engine.js"></script>
+<script src="js/gemini_live.js"></script>
+<script src="js/openai_live.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

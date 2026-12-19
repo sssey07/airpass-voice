@@ -1,6 +1,6 @@
 {
-  "appId": "com.maeumon.care.v30",
-  "appName": "마음On 백화점",
+  "appId": "com.maeumon.care.v40",
+  "appName": "마음On 프로",
   "webDir": "www",
   "android": {
     "allowMixedContent": true,

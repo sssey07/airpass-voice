@@ -110,6 +110,8 @@
     var clean = stripTags(String(text));
     if (!clean) return;
     try {
+      /* v4.0: 모든 음성은 단일 TTS 직렬 큐로 순서대로 (겹침·중복 방지) */
+      if (window.TTSQueue && window.TTSQueue.speak) { window.TTSQueue.speak(clean, { rate: 0.92 }); return; }
       if (window.MaeumAudio && window.MaeumAudio.speak) {
         window.MaeumAudio.speak(clean, { rate: 0.92, interrupt: true });
         return;
@@ -124,6 +126,7 @@
   }
   function stopSpeak() {
     try {
+      if (window.TTSQueue && window.TTSQueue.cancel) { window.TTSQueue.cancel(); return; }
       if (window.MaeumAudio && window.MaeumAudio.stop) { window.MaeumAudio.stop(); return; }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch (e) {}
@@ -325,7 +328,8 @@
     var howHtml = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
     if (camInfo) {
       howHtml += '<li><b>🎮📷 카메라 AR 게임</b>: 카메라 화면 위에 뜨는 <b>손바닥·발자국·화살표·과녁존</b> 가이드를 따라 몸을 움직이면 카메라가 동작을 자동으로 세어 줍니다. ' +
-        '성공할 때마다 초록 테두리 반짝임·점수 팝업·칭찬 음성이 나옵니다. 카메라가 없으면 [👆 화면 터치로 하기]로 그대로 이용할 수 있습니다.</li>';
+        '성공할 때마다 초록 테두리 반짝임·점수 팝업·칭찬 음성이 나옵니다. 카메라가 없으면 [👆 화면 터치로 하기]로 그대로 이용할 수 있습니다.</li>' +
+        '<li><b>📺 TV에 크게 보기</b>: 카메라 화면 위 <b>[📺 HDMI 연결 안내] · [📡 무선 미러링] · [📱 폰으로 보기(QR)]</b> 버튼으로 TV나 스마트폰을 보조 모니터로 연결해 더 크게 보실 수 있어요.</li>';
     }
     $('introHow').innerHTML = howHtml;
     var introCamBtn = $('introCamBtn'), introStartBtn = $('introStartBtn');

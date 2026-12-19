@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="마음On 폰 보조 모니터" />
+  <title>마음On 프로 — 폰 보조 모니터</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #0b1220; color: #f8fafc; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
+    #mApp { position: fixed; inset: 0; display: flex; flex-direction: column; }
+    .m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: rgba(15, 23, 42, .92); border-bottom: 2px solid rgba(34, 211, 238, .35); }
+    .m-brand { font-size: clamp(13px, 2.2vh, 22px); font-weight: 900; letter-spacing: -.3px; color: #67e8f9; }
+    .m-conn { font-size: clamp(11px, 1.8vh, 18px); font-weight: 800; border-radius: 999px; padding: 4px 12px; background: #334155; color: #cbd5e1; }
+    .m-conn.on { background: #166534; color: #dcfce7; }
+    .m-conn.err { background: #7f1d1d; color: #fee2e2; }
+    .m-main { flex: 1; position: relative; overflow: hidden; }
+    #mVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: .55; }
+    #mCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .m-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
+    .m-headline { padding: 10px 14px 0; text-align: center; }
+    .m-name { font-size: clamp(18px, 3.4vh, 34px); font-weight: 900; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+    .m-state { display: inline-block; margin-top: 4px; font-size: clamp(14px, 2.4vh, 24px); font-weight: 900; color: #0b1220; background: #fde047; border-radius: 999px; padding: 3px 16px; }
+    .m-state:empty { display: none; }
+    .m-countwrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    #mCount { font-size: clamp(96px, 30vh, 300px); font-weight: 900; line-height: .95; color: #fef08a; text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 36px rgba(250, 204, 21, .55); letter-spacing: -4px; }
+    #mCount.pop { animation: mPop .38s ease-out; }
+    @keyframes mPop { 0% { transform: scale(1.35); color: #86efac; } 100% { transform: scale(1); } }
+    #mUnit { font-size: clamp(18px, 3.2vh, 32px); font-weight: 900; color: #a5f3fc; }
+    .m-msg { min-height: 1.2em; padding: 4px 16px 12px; text-align: center; font-size: clamp(17px, 3vh, 30px); font-weight: 900; color: #f8fafc; line-height: 1.35; text-shadow: 0 2px 6px rgba(0,0,0,.9); word-break: keep-all; }
+    .m-guide { padding: 6px 14px 10px; text-align: center; font-size: clamp(16px, 2.7vh, 28px); font-weight: 900; color: #fde68a; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
+    .m-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; background: rgba(11, 18, 32, .9); }
+    .m-idle .em { font-size: clamp(60px, 16vh, 160px); line-height: 1; animation: mBob 1.4s ease-in-out infinite; }
+    @keyframes mBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    .m-idle .t1 { font-size: clamp(22px, 4.6vh, 44px); font-weight: 900; color: #fff; }
+    .m-idle .t2 { font-size: clamp(17px, 3vh, 30px); font-weight: 800; color: #7dd3fc; line-height: 1.45; }
+    .m-idle .t3 { font-size: clamp(14px, 2.2vh, 22px); font-weight: 700; color: #94a3b8; }
+    .m-hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="mApp">
+    <div class="m-top">
+      <span class="m-brand">📱 마음On 프로 · 폰 보조 모니터</span>
+      <span id="mConn" class="m-conn">연결 준비 중…</span>
+    </div>
+    <div class="m-main">
+      <video id="mVideo" class="m-hidden" autoplay playsinline muted></video>
+      <canvas id="mCanvas"></canvas>
+      <div class="m-overlay">
+        <div class="m-headline">
+          <div id="mName" class="m-name">마음On 프로</div>
+          <div id="mState" class="m-state"></div>
+        </div>
+        <div class="m-countwrap">
+          <div id="mCount">0</div>
+          <div id="mUnit"></div>
+        </div>
+        <div id="mMsg" class="m-msg"></div>
+        <div id="mGuide" class="m-guide"></div>
+      </div>
+      <div id="mIdle" class="m-idle">
+        <div class="em" id="mIdleEmoji">🧘</div>
+        <div class="t1" id="mIdleTitle">테이블 화면과 연결하고 있어요</div>
+        <div class="t2" id="mIdleDesc">테이블에서 [📱 폰으로 보기(QR)]를 다시 열면 자동으로 연결됩니다.</div>
+        <div class="t3">연결되면 내 자세와 점수가 이 화면에 크게 나와요.</div>
+      </div>
+    </div>
+  </div>
+  <script src="js/data.js"></script>
+  <script src="js/camera-pose.js"></script>
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/mirror.js"></script>
+</body>
+</html>

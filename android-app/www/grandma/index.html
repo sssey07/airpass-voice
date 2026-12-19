@@ -539,7 +539,7 @@
           <section class="set-group wide">
             <h3>대화 기억 및 관리자 비밀번호</h3>
             <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="ghost-btn" id="memoryViewBtn">📜 대화 기록 보기 (<span id="memoryCount">0</span>건)</button>
+              <button type="button" class="ghost-btn" id="memoryViewBtn">📜 대화 기록 보기 (<span id="memoryCount">0</span>건) · 📌 영구 기억 <span id="permCount">0</span></button>
               <button type="button" class="ghost-btn" id="memoryResetBtn">🧹 저장된 대화 기억 지우기</button>
             </div>
             <label class="field" style="margin-top:10px;">
@@ -556,14 +556,28 @@
     </div>
 
     <div class="modal-backdrop" id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle" hidden>
-      <div class="modal" style="max-width:780px;">
+      <div class="modal" style="max-width:820px;">
         <div class="modal-head">
           <h2 id="memoryTitle">📜 저장된 대화 기록</h2>
           <button type="button" class="icon-btn" id="memoryClose" aria-label="닫기">✕</button>
         </div>
+        <div style="display:flex;gap:8px;padding:0 22px 10px;flex-wrap:wrap;">
+          <button type="button" class="ghost-btn mem-tab active" id="memTabHistory" style="font-weight:900;background:#0d9488;color:#fff;border-color:#0d9488;">📜 최근 대화 (<span id="memTabHistoryCount">0</span> / 100)</button>
+          <button type="button" class="ghost-btn mem-tab" id="memTabPermanent" style="font-weight:900;">📌 영구 기억(일정·중요 메모) (<span id="memTabPermanentCount">0</span>)</button>
+        </div>
         <div class="modal-body" id="memoryListBox" style="max-height:560px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;"></div>
+        <div class="modal-body" id="memPermanentPane" style="display:none;max-height:560px;overflow-y:auto;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+            <input type="text" id="memPermInput" placeholder="예: 다음 주 화요일 2시 서울병원 진료" style="flex:1;min-width:220px;padding:12px 14px;border-radius:12px;border:2px solid #cbd5e1;font-size:18px;" />
+            <select id="memPermKind" style="padding:12px;border-radius:12px;border:2px solid #cbd5e1;font-size:16px;">
+              <option>병원일정</option><option>가족모임</option><option>동창회</option><option>약복용</option><option>생일/기념일</option><option>약속</option><option>전화번호</option><option>중요 메모</option>
+            </select>
+            <button type="button" class="primary-btn" id="memPermAddBtn">➕ 추가</button>
+          </div>
+          <div id="memPermanentList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
         <div class="modal-foot">
-          <button type="button" class="ghost-btn" id="memoryModalClear">전체 지우기</button>
+          <button type="button" class="ghost-btn" id="memoryModalClear">최근 대화 전체 지우기</button>
           <button type="button" class="primary-btn" id="memoryModalClose">닫기</button>
         </div>
       </div>

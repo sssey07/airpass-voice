@@ -1,5 +1,5 @@
 /* ============================================================
-   camera-pose.js — 마음On v3.3 🎮 카메라 AR 게임 가이드 + 측정 엔진
+   camera-pose.js — 마음On v4.0 프로 🎮 카메라 AR 게임 가이드 + 측정 엔진 (오프라인 MediaPipe 내장 · 상반신 집중 · 엄격 판정 · 정확도 0~100%)
    ------------------------------------------------------------
    · v3.3 확정 카메라 게임 7종 (애매한 B등급 보조 측정 18종은 카메라 대상에서 제외)
        m08 앉았다 일어서기 · m12 2분 제자리 걷기 · m13 체조 · m07 9988 타타타 음악체조
@@ -109,6 +109,42 @@
     { key: 'bend', emoji: '🤸', label: '허리 숙이기', say: '허리 숙이기' },
     { key: 'rhythm', emoji: '🎵', label: '리듬 타기', say: '리듬 타기' }
   ];
+
+  /* ============================================================
+     v4.0 판정 정확도 설정 (maeumon_cam_accuracy_pct: 0~100%, 5% 단위, 기본 80%)
+     — 모든 카메라 게임의 hitThreshold 가 이 값과 실시간 연동된다.
+     ============================================================ */
+  var ACC_KEY = 'maeumon_cam_accuracy_pct';
+  var ACC_DEFAULT = 80;
+  var ACC_CACHE = null;
+  var SCOPE = { m08: 'full', m12: 'full', m13: 'upper', m07: 'upper', m05: 'full', p01: 'full', p06: 'full' };
+  function snapAcc(v) {
+    v = Number(v); if (!isFinite(v)) v = ACC_DEFAULT;
+    v = Math.round(v / 5) * 5;
+    return Math.min(100, Math.max(0, v));
+  }
+  function readAccPct() {
+    try {
+      var raw = localStorage.getItem(ACC_KEY);
+      if (raw == null || raw === '') return ACC_DEFAULT;
+      return snapAcc(raw);
+    } catch (e) { return ACC_DEFAULT; }
+  }
+  function accuracyPct() { if (ACC_CACHE == null) ACC_CACHE = readAccPct(); return ACC_CACHE; }
+  function setAccuracyPct(v) {
+    var p = snapAcc(v);
+    try { localStorage.setItem(ACC_KEY, String(p)); } catch (e) {}
+    ACC_CACHE = p;
+    try { window.dispatchEvent(new CustomEvent('maeumon-cam-accuracy-change', { detail: { pct: p } })); } catch (e) {}
+    return p;
+  }
+  function accA() { return accuracyPct() / 100; }
+  /* easy(0%) ~ hard(100%) 사이를 현재 정확도(%)로 보간한 임계값 */
+  function thr(easy, hard) { var a = accA(); return easy + (hard - easy) * a; }
+  try {
+    window.addEventListener('maeumon-cam-accuracy-change', function () { ACC_CACHE = readAccPct(); });
+    window.addEventListener('storage', function (e) { if (e && e.key === ACC_KEY) ACC_CACHE = readAccPct(); });
+  } catch (e) {}
 
   /* ============================================================
      2. 공용 유틸
@@ -264,13 +300,34 @@
   };
 
   /* ============================================================
-     4. 1순위: MediaPipe Tasks Vision PoseLandmarker (CDN, 타임아웃 · 자동 폴백)
+     4. 1순위: MediaPipe Tasks Vision PoseLandmarker
+        v4.0: 오프라인 로컬 내장(brain/js/vendor/mediapipe) 1순위 → 실패 시에만 CDN
      ============================================================ */
+  var MP_LOCAL_BUNDLE = 'js/vendor/mediapipe/vision_bundle.mjs';
+  var MP_LOCAL_WASM = 'js/vendor/mediapipe/wasm';
+  var MP_LOCAL_MODEL = 'js/vendor/mediapipe/pose_landmarker_lite.task';
   var MP_BUNDLE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
   var MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
   var MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-  var MP_TIMEOUT_MS = 6000;
+  var MP_TIMEOUT_MS = 9000;
   var MP_LOST_MS = 6000;
+  var MP_SOURCE = null;   // 'local' | 'cdn'  (검증용)
+
+  function mpAbs(u) { try { return new URL(u, location.href).href; } catch (e) { return u; } }
+  function mpDir(u) { u = mpAbs(u); return /\/$/.test(u) ? u : (u + '/'); }
+
+  function mpCreate(vision, wasmDir, modelPath) {
+    return vision.FilesetResolver.forVisionTasks(wasmDir).then(function (fileset) {
+      return vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: modelPath, delegate: 'CPU' },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.45,
+        minPosePresenceConfidence: 0.45,
+        minTrackingConfidence: 0.45
+      });
+    });
+  }
 
   function loadPoseLandmarker(timeoutMs) {
     return new Promise(function (resolve, reject) {
@@ -278,82 +335,99 @@
       var timer = setTimeout(function () {
         if (!done) { done = true; reject(new Error('mediapipe timeout')); }
       }, timeoutMs);
-      (function () {
+      function finish(res) {
+        if (done) { try { res.landmarker.close(); } catch (e) {} return; }
+        done = true; clearTimeout(timer);
+        resolve(res);
+      }
+      function fail(err) {
+        if (!done) { done = true; clearTimeout(timer); reject(err || new Error('mediapipe load failed')); }
+      }
+      /* 1순위: 오프라인 로컬 내장 — 인터넷 없이도 항상 33관절 AI 자세 인식 */
+      import(/* webpackIgnore: true */ mpAbs(MP_LOCAL_BUNDLE)).then(function (vision) {
+        if (done) return null;
+        return mpCreate(vision, mpDir(MP_LOCAL_WASM), mpAbs(MP_LOCAL_MODEL)).then(function (lm) {
+          MP_SOURCE = 'local';
+          finish({ landmarker: lm, vision: true, source: 'local' });
+        });
+      }).catch(function () {
+        if (done) return;
+        /* 2순위: CDN (로컬 내장을 불러오지 못한 경우에만) */
         import(/* webpackIgnore: true */ MP_BUNDLE).then(function (vision) {
           if (done) return null;
-          return vision.FilesetResolver.forVisionTasks(MP_WASM).then(function (fileset) {
-            if (done) return null;
-            return vision.PoseLandmarker.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: MP_MODEL, delegate: 'CPU' },
-              runningMode: 'VIDEO',
-              numPoses: 1,
-              minPoseDetectionConfidence: 0.45,
-              minPosePresenceConfidence: 0.45,
-              minTrackingConfidence: 0.45
-            });
+          return mpCreate(vision, MP_WASM, MP_MODEL).then(function (lm) {
+            MP_SOURCE = 'cdn';
+            finish({ landmarker: lm, vision: true, source: 'cdn' });
           });
-        }).then(function (landmarker) {
-          if (done) {
-            try { if (landmarker && landmarker.close) landmarker.close(); } catch (e) {}
-            return;
-          }
-          done = true;
-          clearTimeout(timer);
-          resolve({ landmarker: landmarker, vision: true });
-        }).catch(function (err) {
-          if (!done) { done = true; clearTimeout(timer); reject(err); }
-        });
-      })();
+        }).catch(function (err) { fail(err); });
+      });
     });
   }
 
-  /* 33개 랜드마크 → 자세 특징값 */
+  /* 33개 랜드마크 → 자세 특징값 (v4.0: 상반신만 보이는 좌식 환경에서도 판정 가능) */
   function poseFeatures(L) {
-    if (!L || L.length < 29) return null;
-    function vis(i) { return L[i] != null && (L[i].visibility == null || L[i].visibility > 0.35); }
-    var need = [11, 12, 23, 24, 25, 26, 27, 28];
-    var ok = true;
-    for (var k = 0; k < need.length; k++) { if (!vis(need[k])) { ok = false; break; } }
-    if (!ok) return null;
-    function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
-    var sL = L[11], sR = L[12], eL = L[13], eR = L[14], wL = L[15], wR = L[16];
-    var hL = L[23], hR = L[24], kL = L[25], kR = L[26], aL = L[27], aR = L[28], nose = L[0];
-    var sMid = mid(sL, sR), hMid = mid(hL, hR), kMid = mid(kL, kR), aMid = mid(aL, aR);
-    var torso = Math.max(0.05, hMid.y - sMid.y);
-    var legLen = Math.max(0.12, aMid.y - hMid.y);
-    var seatRatio = (kMid.y - hMid.y) / legLen;
-    var kneeL = angleDeg(hL, kL, aL), kneeR = angleDeg(hR, kR, aR);
-    var raiseL = (kneeL < 125 && (hMid.y - kL.y) > -0.02) || (aL.y < kR.y - 0.02 && kneeL < 150);
-    var raiseR = (kneeR < 125 && (hMid.y - kR.y) > -0.02) || (aR.y < kL.y - 0.02 && kneeR < 150);
-    var wristAboveL = vis(15) && wL.y < sL.y - 0.05;
-    var wristAboveR = vis(16) && wR.y < sR.y - 0.05;
-    var armsUp = wristAboveL && wristAboveR;
-    var bodyCX = (sMid.x + hMid.x) / 2;
-    var armsSide = false;
-    if (vis(15) && vis(16)) {
-      var outL = Math.abs(wL.x - bodyCX) > Math.abs(sL.x - bodyCX) + 0.07 && wL.y > sL.y - 0.18 && wL.y < hMid.y + 0.05;
-      var outR = Math.abs(wR.x - bodyCX) > Math.abs(sR.x - bodyCX) + 0.07 && wR.y > sR.y - 0.18 && wR.y < hMid.y + 0.05;
-      armsSide = outL && outR;
+    if (!L || L.length < 25) return null;
+    function vis(i, th) {
+      var p = L[i];
+      return !!p && (p.visibility == null || p.visibility > (th == null ? 0.35 : th));
     }
-    var wristDist = (vis(15) && vis(16)) ? Math.sqrt(Math.pow(wL.x - wR.x, 2) + Math.pow(wL.y - wR.y, 2)) : 1;
-    var clap = vis(15) && vis(16) && wristDist < 0.11 && wL.y > sMid.y - 0.12 && wL.y < hMid.y + 0.05;
-    // 몸 중심(미러 표시 좌표)
-    var bodyX = 1 - bodyCX;        // 표시 좌표 x
-    var hipY = hMid.y;             // 영상 좌표 y (위 = 작음)
-    var noseY = nose ? nose.y : sMid.y;
+    if (!vis(11) || !vis(12)) return null;
+    var hasArmsL = vis(13) && vis(15), hasArmsR = vis(14) && vis(16);
+    if (!hasArmsL && !hasArmsR) return null;
+    var bothWrists = vis(15) && vis(16);
+    var hasLower = vis(23) && vis(24) && vis(25) && vis(26) && vis(27) && vis(28);
+    function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+    var sL = L[11], sR = L[12];
+    var wL = L[15], wR = L[16], nose = L[0] || null;
+    var sMid = mid(sL, sR);
+    var shoulderW = Math.max(0.05, Math.abs(sR.x - sL.x));
+    var hL = hasLower ? L[23] : null, hR = hasLower ? L[24] : null;
+    var kL = hasLower ? L[25] : null, kR = hasLower ? L[26] : null;
+    var aL = hasLower ? L[27] : null, aR = hasLower ? L[28] : null;
+    var hMid = hasLower ? mid(hL, hR) : { x: sMid.x, y: sMid.y + shoulderW * 1.25 };
+    var kMid = hasLower ? mid(kL, kR) : null, aMid = hasLower ? mid(aL, aR) : null;
+    var torso = Math.max(0.05, hMid.y - sMid.y);
+    var legLen = hasLower ? Math.max(0.12, aMid.y - hMid.y) : 0;
+    var seatRatio = hasLower ? (kMid.y - hMid.y) / legLen : null;
+    var kneeL = hasLower ? angleDeg(hL, kL, aL) : 180, kneeR = hasLower ? angleDeg(hR, kR, aR) : 180;
+    /* --- 상반신 계측값 (v4.0 엄격 판정용) --- */
+    var wristUpL = vis(15) ? (sL.y - wL.y) : -1;
+    var wristUpR = vis(16) ? (sR.y - wR.y) : -1;
+    var bodyCX = (sMid.x + hMid.x) / 2;
+    var outL = vis(15) ? (Math.abs(wL.x - bodyCX) - Math.abs(sL.x - bodyCX)) : -1;
+    var outR = vis(16) ? (Math.abs(wR.x - bodyCX) - Math.abs(sR.x - bodyCX)) : -1;
+    var wristMidY = bothWrists ? (wL.y + wR.y) / 2 : 1;
+    var sideBandL = vis(15) && wL.y > sMid.y - 0.16 && wL.y < hMid.y + 0.10;
+    var sideBandR = vis(16) && wR.y > sMid.y - 0.16 && wR.y < hMid.y + 0.10;
+    var armsSide = (outL > 0.05 && sideBandL && outR > 0.05 && sideBandR);
+    var wristDist = bothWrists ? Math.sqrt(Math.pow(wL.x - wR.x, 2) + Math.pow(wL.y - wR.y, 2)) : 1;
+    var wristDistN = bothWrists ? (wristDist / shoulderW) : null;
+    var clapBand = bothWrists && (wristMidY > sMid.y - 0.15) && (wristMidY < hMid.y + 0.06);
+    var clap = bothWrists && wristDist < 0.11 && clapBand;
+    var armsUp = bothWrists && wristUpL > 0.05 && wristUpR > 0.05;
+    var headDx = nose ? (nose.x - sMid.x) : 0;
+    var headTurn = Math.abs(headDx) / shoulderW;
+    var shoulderTilt = Math.abs(sL.y - sR.y) / shoulderW;
+    /* 전신이 보일 때만 의미 있는 무릎 들기 후보 */
+    var raiseL = hasLower && kneeL < 125 && (hMid.y - kL.y) > -0.02;
+    var raiseR = hasLower && kneeR < 125 && (hMid.y - kR.y) > -0.02;
+    var bodyX = 1 - bodyCX;
+    var hipY = hasLower ? hMid.y : sMid.y + torso;
     return {
-      valid: true,
+      valid: true, hasLower: hasLower, upperOnly: !hasLower, bothWrists: bothWrists,
       seatRatio: seatRatio, torso: torso, legLen: legLen,
       kneeL: kneeL, kneeR: kneeR, raiseL: raiseL, raiseR: raiseR,
-      armsUp: armsUp, armsSide: armsSide, clap: clap, wristDist: wristDist,
-      bodyX: bodyX, hipY: hipY, noseY: noseY,
-      sMid: sMid, hMid: hMid, aMid: aMid,
-      L: L
+      armsUp: armsUp, armsSide: armsSide, clap: clap, wristDist: wristDist, wristDistN: wristDistN, clapBand: clapBand,
+      wristUpL: wristUpL, wristUpR: wristUpR, outL: outL, outR: outR, sideBandL: sideBandL, sideBandR: sideBandR,
+      headDx: headDx, headTurn: headTurn, shoulderTilt: shoulderTilt, shoulderW: shoulderW,
+      bodyX: bodyX, hipY: hipY, noseY: nose ? nose.y : sMid.y,
+      sMid: sMid, hMid: hMid, aMid: aMid, sL: sL, sR: sR, kL: kL, kR: kR, L: L
     };
   }
 
   /* ============================================================
-     5. 측정 모드들 (모션 추적기 · 자세 랜드마크 공용)
+     5. 측정 모드들 (v4.0 엄격 판정: 3단계 히스테리시스 + 최소 동작 시간(debounce)
+        + 방향 벡터 검증) — 정확도 설정(maeumon_cam_accuracy_pct, 0~100%) 과 실시간 연동
      ============================================================ */
   function stableSwitch(holder, key, next) {
     // 2프레임 연속으로 같을 때만 상태 전환
@@ -369,39 +443,77 @@
     return null;
   }
 
-  function createMode(mode, meta, ctx, content) {
-    /* ---------------- 앉았다 일어서기 (A) ---------------- */
-    if (mode === 'sitstand') {
-      var s = { count: 0, state: 'unknown', lastAt: 0, poseSeat: null, poseSeatAt: 0 };
-      var estTop = null, refMin = 1, refMax = 0, upY = 0.4, downY = 0.5;
-      var seatState = 'unknown', cur = s;
-      var leg = { state: 'unknown' };
-      function onState(prev, st, now) {
-        if (st === 'up') {
-          if (prev !== 'up' && now - s.lastAt > 500) {
-            s.count++; s.lastAt = now;
-            ctx.setCount(s.count);
-            ctx.say(koCount(s.count) + '!' + (s.count % 5 === 0 ? ' 잘하셨어요!' : ''));
-            ctx.sfx('pop'); ctx.flash('👍');
-            ctx.setMsg('잘했어요! 이제 <b>앉아 주세요</b>');
-            ctx.setState('🙋 서 있음');
-            ctx.hit({ side: 'up', count: s.count });
+  /* 3단계 히스테리시스 게이트
+     재장전(armed) → 목표 구역에 minOn 이상 유지 → 1회 성공 → 구역 이탈 후 minOff 이상 지나야 재장전
+     + 쿨다운(cooldown): 아무리 빠르게 반복해도 최소 간격 유지 */
+  function holdGate(minOn, minOff, cooldown) {
+    return {
+      on: false, onAt: 0, offAt: 0, lastAt: -1e9, armed: true,
+      step: function (now, inZone) {
+        if (inZone) {
+          if (!this.on) { this.on = true; this.onAt = now; }
+          if (this.armed && now - this.onAt >= minOn && now - this.lastAt >= cooldown) {
+            this.armed = false; this.lastAt = now; this.on = true; this.onAt = now;
+            return true;
           }
-        } else if (st === 'down') {
-          ctx.setMsg('다시 <b>일어서세요!</b>');
-          ctx.setState('🪑 앉음');
+        } else {
+          if (this.on) { this.on = false; this.offAt = now; }
+          if (!this.armed && !this.on && now - this.offAt >= minOff) this.armed = true;
         }
+        return false;
+      },
+      reset: function () { this.on = false; this.onAt = 0; this.offAt = 0; this.lastAt = -1e9; this.armed = true; }
+    };
+  }
+
+  function createMode(mode, meta, ctx, content) {
+    /* ---------------- 앉았다 일어서기 (A · 전신) ---------------- */
+    if (mode === 'sitstand') {
+      var s = { count: 0, lastAt: 0 };
+      var estTop = null, refMin = 1, refMax = 0, upY = 0.4, downY = 0.6;
+      var seatState = 'unknown', cur = { state: 'unknown' };
+      var poseBase = null, lastSeat = null, lastSeatAt = 0, hintAt = 0;
+      var poseGate = holdGate(thr(150, 420), thr(130, 330), thr(600, 1400));
+      var motionGate = holdGate(thr(150, 420), thr(130, 330), thr(600, 1400));
+      function countUp(now, src) {
+        s.count++; s.lastAt = now;
+        ctx.setCount(s.count);
+        ctx.say(koCount(s.count) + '!' + (s.count % 5 === 0 ? ' 잘하셨어요!' : ''));
+        ctx.sfx('pop'); ctx.flash('👍');
+        ctx.setMsg('잘했어요! 이제 <b>앉아 주세요</b>');
+        ctx.setState('🙋 서 있음');
+        ctx.hit({ side: 'up', count: s.count, src: src });
       }
       return {
         unit: meta.unit,
         start: function () { ctx.setMsg(meta.startMsg); ctx.setState('🪑 준비'); },
         update: function (now, a, f) {
-          if (f && f.valid) {
-            s.poseSeat = f.seatRatio; s.poseSeatAt = now;
-            if (leg.state === 'unknown' && cur.state !== 'unknown') leg.state = cur.state;
-            var next = f.seatRatio > 0.30 ? 'up' : (f.seatRatio < 0.14 ? 'down' : cur.state);
-            var prev = stableSwitch(leg, 'state', next);
-            if (prev != null && prev !== next) onState(prev, next, now);
+          if (f && f.valid && f.hasLower) {
+            var r = f.seatRatio;
+            var upTh = thr(0.22, 0.36), downTh = thr(0.14, 0.08);
+            var hy = f.hMid ? f.hMid.y : f.hipY;
+            lastSeat = r; lastSeatAt = now;
+            if (r < downTh) {
+              // 앉아 있을 때의 골반 높이 기준(방향 벡터 검증용)
+              if (poseBase == null) poseBase = hy; else poseBase = poseBase * 0.9 + hy * 0.1;
+              poseGate.step(now, false);
+              if (seatState !== 'down') {
+                seatState = 'down';
+                ctx.setState('🪑 앉음'); ctx.setMsg('다시 <b>일어서세요!</b>');
+              }
+              return;
+            }
+            /* 목표 상태: 골반-무릎 비율 + 골반이 실제로 위로 올라갔는가(방향) + 유지(debounce) */
+            var rose = poseBase != null && (poseBase - hy) >= thr(0.030, 0.085);
+            var inZone = (r > upTh) && rose;
+            if (poseGate.step(now, inZone)) {
+              seatState = 'up';
+              countUp(now, 'pose');
+            }
+            return;
+          }
+          if (f && f.valid && f.upperOnly) {
+            if (now - hintAt > 2500) { hintAt = now; ctx.setMsg('상체만 보여요 — <b>전신</b>이 보이도록 카메라를 조금 뒤로 옮겨 주세요.'); }
             return;
           }
           if (!a || a.count < 6) return;
@@ -409,25 +521,29 @@
           if (estTop < refMin) refMin = estTop;
           if (estTop > refMax) refMax = estTop;
           var span = refMax - refMin;
-          if (span < 0.06) return;
-          upY = refMin + 0.35 * span; downY = refMin + 0.65 * span;
-          if (cur.state === 'unknown') { cur.state = estTop < upY ? 'up' : (estTop > downY ? 'down' : 'unknown'); if (cur.state === 'up') onState('unknown', 'up', now); else if (cur.state === 'down') onState('unknown', 'down', now); return; }
-          var st = estTop < upY ? 'up' : (estTop > downY ? 'down' : cur.state);
-          if (st !== cur.state) { cur.streak = (cur.streak || 0) + 1; if (cur.streak >= 2) { var p = cur.state; cur.state = st; cur.streak = 0; onState(p, st, now); } }
-          else cur.streak = 0;
+          if (span < thr(0.06, 0.14)) return;
+          upY = refMin + thr(0.20, 0.42) * span; downY = refMin + thr(0.55, 0.66) * span;
+          if (motionGate.step(now, estTop < upY)) {
+            cur.state = 'up'; seatState = 'up';
+            countUp(now, 'motion');
+          } else if (estTop > downY) {
+            if (cur.state !== 'down') {
+              cur.state = 'down'; seatState = 'down';
+              ctx.setState('🪑 앉음'); ctx.setMsg('다시 <b>일어서세요!</b>');
+            }
+          }
         },
-        overlayInfo: function () { return { upY: upY, downY: downY, estTop: estTop, spanOk: (refMax - refMin) >= 0.06 }; },
+        overlayInfo: function () { return { upY: upY, downY: downY, estTop: estTop, spanOk: (refMax - refMin) >= thr(0.06, 0.14) }; },
         guideView: function (now) {
           var h = null;
-          if (s.poseSeat != null && now - s.poseSeatAt < 1500) {
-            h = clamp((s.poseSeat - 0.14) / 0.16, 0, 1);
-          } else if (estTop != null && (refMax - refMin) >= 0.06) {
+          if (lastSeat != null && now - lastSeatAt < 1500) {
+            h = clamp((lastSeat - 0.10) / 0.26, 0, 1);
+          } else if (estTop != null && (refMax - refMin) >= thr(0.06, 0.14)) {
             h = clamp((downY - estTop) / Math.max(0.0001, downY - upY), 0, 1);
           }
-          var state = leg.state !== 'unknown' ? leg.state : (cur.state || 'unknown');
-          return { height: h, state: state };
+          return { height: h, state: seatState };
         },
-        debug: function () { return { count: s.count, state: cur.state, poseState: leg.state, estTop: estTop, refMin: refMin, refMax: refMax }; },
+        debug: function () { return { count: s.count, state: seatState, seatRatio: lastSeat, poseBase: poseBase, estTop: estTop, refMin: refMin, refMax: refMax, gate: poseGate.armed ? 'armed' : 'lock' }; },
         result: function () {
           return {
             icon: '💪', title: '30초 동안 잘하셨어요!',
@@ -439,45 +555,63 @@
       };
     }
 
-    /* ---------------- 제자리 걷기 · 육상 걷기 (A) ---------------- */
+    /* ---------------- 제자리 걷기 · 육상 걷기 (A · 전신) ---------------- */
     if (mode === 'march') {
       var m = { count: 0, lastSide: '', lastAt: 0, dipped: true };
-      var lg = { L: false, R: false };
-      function countStep(side, now) {
+      var legBase = { L: null, R: null };
+      var gateL = holdGate(thr(60, 200), thr(60, 180), thr(210, 520));
+      var gateR = holdGate(thr(60, 200), thr(60, 180), thr(210, 520));
+      var hintAtM = 0;
+      function countStep(side, now, src) {
         m.count++; m.lastAt = now; m.lastSide = side; m.dipped = false;
         ctx.setCount(m.count);
         ctx.say(koCount(m.count) + '!' + (m.count % 5 === 0 ? ' 잘하셨어요!' : ''));
         ctx.sfx('pop');
         ctx.setState(side === 'L' ? '⬅️ 왼발' : '➡️ 오른발');
         ctx.setMsg('잘하고 있어요! <b>무릎을 높이</b> 계속 걸어 주세요!');
-        ctx.hit({ side: side, count: m.count });
+        ctx.hit({ side: side, count: m.count, src: src });
+      }
+      /* 무릎 들기: 무릎 각도(엄격) + 기준 높이에서 실제로 위로 들림(방향 벡터) + 허벅지가 골반 높이까지 */
+      function legUp(f, side) {
+        var k = side === 'L' ? f.L[25] : f.L[26];
+        if (!k) return false;
+        var knee = side === 'L' ? f.kneeL : f.kneeR;
+        if (legBase[side] == null) { legBase[side] = k.y; return false; }
+        var lift = legBase[side] - k.y;
+        var up = knee < thr(148, 108) && lift >= thr(0.030, 0.075) && (f.hMid.y - k.y) >= thr(-0.06, 0.025);
+        if (!up) legBase[side] = legBase[side] * 0.92 + k.y * 0.08;
+        return up;
       }
       return {
         unit: meta.unit,
         start: function () { ctx.setMsg(meta.startMsg); },
         update: function (now, a, f) {
-          if (f && f.valid) {
-            var rl = f.raiseL, rr = f.raiseR;
-            var prL = stableSwitch(lg, 'L', !!rl);
-            var prR = stableSwitch(lg, 'R', !!rr);
-            if (!lg.L && !lg.R) m.dipped = true;
-            var changedL = (prL === false && lg.L === true) ? 'L' : null;
-            var changedR = (prR === false && lg.R === true) ? 'R' : null;
-            if (changedL && changedR) return; // 양발 동시 = 점프
-            var side = changedL || changedR;
-            if (side && now - m.lastAt > 220) countStep(side, now);
+          if (f && f.valid && f.hasLower) {
+            var ul = legUp(f, 'L');
+            var ur = legUp(f, 'R');
+            if (ul && ur) { gateL.step(now, false); gateR.step(now, false); return; } // 양발 동시 = 점프 → 세지 않음
+            var hitL = gateL.step(now, ul);
+            var hitR = gateR.step(now, ur);
+            if (hitL && !ur) countStep('L', now, 'pose');
+            else if (hitR && !ul) countStep('R', now, 'pose');
+            return;
+          }
+          if (f && f.valid && f.upperOnly) {
+            if (now - hintAtM > 2500) { hintAtM = now; ctx.setMsg('상체만 보여요 — <b>전신</b>이 보이도록 카메라를 조금 뒤로 옮겨 주세요.'); }
             return;
           }
           if (!a) return;
-          var enter = Math.max(0.0025, a.floor * 2.5);
+          var enter = Math.max(0.0025, a.floor * 2.5) * thr(1.0, 2.2);
           if (a.energy < enter * 0.4) { m.dipped = true; return; }
           var L = a.leftE, R = a.rightE;
           if (Math.max(L, R) < enter) return;
-          var sd = L > R * 1.35 ? 'L' : (R > L * 1.35 ? 'R' : '');
+          var ratio = thr(1.25, 1.9);
+          var sd = L > R * ratio ? 'L' : (R > L * ratio ? 'R' : '');
           if (!sd) return;
           var gap = now - m.lastAt;
-          if (sd !== m.lastSide) { if (gap > 140) countStep(sd, now); }
-          else if (m.dipped && gap > 420) countStep(sd, now);
+          var minGap = thr(180, 440);
+          if (sd !== m.lastSide) { if (gap > minGap) countStep(sd, now, 'motion'); }
+          else if (m.dipped && gap > minGap * 1.6) countStep(sd, now, 'motion');
         },
         overlayInfo: function () { return { lastSide: m.lastSide }; },
         guideView: function () { return { lastSide: m.lastSide, lastAt: m.lastAt, count: m.count }; },
@@ -495,41 +629,68 @@
       };
     }
 
-    /* ---------------- 사이드스텝 (A) ---------------- */
+    /* ---------------- 사이드스텝 (A · 전신) ---------------- */
     if (mode === 'side') {
-      var sd0 = { count: 0, lastAt: 0, estX: null, baseX: null, lastSide: '' };
-      function sideCount(side, now) {
+      var sd0 = { count: 0, lastAt: 0, estX: null, centerX: null, lastSide: '', hist: [] };
+      var sideSt = { phase: 'center', candAt: 0, backAt: 0 };
+      function sideCount(side, now, src) {
         sd0.count++; sd0.lastAt = now; sd0.lastSide = side;
-        sd0.baseX = sd0.estX;
         ctx.setCount(sd0.count);
         var word = side === 'L' ? '왼쪽!' : '오른쪽!';
         ctx.say(word + ' ' + koCount(sd0.count) + '!');
         ctx.sfx('pop');
         ctx.setState(side === 'L' ? '⬅️ 왼쪽 스텝' : '➡️ 오른쪽 스텝');
-        ctx.setMsg('좋아요! 이번엔 <b>반대쪽</b>으로도 옮겨 보세요!');
-        ctx.hit({ side: side, count: sd0.count });
+        ctx.setMsg('좋아요! 가운데로 돌아왔다가 <b>반대쪽</b>으로 옮겨 보세요!');
+        ctx.hit({ side: side, count: sd0.count, src: src });
       }
-      function feedSide(x, now, minGap) {
+      function feedSide(x, now, energOk, src) {
         if (x == null) return;
-        if (sd0.estX == null) { sd0.estX = x; sd0.baseX = x; return; }
-        sd0.estX = sd0.estX * 0.7 + x * 0.3;
-        var d = sd0.estX - sd0.baseX;   // > 0 : 화면 오른쪽(미러 표시 좌표)
-        if (Math.abs(d) > 0.045 && now - sd0.lastAt > (minGap || 260)) {
-          sideCount(d < 0 ? 'L' : 'R', now);
+        if (sd0.estX == null) { sd0.estX = x; sd0.centerX = x; return; }
+        sd0.estX = sd0.estX * 0.65 + x * 0.35;
+        sd0.hist.push({ t: now, x: sd0.estX });
+        while (sd0.hist.length && now - sd0.hist[0].t > 700) sd0.hist.shift();
+        var d = sd0.estX - sd0.centerX;
+        var absd = Math.abs(d);
+        var centerBand = thr(0.045, 0.028);
+        var sideTh = thr(0.055, 0.115);
+        if (absd <= centerBand) sd0.centerX = sd0.centerX * 0.98 + sd0.estX * 0.02;
+        /* 방향 벡터 검증: 180ms 전보다 같은 방향으로 실제 이동했는가 */
+        var prev = null;
+        for (var i = sd0.hist.length - 1; i >= 0; i--) { if (now - sd0.hist[i].t >= 180) { prev = sd0.hist[i].x; break; } }
+        var moved = prev != null ? (sd0.estX - prev) : d;
+        var dirOk = (d < 0) ? (moved <= -sideTh * 0.45) : (moved >= sideTh * 0.45);
+        if (sideSt.phase === 'center') {
+          if (energOk && absd >= sideTh && dirOk && now - sd0.lastAt >= thr(280, 720)) {
+            if (!sideSt.candAt) sideSt.candAt = now;
+            if (now - sideSt.candAt >= thr(120, 340)) {
+              sideCount(d < 0 ? 'L' : 'R', now, src);
+              sideSt.phase = 'side'; sideSt.candAt = 0; sideSt.backAt = 0;
+              sd0.hist.length = 0;
+            }
+          } else sideSt.candAt = 0;
+        } else {
+          /* 성공 후에는 가운데로 돌아와 minCenter 이상 있어야 다시 셀 수 있다 */
+          if (!energOk || absd <= centerBand) {
+            if (!sideSt.backAt) sideSt.backAt = now;
+            if (now - sideSt.backAt >= thr(120, 340)) { sideSt.phase = 'center'; sideSt.backAt = 0; }
+          } else sideSt.backAt = 0;
         }
       }
       return {
         unit: meta.unit,
         start: function () { ctx.setMsg(meta.startMsg); },
         update: function (now, a, f) {
-          if (f && f.valid) { feedSide(f.bodyX, now, 260); return; }
+          if (f && f.valid) {
+            feedSide(f.bodyX, now, f.hasLower || f.upperOnly, 'pose');
+            return;
+          }
           if (!a) return;
-          var enter = Math.max(0.0025, a.floor * 2.5);
-          if (a.energy > enter) feedSide(a.cx, now, 260);
+          var enter = Math.max(0.0025, a.floor * 2.5) * thr(1.0, 2.2);
+          if (a.energy > enter) feedSide(a.cx, now, true, 'motion');
         },
-        overlayInfo: function () { return { baseX: sd0.baseX, estX: sd0.estX }; },
-        guideView: function () { return { baseX: sd0.baseX, estX: sd0.estX, lastSide: sd0.lastSide }; },
-        debug: function () { return { count: sd0.count, baseX: sd0.baseX, estX: sd0.estX }; },
+        overlayInfo: function () { return { baseX: sd0.centerX, estX: sd0.estX }; },
+        guideView: function () { return { baseX: sd0.centerX, estX: sd0.estX, lastSide: sd0.lastSide, phase: sideSt.phase }; },
+        debug: function () { return { count: sd0.count, centerX: sd0.centerX, estX: sd0.estX, phase: sideSt.phase }; },
         result: function () {
           return {
             icon: '↔️', title: '사이드스텝 완료!',
@@ -541,9 +702,9 @@
       };
     }
 
-    /* ---------------- 멀리뛰기 (점프 · A) ---------------- */
+    /* ---------------- 멀리뛰기 (점프 · A · 전신) ---------------- */
     if (mode === 'jump') {
-      var jp = { count: 0, attempts: meta.attempts || 3, lastAt: 0, air: false, baseY: null, estY: null, minY: 1, bestCm: 0 };
+      var jp = { count: 0, attempts: meta.attempts || 3, lastAt: 0, air: false, baseY: null, estY: null, minY: 1, bestCm: 0, airStart: 0, hist: [], hintAt: 0 };
       function finishJump() {
         ctx.done({
           icon: '🦘', title: '멀리뛰기 ' + jp.attempts + '회 완료!',
@@ -551,31 +712,49 @@
           msg: '카메라로 점프 ' + jp.count + '회를 측정했어요! (도약 높이는 화면 기준 참고값)'
         }, { value: jp.count, unit: '회', score: jp.bestCm });
       }
-      function feedJumpY(y, now) {
+      function feedJumpY(y, now, src) {
         if (y == null) return;
-        if (jp.baseY == null) { jp.baseY = y; jp.estY = y; return; }
-        jp.estY = jp.estY * 0.6 + y * 0.4;
+        if (jp.baseY == null) { jp.baseY = y; jp.estY = y; jp.hist.push({ t: now, y: y }); return; }
+        jp.estY = jp.estY * 0.55 + y * 0.45;
+        jp.hist.push({ t: now, y: jp.estY });
+        while (jp.hist.length && now - jp.hist[0].t > 800) jp.hist.shift();
+        var takeTh = thr(0.045, 0.10);
+        var landTh = thr(0.018, 0.008);
         if (!jp.air) {
-          jp.baseY = jp.baseY * 0.985 + jp.estY * 0.015;
-          if (jp.estY < jp.baseY - 0.045 && now - jp.lastAt > 450) {
-            jp.air = true; jp.minY = jp.estY;
-            ctx.setMsg('🦘 좋아요! 착지하면 기록됩니다!');
-            ctx.say('점프!'); ctx.sfx('whistle');
+          jp.baseY = jp.baseY * 0.97 + jp.estY * 0.03;
+          if (jp.estY < jp.baseY - takeTh && now - jp.lastAt >= thr(420, 1000)) {
+            /* 방향 벡터 검증: 150ms 전보다 실제로 위로(작은 y) 움직였는가 */
+            var prevY = null;
+            for (var i = jp.hist.length - 1; i >= 0; i--) { if (now - jp.hist[i].t >= 150) { prevY = jp.hist[i].y; break; } }
+            var upMove = prevY == null || (prevY - jp.estY) >= takeTh * 0.35;
+            if (upMove) {
+              jp.air = true; jp.minY = jp.estY; jp.airStart = now;
+              ctx.setMsg('🦘 좋아요! 착지하면 기록됩니다!');
+              ctx.say('점프!'); ctx.sfx('whistle');
+            }
           }
         } else {
           if (jp.estY < jp.minY) jp.minY = jp.estY;
-          if (jp.estY > jp.baseY - 0.015) {
-            jp.air = false; jp.count++; jp.lastAt = now;
-            var hgt = Math.max(0, jp.baseY - jp.minY);
-            var cm = Math.round(hgt * 280);
-            if (cm > jp.bestCm) jp.bestCm = cm;
-            ctx.setCount(jp.count);
-            ctx.say(koCount(jp.count) + '!');
-            ctx.sfx('pop');
-            ctx.setState('🦘 ' + jp.count + ' / ' + jp.attempts + '회');
-            ctx.hit({ cm: cm, count: jp.count });
-            if (jp.count >= jp.attempts) finishJump();
-            else ctx.setMsg('좋아요! <b>' + jp.count + ' / ' + jp.attempts + '회</b> — 다시 점프하세요!');
+          var airMs = now - jp.airStart;
+          if (jp.estY >= jp.baseY - landTh && airMs >= thr(90, 220)) {
+            jp.air = false;
+            if (airMs <= 1800) {
+              jp.count++; jp.lastAt = now;
+              var hgt = Math.max(0, jp.baseY - jp.minY);
+              var cm = Math.round(hgt * 280);
+              if (cm > jp.bestCm) jp.bestCm = cm;
+              ctx.setCount(jp.count);
+              ctx.say(koCount(jp.count) + '!');
+              ctx.sfx('pop');
+              ctx.setState('🦘 ' + jp.count + ' / ' + jp.attempts + '회');
+              ctx.hit({ cm: cm, count: jp.count, src: src });
+              if (jp.count >= jp.attempts) finishJump();
+              else ctx.setMsg('좋아요! <b>' + jp.count + ' / ' + jp.attempts + '회</b> — 다시 점프하세요!');
+            } else {
+              ctx.setMsg('점프가 아주 길었어요. 다시 <b>제자리 점프</b>해 주세요!');
+            }
+          } else if (airMs > 1800) {
+            jp.air = false; jp.baseY = jp.estY;
           }
         }
       }
@@ -583,10 +762,14 @@
         unit: meta.unit,
         start: function () { ctx.setMsg(meta.startMsg); ctx.setState('🦘 0 / ' + jp.attempts + '회'); },
         update: function (now, a, f) {
-          if (f && f.valid) { feedJumpY(f.hipY, now); return; }
+          if (f && f.valid && f.hasLower) { feedJumpY(f.hipY, now, 'pose'); return; }
+          if (f && f.valid && f.upperOnly) {
+            if (now - jp.hintAt > 2500) { jp.hintAt = now; ctx.setMsg('상체만 보여요 — <b>전신</b>이 보이도록 카메라를 조금 뒤로 옮겨 주세요.'); }
+            return;
+          }
           if (!a) return;
-          var enter = Math.max(0.0025, a.floor * 2.5);
-          if (a.energy > enter * 0.5) feedJumpY(a.cy, now);
+          var enter = Math.max(0.0025, a.floor * 2.5) * thr(1.0, 2.2);
+          if (a.energy > enter * 0.5) feedJumpY(a.cy, now, 'motion');
         },
         overlayInfo: function () { return { baseY: jp.baseY, estY: jp.estY }; },
         guideView: function () {
@@ -606,15 +789,13 @@
       };
     }
 
-    /* ---------------- 체조 (8동작 자세 인식 · A) ---------------- */
+    /* ---------------- 체조 (8동작 자세 인식 · A · 상반신 좌식 지원) ---------------- */
     if (mode === 'stretch') {
-      var st = { idx: 0, startedAt: null, ok: 0, poseOk: false, quietMs: 0, burstE: 0, lowerBurst: 0, upperBurst: 0, lastTick: 0, cand: {}, hold: {} };
+      var st = { idx: 0, startedAt: null, ok: 0, poseOk: false, quietMs: 0, burstE: 0, lowerBurst: 0, upperBurst: 0, lastTick: 0, condSince: null, torsoRef: 0, upperSkipMsg: false };
       function pose() { return STRETCH_POSES[st.idx]; }
-      function showPose() {
-        ctx.setState('동작 ' + (st.idx + 1) + ' / ' + STRETCH_POSES.length);
-      }
+      function showPose() { ctx.setState('동작 ' + (st.idx + 1) + ' / ' + STRETCH_POSES.length); }
       function beginPose(i, now) {
-        st.idx = i; st.startedAt = now; st.poseOk = false; st.quietMs = 0; st.burstE = 0; st.lowerBurst = 0; st.upperBurst = 0; st.cand = {}; st.hold = {};
+        st.idx = i; st.startedAt = now; st.poseOk = false; st.quietMs = 0; st.burstE = 0; st.lowerBurst = 0; st.upperBurst = 0; st.condSince = null;
         if (i >= STRETCH_POSES.length) { finishStretch(); return; }
         var p = pose();
         showPose();
@@ -636,19 +817,28 @@
           msg: '카메라로 자세를 확인해 ' + st.ok + '개 동작을 성공했어요!'
         }, { value: st.ok, unit: '동작', score: st.ok });
       }
-      function condMotion(p, a, f, dtMs) {
-        // 자세 엔진이 있으면 관절 기반, 없으면 모션 에너지 기반
-        if (f && f.valid) {
-          if (p.key === 'armsUp') return f.armsUp;
-          if (p.key === 'armsSide') return f.armsSide;
-          if (p.key === 'bend') return (f.torso < (st.torsoRef || 99) * 0.62) || (f.noseY > f.hMid.y - 0.02);
-          if (p.key === 'legRaise') return f.raiseL || f.raiseR;
+      /* 자세 엔진: 정확도(%)에 따라 각도·거리·기울기 기준이 엄격해진다 */
+      function poseCond(p, f) {
+        switch (p.key) {
+          case 'armsUp': return f.wristUpL >= thr(0.025, 0.11) && f.wristUpR >= thr(0.025, 0.11);
+          case 'armsSide': return f.outL >= thr(0.04, 0.12) && f.outR >= thr(0.04, 0.12) && f.sideBandL && f.sideBandR;
+          case 'headTurn': return f.headTurn >= thr(0.12, 0.30);
+          case 'shoulderRoll': return f.shoulderTilt >= thr(0.10, 0.30);
+          case 'bend': return (st.torsoRef > 0 && f.torso <= st.torsoRef * thr(0.86, 0.58)) || (st.torsoRef > 0 && f.noseY >= f.sMid.y + st.torsoRef * thr(0.55, 0.80));
+          case 'legRaise': return f.hasLower && ((f.kneeL < thr(148, 108) && (f.hMid.y - f.kL.y) >= thr(-0.05, 0.03)) || (f.kneeR < thr(148, 108) && (f.hMid.y - f.kR.y) >= thr(-0.05, 0.03)));
+          case 'breathe': return st.quietMs >= thr(1500, 3200);
         }
-        if (p.key === 'armsUp' || p.key === 'armsSide') return st.upperBurst > Math.max(0.006, (a ? a.floor : 0.002) * 3);
-        if (p.key === 'legRaise' || p.key === 'ankleRoll') return st.lowerBurst > Math.max(0.005, (a ? a.floor : 0.002) * 2.5);
-        if (p.key === 'bend') return st.burstE > Math.max(0.007, (a ? a.floor : 0.002) * 3.5);
-        if (p.key === 'headTurn' || p.key === 'shoulderRoll') return st.upperBurst > Math.max(0.005, (a ? a.floor : 0.002) * 2.5);
-        return st.burstE > Math.max(0.006, (a ? a.floor : 0.002) * 3);
+        return false;
+      }
+      function motionCond(p, a) {
+        if (p.key === 'breathe') return st.quietMs >= thr(1500, 3200);
+        if (!a) return false;
+        function need(base, k) { return Math.max(base, a.floor * (k || 3)) * thr(0.7, 2.2); }
+        if (p.key === 'armsUp' || p.key === 'armsSide') return st.upperBurst > need(0.006, 3);
+        if (p.key === 'legRaise' || p.key === 'ankleRoll') return st.lowerBurst > need(0.005, 2.5);
+        if (p.key === 'bend') return st.burstE > need(0.007, 3.5);
+        if (p.key === 'headTurn' || p.key === 'shoulderRoll') return st.upperBurst > need(0.005, 2.5);
+        return st.burstE > need(0.006, 3);
       }
       return {
         unit: meta.unit,
@@ -662,7 +852,6 @@
           if (!p) return;
           var dt = st.lastTick ? Math.min(200, now - st.lastTick) : 16;
           st.lastTick = now;
-          // 모션 에너지 누적 (창 내 최대치)
           if (a) {
             st.burstE = Math.max(st.burstE, a.energy);
             if (a.energy > Math.max(0.003, a.floor * 2.5)) {
@@ -671,20 +860,27 @@
             }
             if (a.energy < Math.max(0.003, a.floor * 2.2)) st.quietMs += dt; else st.quietMs = 0;
           }
-          if (f && f.valid && f.torso) st.torsoRef = Math.max(f.torso, (st.torsoRef || 0) * 0.999);
+          var poseEng = !!(f && f.valid);
+          if (poseEng && f.torso) st.torsoRef = Math.max(f.torso, (st.torsoRef || 0) * 0.999);
+          /* 좌식(상반신) 환경 보강: 하체가 안 보이면 하체 동작은 건너뛰고 팔 동작으로 이어 간다 */
+          if (poseEng && f.upperOnly && (p.key === 'legRaise' || p.key === 'ankleRoll')) {
+            if (!st.upperSkipMsg) { st.upperSkipMsg = true; ctx.setMsg('상반신만 보여 하체 동작은 건너뛰고 <b>팔 동작</b>으로 이어 갑니다.'); }
+            beginPose(st.idx + 1, now);
+            return;
+          }
           var el = (now - st.startedAt) / 1000;
           var sec = p.sec || 12;
           ctx.setTimeText(Math.max(0, Math.ceil(sec - el)) + '초');
           ctx.setGauge(clamp(1 - el / sec, 0, 1));
           if (!st.poseOk) {
-            if (p.key === 'breathe') {
-              if (st.quietMs >= 2200) poseSuccess(now);
-            } else if (condMotion(p, a, f, dt)) {
-              st.hold[p.key] = (st.hold[p.key] || 0) + 1;
-              if (st.hold[p.key] >= 2) poseSuccess(now);
-            } else {
-              st.hold[p.key] = 0;
-            }
+            var okCond;
+            if (poseEng) okCond = poseCond(p, f) || (p.key === 'ankleRoll' && motionCond(p, a));
+            else okCond = motionCond(p, a);
+            var holdMs = thr(280, 800);
+            if (okCond) {
+              if (!st.condSince) st.condSince = now;
+              if (now - st.condSince >= holdMs) poseSuccess(now);
+            } else st.condSince = null;
           }
           if (el >= sec) beginPose(st.idx + 1, now);
         },
@@ -700,7 +896,7 @@
             poseOk: st.poseOk, ok: st.ok, total: STRETCH_POSES.length
           };
         },
-        debug: function () { return { idx: st.idx, ok: st.ok, poseOk: st.poseOk, burstE: st.burstE }; },
+        debug: function () { return { idx: st.idx, ok: st.ok, poseOk: st.poseOk, burstE: st.burstE, condSince: st.condSince }; },
         overlayInfo: function () { return {}; },
         result: function () {
           return { icon: '🧘', title: '체조 완료!', scoreText: '성공 ' + st.ok + ' / ' + STRETCH_POSES.length + ' 동작', score: null, msg: '' };
@@ -709,14 +905,16 @@
       };
     }
 
-    /* ---------------- 9988 타타타 음악체조 (구령 따라 하기 · A) ---------------- */
+    /* ---------------- 9988 타타타 음악체조 (구령 따라 하기 · A · 상반신 좌식 특화) ---------------- */
     if (mode === 'rhythm') {
-      var rh = { ok: 0, idx: -1, cmdStart: 0, windowMs: 2500, done: false, burstE: 0, upperBurst: 0, centerBurst: 0, quiet: 0, hit: false, lastTick: 0, combo: 0 };
+      var rh = { ok: 0, idx: -1, cmdStart: 0, windowMs: 2800, hit: false, combo: 0, condSince: null, latched: false, firstEval: true, initialTrue: false, apartSeen: false, torsoRef: 0, burstE: 0, upperBurst: 0, centerBurst: 0 };
       function nextCmd(now) {
         var prevIdx = rh.idx;
         var i = Math.floor(Math.random() * RHYTHM_COMMANDS.length);
         if (i === prevIdx) i = (i + 1) % RHYTHM_COMMANDS.length;
-        rh.idx = i; rh.cmdStart = now; rh.done = false; rh.burstE = 0; rh.upperBurst = 0; rh.centerBurst = 0; rh.hit = false;
+        rh.idx = i; rh.cmdStart = now; rh.hit = false;
+        rh.condSince = null; rh.latched = false; rh.firstEval = true; rh.initialTrue = false; rh.apartSeen = false;
+        rh.burstE = 0; rh.upperBurst = 0; rh.centerBurst = 0;
         var c = RHYTHM_COMMANDS[i];
         ctx.say(c.say);
       }
@@ -731,15 +929,16 @@
       }
       function cond(rhythmCmd, a, f) {
         if (f && f.valid) {
-          if (rhythmCmd.key === 'armsUp') return f.armsUp;
-          if (rhythmCmd.key === 'clap') return f.clap;
-          if (rhythmCmd.key === 'bend') return (f.torso < (rh.torsoRef || 99) * 0.62) || (f.noseY > f.hMid.y - 0.02);
-          if (rhythmCmd.key === 'rhythm') return rh.burstE > Math.max(0.004, (a ? a.floor : 0.002) * 2.2);
+          if (rhythmCmd.key === 'armsUp') return f.wristUpL >= thr(0.025, 0.11) && f.wristUpR >= thr(0.025, 0.11);
+          if (rhythmCmd.key === 'clap') return rh.apartSeen && f.bothWrists && f.wristDistN != null && f.wristDistN <= thr(0.36, 0.20) && f.clapBand;
+          if (rhythmCmd.key === 'bend') return rh.torsoRef > 0 && ((f.torso <= rh.torsoRef * thr(0.86, 0.58)) || (f.noseY >= f.sMid.y + rh.torsoRef * thr(0.55, 0.80)));
+          if (rhythmCmd.key === 'rhythm') return rh.burstE > Math.max(0.004, (a ? a.floor : 0.002) * 2.2) * thr(0.7, 2.2);
         }
-        if (rhythmCmd.key === 'armsUp') return rh.upperBurst > Math.max(0.006, (a ? a.floor : 0.002) * 3);
-        if (rhythmCmd.key === 'clap') return rh.centerBurst > Math.max(0.003, (a ? a.floor : 0.002) * 2);
-        if (rhythmCmd.key === 'bend') return rh.burstE > Math.max(0.007, (a ? a.floor : 0.002) * 3.5);
-        return rh.burstE > Math.max(0.004, (a ? a.floor : 0.002) * 2.2);
+        function need(base, k) { return Math.max(base, (a ? a.floor : 0.002) * (k || 3)) * thr(0.7, 2.2); }
+        if (rhythmCmd.key === 'armsUp') return rh.upperBurst > need(0.006, 3);
+        if (rhythmCmd.key === 'clap') return rh.apartSeen && rh.centerBurst > need(0.003, 2);
+        if (rhythmCmd.key === 'bend') return rh.burstE > need(0.007, 3.5);
+        return rh.burstE > need(0.004, 2.2);
       }
       return {
         unit: meta.unit,
@@ -751,9 +950,26 @@
             rh.upperBurst = Math.max(rh.upperBurst, a.upperE);
             rh.centerBurst = Math.max(rh.centerBurst, a.centerUpperE);
           }
-          if (f && f.valid && f.torso) rh.torsoRef = Math.max(f.torso, (rh.torsoRef || 0) * 0.999);
+          if (f && f.valid) {
+            if (f.torso) rh.torsoRef = Math.max(f.torso, (rh.torsoRef || 0) * 0.999);
+            /* 손뼉: 손을 먼저 넓게 벌렸다가(apart) 가까워져야 인정 — 방향/전이 검증 */
+            if (f.bothWrists && f.wristDistN != null && f.wristDistN >= thr(0.36, 0.46)) rh.apartSeen = true;
+          }
           var c = RHYTHM_COMMANDS[rh.idx];
-          if (!rh.hit && now - rh.cmdStart > 350 && cond(c, a, f)) hitCmd(now);
+          if (!rh.hit && now - rh.cmdStart > 350) {
+            var isTrue = cond(c, a, f);
+            /* 히스테리시스: 명령이 뜬 순간 이미 그 자세였으면 내렸다가 다시 해야 인정 */
+            if (rh.firstEval) {
+              rh.firstEval = false;
+              rh.initialTrue = isTrue;
+              if (isTrue) { rh.condSince = null; return; }
+            }
+            if (rh.initialTrue) { if (!isTrue) rh.initialTrue = false; return; }
+            if (isTrue) {
+              if (!rh.latched) { rh.latched = true; rh.condSince = now; }
+              if (now - rh.condSince >= thr(120, 360)) hitCmd(now);
+            } else { rh.latched = false; rh.condSince = null; }
+          }
           if (now - rh.cmdStart > rh.windowMs) {
             if (!rh.hit) rh.combo = 0;
             nextCmd(now);
@@ -766,7 +982,7 @@
             cmdStart: rh.cmdStart, windowMs: rh.windowMs, hit: rh.hit, ok: rh.ok, combo: rh.combo || 0
           };
         },
-        debug: function () { return { ok: rh.ok, idx: rh.idx, hit: rh.hit, combo: rh.combo || 0 }; },
+        debug: function () { return { ok: rh.ok, idx: rh.idx, hit: rh.hit, combo: rh.combo || 0, latched: rh.latched, initialTrue: rh.initialTrue }; },
         overlayInfo: function () { return {}; },
         result: function () {
           return {
@@ -802,28 +1018,84 @@
     return { x: m.ox + (1 - nx) * m.dw, y: m.oy + ny * m.dh };
   }
 
+  /* v4.0: 굵고 선명한 사람 실루엣 + 상반신(얼굴·목·어깨·팔꿈치·손목·손바닥/손등) 집중 트래킹 */
+  var UPPER_BONE = (function () {
+    var s = {};
+    // 얼굴(0~10) + 목·어깨(9~12) + 양팔·손(11~22) 관절끼리 잇는 뼈 = 상반신 강조 대상
+    POSE_CONN.forEach(function (c) { if (c[0] <= 22 && c[1] <= 22) s[c[0] + '-' + c[1]] = 1; });
+    // 손가락(손바닥/손등) 뼈 보강: 손목-엄지-검지-새끼
+    [[15, 21], [21, 17], [15, 17], [15, 19], [19, 17], [15, 19], [16, 22], [22, 18], [16, 18], [16, 20], [20, 18], [16, 20]].forEach(function (c) { s[c[0] + '-' + c[1]] = 1; });
+    return s;
+  })();
+  var UPPER_JOINT = { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 13: 1, 16: 1, 14: 1, 15: 1, 17: 1, 18: 1, 19: 1, 20: 1, 21: 1, 22: 1 };
+  var BIG_JOINT = { 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1 };
+  var FACE_JOINT = { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1 };
+  var HAND_JOINT = { 17: 1, 18: 1, 19: 1, 20: 1, 21: 1, 22: 1 };
+
   function drawSkeleton(c2, L, m) {
     c2.lineCap = 'round'; c2.lineJoin = 'round';
+    function ok(p) { return p && (p.visibility == null || p.visibility > 0.3); }
+
+    /* 1) 전신 실루엣 — 부드럽게 (흰/하늘색 반투명) */
     for (var pass = 0; pass < 2; pass++) {
-      c2.strokeStyle = pass === 0 ? 'rgba(255,255,255,0.85)' : '#22d3ee';
-      c2.lineWidth = pass === 0 ? 12 : 6;
+      c2.strokeStyle = pass === 0 ? 'rgba(255,255,255,0.30)' : 'rgba(34,211,238,0.62)';
+      c2.lineWidth = pass === 0 ? 15 : 7.5;
       c2.beginPath();
       for (var i = 0; i < POSE_CONN.length; i++) {
-        var a = L[POSE_CONN[i][0]], b = L[POSE_CONN[i][1]];
-        if (!a || !b) continue;
-        if ((a.visibility != null && a.visibility < 0.3) || (b.visibility != null && b.visibility < 0.3)) continue;
+        var ia = POSE_CONN[i][0], ib = POSE_CONN[i][1];
+        var a = L[ia], b = L[ib];
+        if (!ok(a) || !ok(b)) continue;
         var p1 = mapPt(m, a.x, a.y), p2 = mapPt(m, b.x, b.y);
         c2.moveTo(p1.x, p1.y); c2.lineTo(p2.x, p2.y);
       }
       c2.stroke();
     }
-    var keys = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-    for (var k = 0; k < keys.length; k++) {
-      var q = L[keys[k]]; if (!q) continue;
+
+    /* 2) 상반신 집중 — 더 굵고 밝은 시안/네온 라인 + 코어 하이라이트 */
+    var upperPairs = POSE_CONN.concat([[15, 21], [21, 17], [16, 22], [22, 18]]);
+    var layers = [
+      { w: 20, c: 'rgba(34,211,238,0.32)' },
+      { w: 11, c: '#22d3ee' },
+      { w: 4, c: '#e0ffff' }
+    ];
+    for (var li = 0; li < layers.length; li++) {
+      c2.strokeStyle = layers[li].c;
+      c2.lineWidth = layers[li].w;
+      c2.beginPath();
+      for (var k = 0; k < upperPairs.length; k++) {
+        var ua = upperPairs[k][0], ub = upperPairs[k][1];
+        if (!UPPER_BONE[ua + '-' + ub]) continue;
+        var qa = L[ua], qb = L[ub];
+        if (!ok(qa) || !ok(qb)) continue;
+        var s1 = mapPt(m, qa.x, qa.y), s2 = mapPt(m, qb.x, qb.y);
+        c2.moveTo(s1.x, s1.y); c2.lineTo(s2.x, s2.y);
+      }
+      c2.stroke();
+    }
+
+    /* 3) 전신 관절 점(하체) — 작고 부드러운 호박색 */
+    var lowerKeys = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    for (var lk = 0; lk < lowerKeys.length; lk++) {
+      var lp = L[lowerKeys[lk]]; if (!ok(lp)) continue;
+      var lpt = mapPt(m, lp.x, lp.y);
+      c2.beginPath(); c2.arc(lpt.x, lpt.y, 6.5, 0, Math.PI * 2);
+      c2.fillStyle = 'rgba(250,204,21,0.72)'; c2.fill();
+      c2.lineWidth = 2; c2.strokeStyle = 'rgba(15,23,42,0.55)'; c2.stroke();
+    }
+
+    /* 4) 상반신 관절 점 — 큰 네온 시안 점 + 흰 테두리 (손바닥/손등 포함) */
+    for (var j = 0; j <= 22; j++) {
+      var q = L[j]; if (!ok(q)) continue;
       var pp = mapPt(m, q.x, q.y);
-      c2.beginPath(); c2.arc(pp.x, pp.y, 9, 0, Math.PI * 2);
-      c2.fillStyle = '#facc15'; c2.fill();
-      c2.lineWidth = 3; c2.strokeStyle = '#0f172a'; c2.stroke();
+      var r = BIG_JOINT[j] ? 15 : (HAND_JOINT[j] ? 11 : (FACE_JOINT[j] ? 10 : 9));
+      // 글로우
+      c2.beginPath(); c2.arc(pp.x, pp.y, r + 6, 0, Math.PI * 2);
+      c2.fillStyle = 'rgba(34,211,238,0.25)'; c2.fill();
+      // 본체
+      c2.beginPath(); c2.arc(pp.x, pp.y, r, 0, Math.PI * 2);
+      c2.fillStyle = BIG_JOINT[j] ? '#67e8f9' : '#22d3ee'; c2.fill();
+      c2.lineWidth = 3.5; c2.strokeStyle = '#ffffff'; c2.stroke();
+      c2.lineWidth = 1.5; c2.strokeStyle = 'rgba(8,47,73,0.9)'; c2.stroke();
     }
   }
 
@@ -919,6 +1191,11 @@
     var wrap = el('div', 'cam-wrap cam-grade-' + grade.toLowerCase());
     wrap.innerHTML = [
       '<div class="cam-hint">' + meta.hint + '<span class="cam-grade-tag ' + grade.toLowerCase() + '">🎮 카메라 AR 게임</span></div>',
+      '<div class="cam-display-bar">',
+      '  <button type="button" id="camHdmiBtn" class="cam-disp-btn" data-dg="hdmi" title="TV에 HDMI 케이블로 크게 보기">📺 HDMI 연결 안내</button>',
+      '  <button type="button" id="camWirelessBtn" class="cam-disp-btn" data-dg="wireless" title="TV로 무선 화면 미러링">📡 무선 미러링</button>',
+      '  <button type="button" id="camQrBtn" class="cam-disp-btn qr" data-dg="qr" title="스마트폰을 보조 모니터로 보기">📱 폰으로 보기(QR)</button>',
+      '</div>',
       '<div class="cam-stage" id="camStage">',
       '  <video id="camVideo" class="cam-video" autoplay playsinline muted></video>',
       '  <canvas id="camCanvas" class="cam-overlay"></canvas>',
@@ -926,6 +1203,8 @@
       '    <span class="cam-banner-ico">' + (meta.icon || '🎮') + '</span>',
       '    <span class="cam-banner-txt"><b>' + esc(content.name) + '</b><em>' + (meta.instruction || '') + '</em></span>',
       '  </div>',
+      '  <div id="camAccBadge" class="cam-acc-badge">🎯 판정 기준: ' + accuracyPct() + '%</div>',
+      '  <div id="camTvHint" class="cam-tv-hint hidden">📺 집의 TV에 HDMI나 무선 미러링으로 연결하면 더 크게 보실 수 있어요 <label class="cam-tv-skip"><input type="checkbox" id="camTvHintSkip" /> 오늘 다시 듣지 않기</label><button type="button" id="camTvHintClose" class="cam-tv-x" aria-label="닫기">✕</button></div>',
       '  <div id="camGuide" class="cg-layer"></div>',
       '  <div class="cam-top">',
       '    <div class="cam-countbox"><span id="camCount" class="cam-count">0</span><span id="camUnit" class="cam-unit">' + esc(meta.unit) + '</span></div>',
@@ -971,9 +1250,66 @@
       startBtn: wrap.querySelector('#camStartBtn'),
       nextBtn: wrap.querySelector('#camNextBtn'),
       touchBtn: wrap.querySelector('#camTouchBtn'),
-      devSel: wrap.querySelector('#camDeviceSel')
+      devSel: wrap.querySelector('#camDeviceSel'),
+      accBadge: wrap.querySelector('#camAccBadge'),
+      tvHint: wrap.querySelector('#camTvHint')
     };
     var c2d = refs.canvas.getContext('2d');
+
+    /* ---------- v4.0 판정 기준 배지 · 외부출력/미러링/QR 안내 · TV 안내 배너 ---------- */
+    function refreshAccBadge() {
+      if (refs.accBadge) refs.accBadge.textContent = '🎯 판정 기준: ' + accuracyPct() + '%';
+    }
+    refreshAccBadge();
+    window.addEventListener('maeumon-cam-accuracy-change', refreshAccBadge);
+
+    var mirrorRoom = String(Math.floor(1000 + Math.random() * 9000));
+    function liveSnapshot() {
+      var lm = null;
+      if (lastPoseLm) {
+        lm = [];
+        for (var i = 0; i < lastPoseLm.length; i++) {
+          var pp = lastPoseLm[i];
+          lm.push({ x: Math.round(pp.x * 1000) / 1000, y: Math.round(pp.y * 1000) / 1000, v: pp.visibility == null ? 1 : Math.round(pp.visibility * 100) / 100 });
+        }
+      }
+      var gv = {};
+      try { gv = (modeObj && modeObj.guideView) ? modeObj.guideView(nowMs()) : {}; } catch (e) {}
+      return {
+        game: id, name: content.name, mode: meta.mode, unit: meta.unit,
+        count: Number(refs.count.textContent) || 0,
+        state: refs.state.textContent || '',
+        msg: (refs.msg.textContent || '').slice(0, 140),
+        engine: engine, running: running, counting: counting,
+        upperOnly: !!(lastPoseFeat && lastPoseFeat.upperOnly),
+        lm: lm, guide: gv, at: Date.now()
+      };
+    }
+    if (window.DisplayGuide) {
+      if (DisplayGuide.setLiveProvider) DisplayGuide.setLiveProvider(liveSnapshot);
+      if (DisplayGuide.setStreamProvider) DisplayGuide.setStreamProvider(function () { return stream; });
+    }
+    Array.prototype.forEach.call(wrap.querySelectorAll('.cam-disp-btn'), function (b) {
+      b.addEventListener('click', function () {
+        if (!window.DisplayGuide) { try { if (ui && ui.toast) ui.toast('연결 안내를 불러오지 못했어요.'); } catch (e) {} return; }
+        DisplayGuide.open(b.getAttribute('data-dg'), { game: id, name: content.name, room: mirrorRoom });
+      });
+    });
+    function maybeShowTvHint() {
+      if (!window.DisplayGuide || !refs.tvHint) return;
+      try { if (DisplayGuide.tvHintSkippedToday()) return; } catch (e) {}
+      refs.tvHint.classList.remove('hidden');
+      try {
+        if (window.TTSQueue && window.TTSQueue.speak) window.TTSQueue.speak(DisplayGuide.TV_TEXT, { rate: 0.94, dedupeMs: 5000 });
+        else if (ui && ui.say) ui.say(DisplayGuide.TV_TEXT);
+      } catch (e) {}
+    }
+    var tvHintSkip = wrap.querySelector('#camTvHintSkip');
+    if (tvHintSkip) tvHintSkip.addEventListener('change', function () {
+      if (tvHintSkip.checked) { try { DisplayGuide.skipTvHintToday(); } catch (e) {} refs.tvHint.classList.add('hidden'); }
+    });
+    var tvHintClose = wrap.querySelector('#camTvHintClose');
+    if (tvHintClose) tvHintClose.addEventListener('click', function () { refs.tvHint.classList.add('hidden'); });
 
     /* ---------- 상태 ---------- */
     var alive = true, stream = null, running = false, finished = false, counting = false;
@@ -988,6 +1324,7 @@
     var modeObj = null;
     var lastFrameStamp = -1;
     var usingForcedMotion = false;
+    var lastMirrorPush = 0;
 
     function forceMotionEngine() {
       try {
@@ -1078,6 +1415,7 @@
       try { refs.video.srcObject = stream; await refs.video.play(); } catch (e) {}
       analyzer.reset();
       refs.engine.textContent = '📐 모션 감지 (오프라인 모드)';
+      maybeShowTvHint();
       return true;
     }
 
@@ -1299,6 +1637,13 @@
           LIVE.debug = modeObj.debug ? modeObj.debug() : null;
           LIVE.hasPose = !!(engine === 'pose' && f);
           LIVE.guide = guide ? meta.mode : null;
+          LIVE.upperOnly = !!(lastPoseFeat && lastPoseFeat.upperOnly);
+          LIVE.accuracyPct = accuracyPct();
+          LIVE.poseSource = MP_SOURCE;
+          if (window.DisplayGuide && window.DisplayGuide.hostState && now - lastMirrorPush > 200) {
+            var hs = window.DisplayGuide.hostState();
+            if (hs && hs.connections > 0) { lastMirrorPush = now; window.DisplayGuide.pushState(liveSnapshot()); }
+          }
         }
       } catch (e) {
         try { console.warn('[CameraPose] frame error', e); } catch (e2) {}
@@ -1370,6 +1715,7 @@
       poseObj = null; poseState = 'failed';
       try { if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange); } catch (e) {}
       removeInfoFilter();
+      try { window.removeEventListener('maeumon-cam-accuracy-change', refreshAccBadge); } catch (e) {}
       window.removeEventListener('pagehide', cleanup);
     }
 
@@ -1420,7 +1766,7 @@
      ============================================================ */
   function gradeOf(id) {
     var m = META[id];
-    return m ? { grade: m.grade, mode: m.mode, unit: m.unit, duration: m.duration || 0 } : null;
+    return m ? { grade: m.grade, mode: m.mode, unit: m.unit, duration: m.duration || 0, scope: SCOPE[id] || 'full' } : null;
   }
   function isMeasurable(id) { return !!META[id]; }
   function gradeCounts() {
@@ -1431,7 +1777,7 @@
   function metaList() {
     var out = [];
     Object.keys(META).forEach(function (k) {
-      out.push({ id: k, grade: META[k].grade, mode: META[k].mode, unit: META[k].unit, duration: META[k].duration || 0 });
+      out.push({ id: k, grade: META[k].grade, mode: META[k].mode, unit: META[k].unit, duration: META[k].duration || 0, scope: SCOPE[k] || 'full' });
     });
     return out;
   }
@@ -1446,7 +1792,13 @@
     metaList: metaList,
     getRecords: getRecords,
     start: start,
+    getAccuracyPct: accuracyPct,
+    setAccuracyPct: setAccuracyPct,
+    accuracyThreshold: function (easy, hard) { return thr(easy, hard); },
+    ACC_KEY: ACC_KEY,
+    SCOPE: SCOPE,
+    getPoseSource: function () { return MP_SOURCE; },
     _live: function () { return LIVE; },
-    _version: '3.3'
+    _version: '4.0-pro'
   };
 })();

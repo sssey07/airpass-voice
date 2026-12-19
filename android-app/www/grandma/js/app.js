@@ -601,9 +601,61 @@
   }
 
   function updateMemoryCount() {
-    if (el.memoryCount && global.MemoryStore) {
-      el.memoryCount.textContent = String(global.MemoryStore.count());
+    if (!global.MemoryStore) return;
+    if (el.memoryCount) el.memoryCount.textContent = String(global.MemoryStore.count());
+    if (el.permCount) el.permCount.textContent = String(global.MemoryStore.permanentCount ? global.MemoryStore.permanentCount() : 0);
+    if (el.memTabHistoryCount) el.memTabHistoryCount.textContent = String(global.MemoryStore.count());
+    if (el.memTabPermanentCount) el.memTabPermanentCount.textContent = String(global.MemoryStore.permanentCount ? global.MemoryStore.permanentCount() : 0);
+  }
+
+  var memTab = 'history';
+  function setMemoryTab(tab) {
+    memTab = tab === 'permanent' ? 'permanent' : 'history';
+    if (el.memoryListBox) el.memoryListBox.style.display = memTab === 'history' ? 'flex' : 'none';
+    if (el.memPermanentPane) el.memPermanentPane.style.display = memTab === 'permanent' ? 'block' : 'none';
+    if (el.memTabHistory) { el.memTabHistory.style.background = memTab === 'history' ? '#0d9488' : ''; el.memTabHistory.style.color = memTab === 'history' ? '#fff' : ''; el.memTabHistory.style.borderColor = memTab === 'history' ? '#0d9488' : ''; }
+    if (el.memTabPermanent) { el.memTabPermanent.style.background = memTab === 'permanent' ? '#0d9488' : ''; el.memTabPermanent.style.color = memTab === 'permanent' ? '#fff' : ''; el.memTabPermanent.style.borderColor = memTab === 'permanent' ? '#0d9488' : ''; }
+    if (el.memoryModalClear) el.memoryModalClear.style.display = memTab === 'history' ? '' : 'none';
+    if (memTab === 'permanent') renderPermanentList(); else renderMemoryList();
+    updateMemoryCount();
+  }
+
+  function renderPermanentList() {
+    if (!el.memPermanentList) return;
+    var list = (global.MemoryStore && global.MemoryStore.permanentList) ? global.MemoryStore.permanentList() : [];
+    el.memPermanentList.innerHTML = '';
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.style.cssText = 'padding:30px 16px;text-align:center;color:#94a3b8;font-size:19px;';
+      empty.textContent = '아직 영구 기억이 없어요. 대화 중 “다음 주 화요일 2시 서울병원 진료”처럼 일정을 말씀하시면 자동으로 여기에 저장됩니다.';
+      el.memPermanentList.appendChild(empty);
+      return;
     }
+    list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).forEach(function (item) {
+      var card = document.createElement('div');
+      card.style.cssText = 'background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:14px 16px;display:flex;align-items:flex-start;gap:12px;';
+      var txt = document.createElement('div');
+      txt.style.cssText = 'flex:1;display:flex;flex-direction:column;gap:4px;';
+      var k = document.createElement('div');
+      k.style.cssText = 'font-size:14px;font-weight:900;color:#b45309;';
+      k.textContent = '📌 ' + (item.kind || '중요 메모') + (item.t ? ' · ' + item.t : '') + (item.src === 'auto' ? ' · 자동 저장' : ' · 직접 추가');
+      var t = document.createElement('div');
+      t.style.cssText = 'font-size:20px;font-weight:800;color:#0f172a;line-height:1.4;';
+      t.textContent = item.text;
+      txt.appendChild(k); txt.appendChild(t);
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'ghost-btn tiny';
+      del.textContent = '🗑 삭제';
+      del.addEventListener('click', function () {
+        if (global.MemoryStore) global.MemoryStore.removePermanent(item.id);
+        renderPermanentList();
+        updateMemoryCount();
+        showToast('영구 기억에서 지웠어요.', 2500);
+      });
+      card.appendChild(txt); card.appendChild(del);
+      el.memPermanentList.appendChild(card);
+    });
   }
 
   function renderMemoryList() {
@@ -642,7 +694,8 @@
 
   function openMemoryModal() {
     if (!el.memoryModal) return;
-    renderMemoryList();
+    if (global.MemoryStore && global.MemoryStore.syncFromServer) { try { global.MemoryStore.syncFromServer(); } catch (e) {} }
+    setMemoryTab('history');
     el.memoryModal.hidden = false;
   }
 
@@ -889,6 +942,24 @@
         if (ev.target === el.memoryModal) closeMemoryModal();
       });
     }
+    if (el.memTabHistory) el.memTabHistory.addEventListener('click', function () { setMemoryTab('history'); });
+    if (el.memTabPermanent) el.memTabPermanent.addEventListener('click', function () { setMemoryTab('permanent'); });
+    if (el.memPermAddBtn) el.memPermAddBtn.addEventListener('click', function () {
+      var v = (el.memPermInput && el.memPermInput.value || '').trim();
+      if (!v) { showToast('영구 기억에 저장할 내용을 적어 주세요.', 3000); return; }
+      if (global.MemoryStore) global.MemoryStore.addPermanent(v, (el.memPermKind && el.memPermKind.value) || '중요 메모', 'manual');
+      if (el.memPermInput) el.memPermInput.value = '';
+      renderPermanentList();
+      updateMemoryCount();
+      showToast('📌 영구 기억에 저장했어요.', 3000);
+    });
+    if (el.memPermInput) el.memPermInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); if (el.memPermAddBtn) el.memPermAddBtn.click(); }
+    });
+    global.addEventListener('maeumon-grandma-memory-synced', function () {
+      updateMemoryCount();
+      if (el.memoryModal && !el.memoryModal.hidden) { if (memTab === 'permanent') renderPermanentList(); else renderMemoryList(); }
+    });
 
     el.testVoiceBtn.addEventListener('click', function () {
       const next = readForm();
@@ -1003,6 +1074,16 @@
     el.memoryClose = document.getElementById('memoryClose');
     el.memoryModalClose = document.getElementById('memoryModalClose');
     el.memoryModalClear = document.getElementById('memoryModalClear');
+    el.permCount = document.getElementById('permCount');
+    el.memTabHistory = document.getElementById('memTabHistory');
+    el.memTabPermanent = document.getElementById('memTabPermanent');
+    el.memTabHistoryCount = document.getElementById('memTabHistoryCount');
+    el.memTabPermanentCount = document.getElementById('memTabPermanentCount');
+    el.memPermanentPane = document.getElementById('memPermanentPane');
+    el.memPermanentList = document.getElementById('memPermanentList');
+    el.memPermInput = document.getElementById('memPermInput');
+    el.memPermKind = document.getElementById('memPermKind');
+    el.memPermAddBtn = document.getElementById('memPermAddBtn');
     el.brandSecretTrigger = document.getElementById('brandSecretTrigger');
     el.pinModal = document.getElementById('pinModal');
     el.pinClose = document.getElementById('pinClose');
