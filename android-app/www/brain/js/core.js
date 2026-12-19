@@ -315,18 +315,17 @@
       meta.push('<span class="cc-chip ' + (i === 0 ? 'main' : '') + '" style="--ac:' + colorOf(content) + '">' + esc(g) + '</span>');
     });
     meta.push('<span class="cc-chip">No.' + content.no + '</span>');
-    // v3.2: 카메라 측정 가능 콘텐츠 — 소개 화면에 등급 표시 + [📷 카메라로 측정] / [👆 화면 터치로 하기] 버튼
+    // v3.3: 카메라 AR 게임 콘텐츠 — 소개 화면에 카메라 안내 + [📷 카메라로 측정] / [👆 화면 터치로 하기] 버튼
     var camInfo = (window.CameraPose && window.CameraPose.gradeOf) ? window.CameraPose.gradeOf(content.id) : null;
     state.camInfo = camInfo;
     if (camInfo) {
-      meta.push('<span class="cc-chip cam-chip ' + camInfo.grade + '">📷 카메라 측정 가능 · ' + (camInfo.grade === 'A' ? 'A 핵심 측정' : 'B 보조 측정') + '</span>');
+      meta.push('<span class="cc-chip cam-chip ' + camInfo.grade + '">📷 카메라 AR 게임</span>');
     }
     $('introMeta').innerHTML = meta.join('');
     var howHtml = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
     if (camInfo) {
-      howHtml += '<li><b>📷 카메라로 측정</b>: 화면 앞에서 몸을 움직이면 카메라가 동작을 자동으로 세어 줍니다. (' +
-        (camInfo.grade === 'A' ? 'A등급 · 핵심 측정 — 횟수·자세를 직접 측정' : 'B등급 · 보조 측정 — 활동량(움직임 횟수·활동 점수) 보조 측정') +
-        ') 카메라가 없으면 [👆 화면 터치로 하기]로 그대로 이용할 수 있습니다.</li>';
+      howHtml += '<li><b>🎮📷 카메라 AR 게임</b>: 카메라 화면 위에 뜨는 <b>손바닥·발자국·화살표·과녁존</b> 가이드를 따라 몸을 움직이면 카메라가 동작을 자동으로 세어 줍니다. ' +
+        '성공할 때마다 초록 테두리 반짝임·점수 팝업·칭찬 음성이 나옵니다. 카메라가 없으면 [👆 화면 터치로 하기]로 그대로 이용할 수 있습니다.</li>';
     }
     $('introHow').innerHTML = howHtml;
     var introCamBtn = $('introCamBtn'), introStartBtn = $('introStartBtn');

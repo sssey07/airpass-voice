@@ -1,6 +1,13 @@
 /* ============================================================
-   camera-pose.js — 마음On v3.2 📷 카메라 자세·모션 측정 엔진
+   camera-pose.js — 마음On v3.3 🎮 카메라 AR 게임 가이드 + 측정 엔진
    ------------------------------------------------------------
+   · v3.3 확정 카메라 게임 7종 (애매한 B등급 보조 측정 18종은 카메라 대상에서 제외)
+       m08 앉았다 일어서기 · m12 2분 제자리 걷기 · m13 체조 · m07 9988 타타타 음악체조
+       m05 육상 걷기 · p01 사이드스텝 · p06 멀리뛰기
+   · 화면: 카메라 영상 위에 반투명·고대비 게임 HUD + 종목별 SVG 애니메이션 가이드를
+     직접 겹친다(camera-guides.js + camera-guides.css) —
+       상단 타이틀 배너(게임 이름 + 한 줄 지시) · 손바닥/발자국/의자·화살표/타깃 존/
+       높이 눈금자/원형 게이지 같은 유도 아이콘 + 성공 팝업·별 파티클·초록 테두리 반짝임
    · 이중 엔진
      1순위: MediaPipe Tasks Vision PoseLandmarker (CDN, 33개 관절 랜드마크)
              → 골반-무릎 비율(앉았다 일어서기), 무릎 각도(제자리 걷기),
@@ -8,14 +15,12 @@
                골반 높이(점프) 기반 카운트 + 골격 오버레이
      2순위(오프라인 폴백): Canvas 프레임 차분 + 상/하/좌/우 영역 모션 중심
              (Centroid Y/X) 추적기 — 카메라 픽셀 변화만으로 오프라인에서도
-             앉았다 일어서기·제자리 걷기·사이드스텝·점프·팔 동작·활동량 측정
+             앉았다 일어서기·제자리 걷기·사이드스텝·점프·팔 동작 측정
    · 카메라를 여는 즉시 2순위 모션 감지로 시작(화면이 절대 멈추지 않음).
      MediaPipe 가 6초 안에 준비되면 1순위로 자동 승격, 실패·타임아웃 또는
      6초 이상 자세 미인식 시 자동으로 2순위 모션 감지로 폴백.
    · USB 웹캠 우선 자동 연결: v3.1 media-devices.js(getUserMedia 패치) 재사용
      + 카메라 화면 장치 전환 드롭다운.
-   · A등급(핵심 측정): m05 · m07 · m08 · m12 · m13 · p01 · p06
-     B등급(보조 측정): 활동량(움직임 횟수·활동 점수) — 18종
    ============================================================ */
 (function () {
   'use strict';
@@ -35,69 +40,56 @@
      1. 콘텐츠 등급 · 측정 설정 (documents/airpass_camera_analysis.md)
      ============================================================ */
   var META = {
-    /* ---------- A등급 — 카메라 핵심 측정 (7종) ---------- */
+    /* ---------- v3.3 확정: 확실히 시각적 재미 + 정확한 판정 + 운동 효과가 느껴지는 카메라 게임 7종 ---------- */
     m08: {
-      grade: 'A', mode: 'sitstand', duration: 30, unit: '회',
+      grade: 'A', mode: 'sitstand', duration: 30, unit: '회', accent: '#f59e0b', icon: '🪑',
+      instruction: '일어서면 1회! 앉았다 다시 일어서요',
       hint: '의자에 앉았다가 <b>완전히 일어서면</b> 1회! 30초 동안 최대한 많이 일어서세요.',
       idle: '의자에 앉아 준비하세요. 시작을 누르면 셉니다.',
       startMsg: '일어서면 <b>1회</b>! 앉았다 다시 일어서세요.'
     },
     m12: {
-      grade: 'A', mode: 'march', duration: 120, unit: '걸음',
+      grade: 'A', mode: 'march', duration: 120, unit: '걸음', accent: '#06b6d4', icon: '🦵',
+      instruction: '무릎을 높이! 왼발·오른발 번갈아 걸어요',
       hint: '<b>무릎을 높이 들어</b> 2분 동안 제자리 걷기! 한 걸음마다 셉니다.',
       idle: '편하게 서서 준비하세요. 시작을 누르면 셉니다.',
       startMsg: '<b>무릎을 높이</b> 들어 제자리에서 걸어 주세요!'
     },
     m13: {
-      grade: 'A', mode: 'stretch', unit: '동작',
+      grade: 'A', mode: 'stretch', unit: '동작', accent: '#8b5cf6', icon: '🧘',
+      instruction: '화면 속 스틱맨 동작을 천천히 따라 해요',
       hint: '화면에 나오는 <b>시범 동작</b>을 천천히 따라 해 보세요. 자세를 잡으면 성공!',
       idle: '편하게 서서 준비하세요. 시작을 누르면 동작을 안내합니다.',
       startMsg: '첫 번째 동작을 시작합니다!'
     },
     m07: {
-      grade: 'A', mode: 'rhythm', duration: 40, unit: '회',
+      grade: 'A', mode: 'rhythm', duration: 40, unit: '회', accent: '#ec4899', icon: '👏',
+      instruction: '박자에 맞춰 손뼉! 손바닥 과녁을 따라 해요',
       hint: '음악에 맞춰 화면에 나오는 <b>동작</b>을 따라 해 보세요!',
       idle: '편하게 서서 준비하세요. 시작을 누르면 동작을 알려 드립니다.',
       startMsg: '화면에 나오는 동작을 따라 해 보세요!'
     },
     m05: {
-      grade: 'A', mode: 'march', duration: 30, unit: '스텝',
+      grade: 'A', mode: 'march', duration: 30, unit: '스텝', accent: '#22c55e', icon: '🏃', track: true, goal: 40,
+      instruction: '박자에 맞춰 왼발·오른발! 결승선까지 걸어요',
       hint: '화면에 나오는 <b>왼발·오른발</b> 박자에 맞춰 제자리에서 걸어 보세요!',
       idle: '편하게 서서 준비하세요. 시작을 누르면 셉니다.',
       startMsg: '<b>왼발·오른발</b> 교대로 제자리 걷기!'
     },
     p01: {
-      grade: 'A', mode: 'side', duration: 30, unit: '스텝',
+      grade: 'A', mode: 'side', duration: 30, unit: '스텝', accent: '#f59e0b', icon: '↔️',
+      instruction: '불 켜진 존으로 몸을 옮겨요! 왼쪽·오른쪽',
       hint: '<b>왼쪽·오른쪽으로 사이드스텝!</b> 몸을 옆으로 옮기면 1회!',
       idle: '가운데 서서 준비하세요. 시작을 누르면 셉니다.',
       startMsg: '<b>왼쪽·오른쪽으로</b> 사이드스텝!'
     },
     p06: {
-      grade: 'A', mode: 'jump', attempts: 3, maxDuration: 180, unit: '회',
+      grade: 'A', mode: 'jump', attempts: 3, maxDuration: 180, unit: '회', accent: '#84cc16', icon: '🦘',
+      instruction: '힘차게 점프! 3번 뛰어 기록에 도전!',
       hint: '<b>제자리에서 힘차게 점프!</b> 3회 점프하면 완료!',
       idle: '제자리에 서서 준비하세요. 시작을 누르면 점프를 셉니다.',
       startMsg: '힘차게 <b>점프!</b> 착지하면 기록됩니다!'
-    },
-
-    /* ---------- B등급 — 카메라 보조 측정 (활동량 · 18종) ---------- */
-    m01: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>몸의 움직임</b>을 보조 측정합니다. 발판을 밟으며 자유롭게 움직여 보세요!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m02: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>몸의 움직임</b>을 보조 측정합니다. 길을 따라 천천히 이동해 보세요!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m03: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>던지기 팔 동작·움직임</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m04: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>굴리기 팔 동작·움직임</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m06: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>점프·이동 동작</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m09: { grade: 'B', mode: 'activity', duration: 45, unit: '회', hint: '카메라가 <b>일어서기·이동 동작</b>을 보조 측정합니다. (기록은 타이머 기준)', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m10: { grade: 'B', mode: 'activity', duration: 60, unit: '회', hint: '카메라가 <b>걸음 수·이동량</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    m11: { grade: 'B', mode: 'activity', duration: 45, unit: '회', hint: '카메라가 <b>일어서기·이동 동작</b>을 보조 측정합니다. (기록은 타이머 기준)', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    h03: { grade: 'B', mode: 'activity', duration: 40, unit: '회', hint: '카메라가 <b>발차기·좌우 이동 동작</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    h06: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>발밟기 활동량</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    h08: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>걸음 수·이동량</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    h09: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>걸음 수·이동량</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    h10: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>굴리기 팔 동작·움직임</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    p02: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>발밟기 스텝</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    p03: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>발밟기 스텝</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    p04: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>점프·좌우 회피 동작</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    p05: { grade: 'B', mode: 'activity', duration: 30, unit: '회', hint: '카메라가 <b>점프·좌우 회피 동작</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' },
-    p22: { grade: 'B', mode: 'activity', duration: 35, unit: '회', hint: '카메라가 <b>상·하·좌·우 몸동작</b>을 보조 측정합니다!', idle: '준비되면 시작을 눌러 주세요. 화면에 몸을 보여 주세요.' }
+    }
   };
 
   var STRETCH_POSES = [
@@ -380,7 +372,7 @@
   function createMode(mode, meta, ctx, content) {
     /* ---------------- 앉았다 일어서기 (A) ---------------- */
     if (mode === 'sitstand') {
-      var s = { count: 0, state: 'unknown', lastAt: 0 };
+      var s = { count: 0, state: 'unknown', lastAt: 0, poseSeat: null, poseSeatAt: 0 };
       var estTop = null, refMin = 1, refMax = 0, upY = 0.4, downY = 0.5;
       var seatState = 'unknown', cur = s;
       var leg = { state: 'unknown' };
@@ -393,6 +385,7 @@
             ctx.sfx('pop'); ctx.flash('👍');
             ctx.setMsg('잘했어요! 이제 <b>앉아 주세요</b>');
             ctx.setState('🙋 서 있음');
+            ctx.hit({ side: 'up', count: s.count });
           }
         } else if (st === 'down') {
           ctx.setMsg('다시 <b>일어서세요!</b>');
@@ -404,6 +397,7 @@
         start: function () { ctx.setMsg(meta.startMsg); ctx.setState('🪑 준비'); },
         update: function (now, a, f) {
           if (f && f.valid) {
+            s.poseSeat = f.seatRatio; s.poseSeatAt = now;
             if (leg.state === 'unknown' && cur.state !== 'unknown') leg.state = cur.state;
             var next = f.seatRatio > 0.30 ? 'up' : (f.seatRatio < 0.14 ? 'down' : cur.state);
             var prev = stableSwitch(leg, 'state', next);
@@ -423,6 +417,16 @@
           else cur.streak = 0;
         },
         overlayInfo: function () { return { upY: upY, downY: downY, estTop: estTop, spanOk: (refMax - refMin) >= 0.06 }; },
+        guideView: function (now) {
+          var h = null;
+          if (s.poseSeat != null && now - s.poseSeatAt < 1500) {
+            h = clamp((s.poseSeat - 0.14) / 0.16, 0, 1);
+          } else if (estTop != null && (refMax - refMin) >= 0.06) {
+            h = clamp((downY - estTop) / Math.max(0.0001, downY - upY), 0, 1);
+          }
+          var state = leg.state !== 'unknown' ? leg.state : (cur.state || 'unknown');
+          return { height: h, state: state };
+        },
         debug: function () { return { count: s.count, state: cur.state, poseState: leg.state, estTop: estTop, refMin: refMin, refMax: refMax }; },
         result: function () {
           return {
@@ -443,9 +447,10 @@
         m.count++; m.lastAt = now; m.lastSide = side; m.dipped = false;
         ctx.setCount(m.count);
         ctx.say(koCount(m.count) + '!' + (m.count % 5 === 0 ? ' 잘하셨어요!' : ''));
-        ctx.sfx('pop'); ctx.flash(side === 'L' ? '🦵' : '🦶');
+        ctx.sfx('pop');
         ctx.setState(side === 'L' ? '⬅️ 왼발' : '➡️ 오른발');
         ctx.setMsg('잘하고 있어요! <b>무릎을 높이</b> 계속 걸어 주세요!');
+        ctx.hit({ side: side, count: m.count });
       }
       return {
         unit: meta.unit,
@@ -475,6 +480,7 @@
           else if (m.dipped && gap > 420) countStep(sd, now);
         },
         overlayInfo: function () { return { lastSide: m.lastSide }; },
+        guideView: function () { return { lastSide: m.lastSide, lastAt: m.lastAt, count: m.count }; },
         debug: function () { return { count: m.count, lastSide: m.lastSide }; },
         result: function () {
           var dur = meta.duration || 30;
@@ -491,16 +497,17 @@
 
     /* ---------------- 사이드스텝 (A) ---------------- */
     if (mode === 'side') {
-      var sd0 = { count: 0, lastAt: 0, estX: null, baseX: null };
+      var sd0 = { count: 0, lastAt: 0, estX: null, baseX: null, lastSide: '' };
       function sideCount(side, now) {
-        sd0.count++; sd0.lastAt = now;
+        sd0.count++; sd0.lastAt = now; sd0.lastSide = side;
         sd0.baseX = sd0.estX;
         ctx.setCount(sd0.count);
         var word = side === 'L' ? '왼쪽!' : '오른쪽!';
         ctx.say(word + ' ' + koCount(sd0.count) + '!');
-        ctx.sfx('pop'); ctx.flash(side === 'L' ? '⬅️' : '➡️');
+        ctx.sfx('pop');
         ctx.setState(side === 'L' ? '⬅️ 왼쪽 스텝' : '➡️ 오른쪽 스텝');
         ctx.setMsg('좋아요! 이번엔 <b>반대쪽</b>으로도 옮겨 보세요!');
+        ctx.hit({ side: side, count: sd0.count });
       }
       function feedSide(x, now, minGap) {
         if (x == null) return;
@@ -521,6 +528,7 @@
           if (a.energy > enter) feedSide(a.cx, now, 260);
         },
         overlayInfo: function () { return { baseX: sd0.baseX, estX: sd0.estX }; },
+        guideView: function () { return { baseX: sd0.baseX, estX: sd0.estX, lastSide: sd0.lastSide }; },
         debug: function () { return { count: sd0.count, baseX: sd0.baseX, estX: sd0.estX }; },
         result: function () {
           return {
@@ -563,8 +571,9 @@
             if (cm > jp.bestCm) jp.bestCm = cm;
             ctx.setCount(jp.count);
             ctx.say(koCount(jp.count) + '!');
-            ctx.sfx('pop'); ctx.flash('🦘');
+            ctx.sfx('pop');
             ctx.setState('🦘 ' + jp.count + ' / ' + jp.attempts + '회');
+            ctx.hit({ cm: cm, count: jp.count });
             if (jp.count >= jp.attempts) finishJump();
             else ctx.setMsg('좋아요! <b>' + jp.count + ' / ' + jp.attempts + '회</b> — 다시 점프하세요!');
           }
@@ -580,6 +589,10 @@
           if (a.energy > enter * 0.5) feedJumpY(a.cy, now);
         },
         overlayInfo: function () { return { baseY: jp.baseY, estY: jp.estY }; },
+        guideView: function () {
+          var live = (jp.baseY != null && jp.estY != null) ? Math.max(0, Math.round((jp.baseY - jp.estY) * 280)) : null;
+          return { air: jp.air, baseY: jp.baseY, estY: jp.estY, bestCm: jp.bestCm, count: jp.count, attempts: jp.attempts, liveCm: live };
+        },
         getClock: function () { return { text: jp.count + ' / ' + jp.attempts + '회', gauge: jp.count / jp.attempts }; },
         debug: function () { return { count: jp.count, air: jp.air, bestCm: jp.bestCm, baseY: jp.baseY, estY: jp.estY }; },
         result: function () {
@@ -598,8 +611,6 @@
       var st = { idx: 0, startedAt: null, ok: 0, poseOk: false, quietMs: 0, burstE: 0, lowerBurst: 0, upperBurst: 0, lastTick: 0, cand: {}, hold: {} };
       function pose() { return STRETCH_POSES[st.idx]; }
       function showPose() {
-        var p = pose();
-        ctx.setPoseCard('<div class="cpc-emoji">' + p.emoji + '</div><div class="cpc-name">' + esc(p.name) + '</div><div class="cpc-desc">' + esc(p.desc) + '</div><div class="cpc-ok" id="camPoseOk"></div>');
         ctx.setState('동작 ' + (st.idx + 1) + ' / ' + STRETCH_POSES.length);
       }
       function beginPose(i, now) {
@@ -613,12 +624,10 @@
         if (st.poseOk) return;
         st.poseOk = true; st.ok++;
         ctx.setCount(st.ok);
-        ctx.flash('✅');
         ctx.say('좋아요! ' + pose().name + ' 성공!');
         ctx.sfx('good');
-        var okEl = document.getElementById('camPoseOk');
-        if (okEl) okEl.innerHTML = '✅ 성공!';
         ctx.setMsg('✅ <b>성공!</b> 잠시 유지하다 다음 동작으로 넘어갑니다.');
+        ctx.hit({ ok: st.ok });
       }
       function finishStretch() {
         ctx.done({
@@ -680,6 +689,17 @@
           if (el >= sec) beginPose(st.idx + 1, now);
         },
         getClock: function () { return null; }, // update()에서 직접 표시
+        guideView: function (now) {
+          var p = (st.idx >= 0 && st.idx < STRETCH_POSES.length) ? STRETCH_POSES[st.idx] : null;
+          var el = (st.idx >= 0 && st.startedAt) ? (now - st.startedAt) / 1000 : 0;
+          var sec = p ? (p.sec || 12) : 12;
+          return {
+            idx: st.idx, key: p ? p.key : null, emoji: p ? p.emoji : '', name: p ? p.name : '', desc: p ? p.desc : '',
+            elapsed: el, secLeft: p ? Math.max(0, sec - el) : null,
+            progress: p ? clamp(1 - el / sec, 0, 1) : 0,
+            poseOk: st.poseOk, ok: st.ok, total: STRETCH_POSES.length
+          };
+        },
         debug: function () { return { idx: st.idx, ok: st.ok, poseOk: st.poseOk, burstE: st.burstE }; },
         overlayInfo: function () { return {}; },
         result: function () {
@@ -691,26 +711,23 @@
 
     /* ---------------- 9988 타타타 음악체조 (구령 따라 하기 · A) ---------------- */
     if (mode === 'rhythm') {
-      var rh = { ok: 0, idx: -1, cmdStart: 0, windowMs: 2500, done: false, burstE: 0, upperBurst: 0, centerBurst: 0, quiet: 0, hit: false, lastTick: 0 };
+      var rh = { ok: 0, idx: -1, cmdStart: 0, windowMs: 2500, done: false, burstE: 0, upperBurst: 0, centerBurst: 0, quiet: 0, hit: false, lastTick: 0, combo: 0 };
       function nextCmd(now) {
         var prevIdx = rh.idx;
         var i = Math.floor(Math.random() * RHYTHM_COMMANDS.length);
         if (i === prevIdx) i = (i + 1) % RHYTHM_COMMANDS.length;
         rh.idx = i; rh.cmdStart = now; rh.done = false; rh.burstE = 0; rh.upperBurst = 0; rh.centerBurst = 0; rh.hit = false;
         var c = RHYTHM_COMMANDS[i];
-        ctx.setPoseCard('<div class="cpc-emoji">' + c.emoji + '</div><div class="cpc-name">' + esc(c.label) + '</div><div class="cpc-desc">화면의 동작을 따라 해 보세요!</div><div class="cpc-ok" id="camPoseOk"></div>');
         ctx.say(c.say);
       }
       function hitCmd(now) {
         if (rh.hit) return;
-        rh.hit = true; rh.ok++;
+        rh.hit = true; rh.ok++; rh.combo = (rh.combo || 0) + 1;
         ctx.setCount(rh.ok);
-        ctx.flash('✅');
         ctx.say('좋아요! ' + koCount(rh.ok) + '!');
         ctx.sfx('good');
-        var okEl = document.getElementById('camPoseOk');
-        if (okEl) okEl.innerHTML = '✅ 성공!';
         ctx.setMsg('✅ <b>성공!</b> 다음 동작을 준비하세요.');
+        ctx.hit({ combo: rh.combo, ok: rh.ok });
       }
       function cond(rhythmCmd, a, f) {
         if (f && f.valid) {
@@ -737,9 +754,19 @@
           if (f && f.valid && f.torso) rh.torsoRef = Math.max(f.torso, (rh.torsoRef || 0) * 0.999);
           var c = RHYTHM_COMMANDS[rh.idx];
           if (!rh.hit && now - rh.cmdStart > 350 && cond(c, a, f)) hitCmd(now);
-          if (now - rh.cmdStart > rh.windowMs) nextCmd(now);
+          if (now - rh.cmdStart > rh.windowMs) {
+            if (!rh.hit) rh.combo = 0;
+            nextCmd(now);
+          }
         },
-        debug: function () { return { ok: rh.ok, idx: rh.idx, hit: rh.hit }; },
+        guideView: function (now) {
+          var c = (rh.idx >= 0) ? RHYTHM_COMMANDS[rh.idx] : null;
+          return {
+            idx: rh.idx, key: c ? c.key : null, emoji: c ? c.emoji : '', label: c ? c.label : '',
+            cmdStart: rh.cmdStart, windowMs: rh.windowMs, hit: rh.hit, ok: rh.ok, combo: rh.combo || 0
+          };
+        },
+        debug: function () { return { ok: rh.ok, idx: rh.idx, hit: rh.hit, combo: rh.combo || 0 }; },
         overlayInfo: function () { return {}; },
         result: function () {
           return {
@@ -750,51 +777,6 @@
         },
         recordValue: function () { return { value: rh.ok, unit: '회', score: rh.ok }; }
       };
-    }
-
-    /* ---------------- B등급: 활동량 보조 측정 ---------------- */
-    if (mode === 'activity') {
-      var ac = { bursts: 0, lastBurst: 0, lastAt: 0, sumE: 0, n: 0, peak: 0, activeMs: 0, lastTick: 0 };
-      return {
-        unit: meta.unit,
-        start: function () { ctx.setMsg('카메라가 <b>몸의 움직임</b>을 보조 측정합니다. 자유롭게 움직여 보세요!'); },
-        update: function (now, a, f) {
-          if (!a) return;
-          var dt = ac.lastTick ? Math.min(200, now - ac.lastTick) : 16;
-          ac.lastTick = now;
-          ac.sumE += a.energy; ac.n++;
-          if (a.energy > ac.peak) ac.peak = a.energy;
-          var enter = Math.max(0.003, a.floor * 2.5);
-          if (a.energy > enter) {
-            ac.activeMs += dt;
-            if (now - ac.lastBurst > 420) {
-              ac.bursts++; ac.lastBurst = now;
-              ctx.setCount(ac.bursts);
-              ctx.sfx('pop'); ctx.flash('✨');
-              var score = activityScore();
-              ctx.setMsg('움직임 <b>' + ac.bursts + '회</b> · 활동 점수 <b>' + score + '점</b>');
-            }
-          }
-          if (f && f.valid) ac.activeMs += dt * 0.5;
-        },
-        debug: function () { return { bursts: ac.bursts, avgE: ac.n ? ac.sumE / ac.n : 0, score: activityScore() }; },
-        overlayInfo: function () { return {}; },
-        getClock: function () { return null; },
-        result: function () {
-          var score = activityScore();
-          return {
-            icon: '🤸', title: '움직임 보조 측정 완료!',
-            scoreText: '활동 점수 ' + score + '점', score: score,
-            msg: '카메라가 움직임 ' + ac.bursts + '회를 보조 측정했어요! (활동 점수 ' + score + '점)'
-          };
-        },
-        recordValue: function () { return { value: ac.bursts, unit: '회', score: activityScore() }; }
-      };
-      function activityScore() {
-        var avg = ac.n ? ac.sumE / ac.n : 0;
-        var sc = Math.round(avg * 650 + ac.bursts * 2.2 + (ac.activeMs / 1000) * 1.2);
-        return clamp(sc, 0, 100);
-      }
     }
 
     return null;
@@ -936,11 +918,15 @@
     /* ---------- UI ---------- */
     var wrap = el('div', 'cam-wrap cam-grade-' + grade.toLowerCase());
     wrap.innerHTML = [
-      '<div class="cam-hint">' + meta.hint + '<span class="cam-grade-tag ' + grade.toLowerCase() + '">' +
-        (grade === 'A' ? '🎯 A등급 · 카메라 핵심 측정' : '🤝 B등급 · 카메라 보조 측정') + '</span></div>',
+      '<div class="cam-hint">' + meta.hint + '<span class="cam-grade-tag ' + grade.toLowerCase() + '">🎮 카메라 AR 게임</span></div>',
       '<div class="cam-stage" id="camStage">',
       '  <video id="camVideo" class="cam-video" autoplay playsinline muted></video>',
       '  <canvas id="camCanvas" class="cam-overlay"></canvas>',
+      '  <div id="camBanner" class="cam-banner">',
+      '    <span class="cam-banner-ico">' + (meta.icon || '🎮') + '</span>',
+      '    <span class="cam-banner-txt"><b>' + esc(content.name) + '</b><em>' + (meta.instruction || '') + '</em></span>',
+      '  </div>',
+      '  <div id="camGuide" class="cg-layer"></div>',
       '  <div class="cam-top">',
       '    <div class="cam-countbox"><span id="camCount" class="cam-count">0</span><span id="camUnit" class="cam-unit">' + esc(meta.unit) + '</span></div>',
       '    <div class="cam-rightbox">',
@@ -980,6 +966,8 @@
       countdown: wrap.querySelector('#camCountdown'),
       msg: wrap.querySelector('#camMsg'),
       quad: wrap.querySelector('#camQuad'),
+      banner: wrap.querySelector('#camBanner'),
+      guideLayer: wrap.querySelector('#camGuide'),
       startBtn: wrap.querySelector('#camStartBtn'),
       nextBtn: wrap.querySelector('#camNextBtn'),
       touchBtn: wrap.querySelector('#camTouchBtn'),
@@ -1009,6 +997,21 @@
       } catch (e) { return false; }
     }
 
+    /* ---------- v3.3 AR 게임 가이드 레이어 ---------- */
+    var guide = null;
+    if (window.CameraGuides && window.CameraGuides.create && content) {
+      guide = window.CameraGuides.create({ mode: meta.mode, id: id, meta: meta, content: content });
+      if (refs.guideLayer) refs.guideLayer.appendChild(guide.el);
+    }
+    refs.stage.style.setProperty('--cg-accent', meta.accent || '#f59e0b');
+    var successTimer = null;
+    function pulseSuccess() {
+      if (!refs.stage) return;
+      refs.stage.classList.remove('is-success'); void refs.stage.offsetWidth; refs.stage.classList.add('is-success');
+      clearTimeout(successTimer);
+      successTimer = setTimeout(function () { if (refs.stage) refs.stage.classList.remove('is-success'); }, 650);
+    }
+
     /* ---------- ctx (모드 → 화면) ---------- */
     var ctx = {
       setCount: function (n, unit) {
@@ -1026,6 +1029,8 @@
         refs.stage.appendChild(f);
         setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 750);
       },
+      /* v3.3: 동작이 세어질 때마다 화면 테두리 초록 반짝임 + AR 가이드 성공 이펙트 */
+      hit: function (ev) { pulseSuccess(); if (guide && guide.onCount) guide.onCount(nowMs(), ev || {}); },
       setTimeText: function (t) { refs.time.textContent = t; },
       setGauge: function (frac) { refs.gauge.style.width = Math.round(clamp(frac, 0, 1) * 100) + '%'; },
       done: function (res, rec) { doFinish(res, rec); }
@@ -1073,7 +1078,6 @@
       try { refs.video.srcObject = stream; await refs.video.play(); } catch (e) {}
       analyzer.reset();
       refs.engine.textContent = '📐 모션 감지 (오프라인 모드)';
-      refs.quad.classList.remove('hidden');
       return true;
     }
 
@@ -1187,6 +1191,12 @@
       if (refs.canvas.width !== w || refs.canvas.height !== h) {
         refs.canvas.width = w; refs.canvas.height = h;
       }
+      // v3.3 AR 가이드 레이어 크기 기준 (CSS calc(var(--sh) * ...))
+      if (refs.stage.dataset.sh !== String(h)) {
+        refs.stage.dataset.sh = String(h);
+        refs.stage.style.setProperty('--sw', w + 'px');
+        refs.stage.style.setProperty('--sh', h + 'px');
+      }
     }
 
     function draw() {
@@ -1198,10 +1208,9 @@
       var now = nowMs();
       var freshPose = (engine === 'pose' && lastPoseFeat && now - lastPoseAt < 900);
       if (freshPose && lastPoseLm) {
+        // v3.3: 카메라 위 애니메이션·유도 아이콘은 AR 가이드 레이어(camera-guides.js)가 담당 —
+        // 캔버스에는 MediaPipe 골격만 그린다(모션 엔진은 가이드 레이어만 표시).
         drawSkeleton(c2d, lastPoseLm, m);
-      } else if (lastMotion) {
-        var info = modeObj && modeObj.overlayInfo ? modeObj.overlayInfo() : null;
-        drawMotionGuide(c2d, lastMotion, m, w, h, meta.mode, info);
       }
       // 모션 감지 중에는 4분면 에너지 바 표시
       if (engine === 'motion' && lastMotion) {
@@ -1256,7 +1265,6 @@
           if (engine === 'pose' && now - lastPoseAt > MP_LOST_MS) {
             engine = 'motion';
             refs.engine.textContent = '📐 모션 감지 (오프라인 모드)';
-            refs.quad.classList.remove('hidden');
             ctx.setMsg('자세 인식이 어려워 <b>모션 감지</b>로 자동 전환했어요. 몸을 크게 움직여 주세요!');
           } else if (poseState === 'ready' && engine === 'motion' && poseReadyAt && now - poseReadyAt > MP_LOST_MS) {
             // MediaPipe는 준비됐지만 6초째 사람(관절)을 못 찾음 → 모션 감지 유지
@@ -1276,6 +1284,12 @@
             updateClock(now);
           }
           draw();
+          // v3.3 AR 게임 가이드 갱신 (매 프레임)
+          if (guide) {
+            var gv = (modeObj && modeObj.guideView) ? modeObj.guideView(now) : {};
+            gv.running = running; gv.counting = counting;
+            guide.update(now, gv);
+          }
           // 디버그 스냅샷(검증용)
           LIVE.mode = meta.mode; LIVE.grade = grade; LIVE.engine = engine;
           LIVE.poseState = poseState; LIVE.running = running; LIVE.counting = counting;
@@ -1284,6 +1298,7 @@
           LIVE.count = refs.count ? Number(refs.count.textContent) || 0 : 0;
           LIVE.debug = modeObj.debug ? modeObj.debug() : null;
           LIVE.hasPose = !!(engine === 'pose' && f);
+          LIVE.guide = guide ? meta.mode : null;
         }
       } catch (e) {
         try { console.warn('[CameraPose] frame error', e); } catch (e2) {}
@@ -1321,6 +1336,7 @@
       ctx.setCount(0);
       ctx.say('시작!');
       ctx.sfx('whistle');
+      if (guide && guide.start) guide.start();
       if (modeObj.start) modeObj.start(startedAt);
       refs.startBtn.innerHTML = '⏱ 측정 중...';
       refs.startBtn.classList.add('dim');
@@ -1347,6 +1363,8 @@
     function cleanup() {
       alive = false;
       try { if (countdownTimer) clearTimeout(countdownTimer); } catch (e) {}
+      clearTimeout(successTimer);
+      try { if (guide && guide.el && guide.el.parentNode) guide.el.parentNode.removeChild(guide.el); } catch (e) {}
       stopStream();
       try { if (poseObj && poseObj.close) poseObj.close(); } catch (e) {}
       poseObj = null; poseState = 'failed';
@@ -1395,7 +1413,7 @@
     return true;
   }
 
-  var LIVE = { mode: null, grade: null, engine: 'motion', poseState: 'idle', running: false, counting: false, energy: 0, cx: null, cy: null, topY: null, count: 0, debug: null, hasPose: false };
+  var LIVE = { mode: null, grade: null, engine: 'motion', poseState: 'idle', running: false, counting: false, energy: 0, cx: null, cy: null, topY: null, count: 0, debug: null, hasPose: false, guide: null };
 
   /* ============================================================
      8. 공개 API
@@ -1429,6 +1447,6 @@
     getRecords: getRecords,
     start: start,
     _live: function () { return LIVE; },
-    _version: '3.2'
+    _version: '3.3'
   };
 })();

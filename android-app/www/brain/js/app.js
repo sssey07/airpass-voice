@@ -69,18 +69,8 @@
     if (state.tab === 'camera') {
       sf.className = 'sub-filter show';
       var gi = window.CameraPose;
-      var counts = gi ? gi.gradeCounts() : { A: 0, B: 0 };
-      var htm = '<button class="chip' + (state.sub == null ? ' active' : '') + '" data-sub="">전체</button>' +
-        '<button class="chip' + (state.sub === 'A' ? ' active' : '') + '" data-sub="A">🎯 A 핵심 측정 ' + counts.A + '</button>' +
-        '<button class="chip' + (state.sub === 'B' ? ' active' : '') + '" data-sub="B">🤝 B 보조 측정 ' + counts.B + '</button>';
-      sf.innerHTML = htm;
-      sf.querySelectorAll('.chip').forEach(function (c) {
-        c.addEventListener('click', function () {
-          state.sub = c.dataset.sub || null;
-          renderSubFilter();
-          renderList();
-        });
-      });
+      var total = (gi && gi.metaList) ? gi.metaList().length : 0;
+      sf.innerHTML = '<span class="chip active">🎮 카메라 AR 게임 ' + total + '종 — 몸만 보여 주세요!</span>';
       return;
     }
     var subs = SUBS[state.tab];
@@ -128,7 +118,7 @@
       camBadge +
       '<span class="cc-play">▶ 놀기</span></div>' +
       '<div class="cc-body"><div class="cc-name">' + esc(c.name) + '</div>' +
-      '<div class="cc-sub">' + subChip + mainChip + (cam ? '<span class="cc-chip cam-chip ' + cam.grade + '">' + (cam.grade === 'A' ? '🎯 핵심 측정' : '🤝 보조 측정') + '</span>' : '') + (c.players ? '<span class="cc-chip">👥 ' + esc(c.players) + '</span>' : '') + '</div></div>' +
+      '<div class="cc-sub">' + subChip + mainChip + (cam ? '<span class="cc-chip cam-chip ' + cam.grade + '">' + '📷 카메라 게임' + '</span>' : '') + (c.players ? '<span class="cc-chip">👥 ' + esc(c.players) + '</span>' : '') + '</div></div>' +
       '</div>';
   }
 
@@ -164,7 +154,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '🏬 마음온 백화점 v3.2' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음온 백화점 v3.3' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -176,7 +166,7 @@
       if (sp) sp.style.display = 'none';
       if (notice) {
         notice.className = 'zone-notice';
-        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 · 📷 카메라 측정 25종(핵심 7 · 보조 18) — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
+        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 · 🎮📷 카메라 AR 게임 7종(앉았다 일어서기·제자리 걷기·음악체조·체조·육상 걷기·사이드스텝·멀리뛰기) — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
       }
     } else if (state.zone === 'playzone') {
       if (brand) brand.innerHTML = '🎮 도전 리얼 플레이존 <span class="brand-sub">고스톱 · 섯다 · 슬롯머신</span>';
@@ -189,7 +179,7 @@
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 <b>마음온 백화점 v3.2</b> — 📷 카메라 측정 25종(핵심 7 · 보조 18) 추가! 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
+      notice.innerHTML = '🪙 <b>마음온 백화점 v3.3</b> — 🎮📷 카메라 AR 게임 7종(화면 위 손바닥·발자국·화살표 가이드를 따라 해요!) 추가! 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
     }
     updateTabCounts();
   }
