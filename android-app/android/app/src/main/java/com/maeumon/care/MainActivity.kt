@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.PermissionRequest
@@ -29,6 +31,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(UsbIrPlugin::class.java)
         registerPlugin(AppLaunchPlugin::class.java)
         registerPlugin(TtsPlugin::class.java)
+        // v3.1: 동글 없는 Wi-Fi TV 제어(삼성 로컬 WebSocket · LG SSAP · Broadlink IR 허브) + USB 오디오 장치 조회
+        registerPlugin(TvNetPlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // 가로 고정 (센서 가로: 정/역 가로 회전만 허용)
@@ -64,6 +68,7 @@ class MainActivity : BridgeActivity() {
         super.onResume()
         // 다른 앱(통화 등) 사용 후 돌아왔을 때도 스피커로 나오도록 다시 점검
         ensureAudioOutput()
+        ensureAudioInput()
     }
 
     /**
@@ -77,9 +82,42 @@ class MainActivity : BridgeActivity() {
             if (am.mode != AudioManager.MODE_NORMAL) {
                 am.mode = AudioManager.MODE_NORMAL
             }
+            // v3.1: 안드로이드 박스(TV Box) — 내장 스피커가 없고 USB 오디오(웹캠·USB 스피커)만 붙은 경우 그쪽으로 출력
+            val usbOut = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+                }
+            } else null
+            val hasSpeaker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            } else true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && usbOut != null && !hasSpeaker) {
+                try { am.setCommunicationDevice(usbOut) } catch (e: Exception) {}
+            }
             @Suppress("DEPRECATION")
             if (!am.isSpeakerphoneOn) {
                 am.isSpeakerphoneOn = true
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /**
+     * v3.1: USB 마이크(웹캠) 우선 사용 — 내장 마이크가 없는 안드로이드 박스에서
+     * USB 오디오 입력이 있으면 WebView 의 마이크 입력도 그 장치를 쓰도록 유도한다.
+     */
+    private fun ensureAudioInput() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                val usbIn = inputs.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+                }
+                val hasBuiltIn = inputs.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+                if (usbIn != null && !hasBuiltIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try { am.setCommunicationDevice(usbIn) } catch (e: Exception) {}
+                }
             }
         } catch (e: Exception) {
         }
@@ -116,6 +154,7 @@ class MainActivity : BridgeActivity() {
         if (missing.isEmpty()) {
             request.grant(resources)
             ensureAudioOutput()
+            ensureAudioInput()
             return
         }
         // 안드로이드 런타임 권한 요청 (허용되면 onRequestPermissionsResult 에서 request.grant)
@@ -137,6 +176,7 @@ class MainActivity : BridgeActivity() {
         if (audioOk && videoOk) {
             req.grant(resources)
             ensureAudioOutput()
+            ensureAudioInput()
         } else {
             req.deny()
         }

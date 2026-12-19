@@ -4,6 +4,9 @@
     <!-- AIRPASS 음성 말벗 · 네트워크 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- v3.1: 같은 Wi-Fi 의 TV·Broadlink 허브 검색(SSDP/UDP) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 마음On 오늘의 건강체크(스마트 활력테이블 v6.1) — 카메라 rPPG 생체인식 -->
@@ -14,7 +17,11 @@
 
     <!-- USB-C IR 동글 (Ocrustar/Tiqiaa) 호스트 기능 -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <!-- v3.1: 안드로이드 박스(TV Box) — 내장 카메라·마이크가 없어 PC용 USB 웹캠(UVC)·USB 마이크를 붙여 쓴다 -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.external" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone.external" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
