@@ -1,14 +1,18 @@
 /* ============================================================
-   gemini_live.js — Gemini 4 Live 실시간 양방향 음성 대화 (WebSocket)
+   gemini_live.js — Gemini Live 실시간 양방향 음성 대화 (WebSocket)
    - 입력: 브라우저 마이크 -> 16kHz 16-bit PCM mono -> BidiGenerateContent
    - 출력: 24kHz 16-bit PCM mono -> Web Audio API 큐 재생 (즉시 끼어들기 지원)
+   - v4.2.1: 모델을 현행 'gemini-live-1'(무료 티어 Google 검색 지원)로 올리고,
+             키 정규화·형식 검사·서버 오류(400/401/429/404) 안내를 추가
    ============================================================ */
 (function (global) {
   'use strict';
 
   const WS_ENDPOINT =
     'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-  const LIVE_MODEL = 'models/gemini-2.5-flash-native-audio-latest';
+  /* v4.2.1: 2026-12-16 출시 현행 프로덕션 Live 모델(무료 티어에서 Google 검색 grounding 지원).
+     레거시 'gemini-2.5-flash-native-audio-latest' 는 2027-03-31 종료 예정이라 교체했다. */
+  const LIVE_MODEL = 'models/gemini-live-1';
   const INPUT_RATE = 16000;
   const OUTPUT_RATE = 24000;
 
@@ -77,6 +81,7 @@
   let activeSources = [];
   let outTranscript = '';
   let inTranscript = '';
+  let wsErrorReported = false;
 
   let cb = {
     onReady: null,
@@ -114,6 +119,62 @@
       return '다른 앱이 마이크를 사용 중이에요. 닫고 다시 눌러 주세요.';
     }
     return '마이크를 열지 못했어요' + (name ? ' (' + name + ')' : '') + '. 다시 눌러 주세요.';
+  }
+
+  /* v4.2.1: API 키 정규화 — 공백·줄바꿈·전각공백·제로폭 문자를 모두 제거 */
+  function normalizeApiKey(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/[\s\u00A0\u3000]+/g, '');
+  }
+
+  /* Google AI Studio(Gemini) API 키는 AIza 로 시작한다. */
+  function isGeminiKeyFormat(key) {
+    return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(key || ''));
+  }
+
+  function keyErrorMessage(key) {
+    if (!key) return '⚙ 관리자에서 Gemini 무료 API 키를 먼저 입력해 주세요.';
+    return 'Gemini API 키 형식이 맞지 않아요 (공백·줄바꿈 제거 후 ⚙ 관리자에서 다시 저장해 주세요). AIza… 로 시작하는 키여야 해요.';
+  }
+
+  /* 서버 error 페이로드(400 · 401 · 429 · 404 등)를 구체적인 안내 문구로 바꾼다. */
+  function describeGeminiError(e) {
+    e = e || {};
+    var code = Number(e.code || e.status || 0) || 0;
+    var st = String(e.status || '');
+    var msg = String(e.message || '');
+    var all = (st + ' ' + msg).toLowerCase();
+    if (/api key not valid|api_key_invalid|api key expired|401|unauthenticated|unauthorized/.test(all) || code === 401) {
+      return 'Gemini API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    }
+    if (/429|resource_exhausted|quota|rate limit|한도/.test(all) || code === 429) {
+      return 'Gemini 호출 한도에 도달했어요 (429 · 잠시 후 다시 시도해 주세요).';
+    }
+    if (/403|permission denied|forbidden/.test(all) || code === 403) {
+      return '이 Gemini 키로는 쓸 수 없어요 (403 · 권한·무료 한도를 확인해 주세요).';
+    }
+    if (/404|not found|not supported|does not exist/.test(all) || code === 404) {
+      return 'Gemini Live 모델을 사용할 수 없어요 (404 · ' + (msg || LIVE_MODEL) + ')';
+    }
+    if (code === 400) return 'Gemini 요청 오류 (400 · ' + (msg || '요청 형식 확인') + ')';
+    return 'Gemini Live 오류' + (code ? ' (' + code + ')' : '') + (msg ? ': ' + msg : '');
+  }
+
+  /* WebSocket close 코드·사유 → 안내 문구 */
+  function describeLiveClose(code, reason) {
+    var r = String(reason || '').trim();
+    if (/invalid api key|api_key_invalid|api key not valid|unauthorized|401/i.test(r)) {
+      return 'Gemini API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    }
+    if (/quota|limit|429|exhausted|한도/i.test(r)) {
+      return 'Gemini 호출 한도에 도달했어요 (429 · ' + r + ').';
+    }
+    if (code === 1008) return 'Gemini Live 연결이 거부되었어요 (1008' + (r ? ' · ' + r : ' · API 키·무료 한도 확인') + ').';
+    if (code === 1006) return 'Gemini Live에 연결하지 못했어요 (네트워크·API 키·무료 한도를 확인해 주세요).';
+    if (code === 1011) return 'Gemini Live 서버 오류 (1011' + (r ? ' · ' + r : '') + ').';
+    if (r) return 'Gemini Live 연결이 닫혔어요 (' + code + ' · ' + r + ')';
+    return 'Gemini Live 연결이 닫혔어요 (code ' + code + ').';
   }
 
   function b64FromInt16(int16) {
@@ -303,8 +364,14 @@
       if (cb.onError) cb.onError('no_support', '이 브라우저에서는 실시간 음성 대화를 지원하지 않아요.');
       return;
     }
-    if (!opts.apiKey) {
+    /* v4.2.1: 키를 먼저 정리·검사한다 — 공백·줄바꿈이 섞여도 자동으로 지우고, 형식 오류는 바로 안내. */
+    const apiKey = normalizeApiKey(opts.apiKey);
+    if (!apiKey) {
       if (cb.onError) cb.onError('no_key', '⚙ 관리자에서 Gemini 무료 API 키를 먼저 입력해 주세요.');
+      return;
+    }
+    if (!isGeminiKeyFormat(apiKey)) {
+      if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey));
       return;
     }
 
@@ -342,8 +409,15 @@
         return;
       }
       micStream = stream;
-      const url = WS_ENDPOINT + '?key=' + encodeURIComponent(opts.apiKey);
-      ws = new global.WebSocket(url);
+      const url = WS_ENDPOINT + '?key=' + encodeURIComponent(apiKey);
+      try {
+        ws = new global.WebSocket(url);
+      } catch (err) {
+        stop();
+        if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey) + (err && err.name ? ' [' + err.name + ']' : ''));
+        return;
+      }
+      wsErrorReported = false;
 
       ws.onopen = function () {
         if (!active) return;
@@ -379,8 +453,9 @@
         try { msg = JSON.parse(String(ev.data)); } catch (e) { return; }
 
         if (msg.error) {
+          wsErrorReported = true;
           stop();
-          if (cb.onError) cb.onError('api', (msg.error.message || 'Gemini Live 오류'));
+          if (cb.onError) cb.onError('api', describeGeminiError(msg.error));
           return;
         }
 
@@ -441,21 +516,31 @@
       };
 
       ws.onerror = function () {
-        if (!active) return;
-        stop();
-        if (cb.onError) cb.onError('ws', 'Gemini Live 연결에 문제가 생겼어요. API 키와 인터넷을 확인해 주세요.');
+        /* 브라우저 WebSocket error 이벤트에는 상태 코드가 없다. close 이벤트의 코드·사유로 안내한다. */
       };
 
       ws.onclose = function (ev) {
         const wasActive = active;
+        const code = ev ? ev.code : 0;
+        const reason = (ev && ev.reason) ? String(ev.reason) : '';
         stop();
-        if (wasActive && cb.onClose) {
-          cb.onClose(ev.code, ev.reason || '');
+        if (!wasActive || wsErrorReported) return;
+        if (code !== 1000) {
+          if (cb.onError) {
+            cb.onError('ws', describeLiveClose(code, reason));
+            return;
+          }
         }
+        if (cb.onClose) cb.onClose(code, reason);
       };
-    }).catch(function (err) {
+    }, function (err) {
+      /* getUserMedia 실패만 여기로 온다 — 마이크 오류로 안내 */
       stop();
       if (cb.onError) cb.onError('mic', micErrorMessage(err));
+    }).catch(function (err) {
+      if (!active) return;
+      stop();
+      if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey) + (err && err.name ? ' [' + err.name + ']' : ''));
     });
   }
 
@@ -466,6 +551,12 @@
     stop: stop,
     sendText: sendText,
     micErrorMessage: micErrorMessage,
+    keyErrorMessage: keyErrorMessage,
+    describeGeminiError: describeGeminiError,
+    describeLiveClose: describeLiveClose,
+    normalizeApiKey: normalizeApiKey,
+    isGeminiKeyFormat: isGeminiKeyFormat,
+    LIVE_MODEL: LIVE_MODEL,
     buildSystemPrompt: buildSystemPrompt
   };
 })(window);

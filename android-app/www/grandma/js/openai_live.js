@@ -251,7 +251,71 @@
     }
   }
 
+  /* ── v4.2.1: API 키 정규화 · 형식 검사 · 오류 문구 ──────────────────────
+     - 키에 섞인 공백·줄바꿈·전각공백·제로폭 문자를 먼저 지운다.
+     - 마이크 오류(getUserMedia)와 키/웹소켓 오류를 완전히 분리해 안내한다. */
+  function normalizeApiKey(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/[\s\u00A0\u3000]+/g, '');
+  }
+
+  function isOpenAIKeyFormat(key) {
+    return /^sk-[A-Za-z0-9_\-]{8,}$/.test(String(key || ''));
+  }
+
+  function keyErrorMessage(key) {
+    if (!key) return '⚙ 관리자에서 OpenAI API 키를 먼저 입력해 주세요.';
+    return 'OpenAI API 키 형식이 맞지 않아요 (공백·줄바꿈 제거 후 ⚙ 관리자에서 다시 저장해 주세요). sk-… 로 시작하는 키여야 해요.';
+  }
+
+  /* 서버 error 이벤트(401 · 429 · quota 등)를 구체적인 안내 문구로 바꾼다. */
+  function describeServerError(e) {
+    e = e || {};
+    var code = String(e.code || e.type || '');
+    var msg = String(e.message || '');
+    var all = (code + ' ' + msg).toLowerCase();
+    if (/invalid_api_key|invalid api key|incorrect api key|unauthorized|401/.test(all)) {
+      return 'OpenAI API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    }
+    if (/insufficient_quota|quota|billing|payment|credit|429|rate_limit/.test(all)) {
+      return 'OpenAI 사용 한도·선불 크레딧이 부족해요 (429 · 결제/한도를 확인해 주세요).';
+    }
+    if (/403|permission|forbidden|country|region/.test(all)) {
+      return '이 OpenAI 키로는 GPT Live를 쓸 수 없어요 (403 · 권한·지역을 확인해 주세요).';
+    }
+    if (/404|not_found|model.*(not|invalid|unsupported)/.test(all)) {
+      return 'GPT Live 모델을 사용할 수 없어요 (404 · ' + (msg || code) + ')';
+    }
+    if (/timeout/.test(all)) {
+      return 'GPT Live 응답 시간이 초과되었어요 (timeout). 다시 눌러 주세요.';
+    }
+    return 'GPT Live 오류' + (code ? ' [' + code + ']' : '') + (msg ? ': ' + msg : '');
+  }
+
+  /* WebSocket close 이벤트 코드·사유를 사람이 읽을 수 있는 문구로 바꾼다. */
+  function describeClose(code, reason) {
+    var r = String(reason || '').trim();
+    if (/invalid_api_key|invalid api key|incorrect api key|unauthorized|401/i.test(r)) {
+      return 'OpenAI API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    }
+    if (/quota|billing|429|rate_limit|insufficient/i.test(r)) {
+      return 'OpenAI 사용 한도·선불 크레딧이 부족해요 (429 · ' + r + ').';
+    }
+    if (code === 4004 || code === 4401) return 'OpenAI API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    if (code === 4402 || code === 4403) return '이 OpenAI 키로는 GPT Live를 쓸 수 없어요 (403 · 권한을 확인해 주세요).';
+    if (code === 4408) return 'GPT Live 연결 시간이 초과되었어요 (timeout). 다시 눌러 주세요.';
+    if (code === 4429) return 'OpenAI 호출 한도에 도달했어요 (429 · 잠시 후 다시 시도해 주세요).';
+    if (r) return 'GPT Live 연결이 닫혔어요 (' + code + ' · ' + r + ')';
+    if (code === 1006) return 'GPT Live에 연결하지 못했어요 (네트워크·API 키·결제 상태를 확인하고 다시 눌러 주세요).';
+    if (code === 1008) return 'GPT Live 연결이 거부되었어요 (1008 · API 키·결제 상태를 확인해 주세요).';
+    return 'GPT Live 연결이 닫혔어요 (code ' + code + ').';
+  }
+
+  let lastMint = { status: 0, message: '' };
+
   function mintEphemeralOrKey(apiKey) {
+    lastMint = { status: 0, message: '' };
     return global.fetch('https://api.openai.com/v1/realtime/client_secrets', {
       method: 'POST',
       headers: {
@@ -260,12 +324,187 @@
       },
       body: JSON.stringify({ session: { type: 'realtime', model: 'gpt-realtime' } })
     }).then(function (r) {
-      if (!r.ok) return apiKey;
+      if (!r.ok) {
+        lastMint.status = r.status || 0;
+        if (typeof r.text === 'function') {
+          return r.text().then(function (t) {
+            lastMint.message = String(t || '').slice(0, 200);
+            return apiKey;
+          }, function () { return apiKey; });
+        }
+        return apiKey;
+      }
       return r.json().then(function (d) { return (d && d.value) || apiKey; });
     }).catch(function () {
       return apiKey;
     });
   }
+
+  function openMic() {
+    try {
+      return Promise.resolve(global.navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      })).then(function (stream) {
+        if (!active) {
+          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+          return null;
+        }
+        micStream = stream;
+        return stream;
+      });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+
+  let wsErrorReported = false;
+
+  function connectRealtime(apiKey) {
+    mintEphemeralOrKey(apiKey).then(function (token) {
+      if (!active) return;
+      const cleanToken = normalizeApiKey(token);
+      if (!cleanToken || cleanToken.length < 4) {
+        stop();
+        if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey));
+        return;
+      }
+      let socket = null;
+      try {
+        /* v4.2.1: API 키가 서브프로토콜에 들어간다 — 공백·줄바꿈·이상 문자가 있으면 여기서 SyntaxError 가 난다.
+           이 오류는 마이크 오류가 아니라 키/연결 오류로 안내한다. */
+        socket = new global.WebSocket(WS_URL, ['realtime', 'openai-insecure-api-key.' + cleanToken]);
+      } catch (err) {
+        stop();
+        var ename = (err && err.name) ? String(err.name) : '';
+        if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey) + (ename ? ' [' + ename + ']' : ''));
+        return;
+      }
+      ws = socket;
+      bindSocket(socket);
+    }).catch(function (err) {
+      if (!active) return;
+      stop();
+      var ename = (err && err.name) ? String(err.name) : '';
+      if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey) + (ename ? ' [' + ename + ']' : ''));
+    });
+  }
+
+  function bindSocket(socket) {
+    wsErrorReported = false;
+
+    socket.onmessage = function (ev) {
+      if (!active) return;
+      let msg;
+      try { msg = JSON.parse(String(ev.data)); } catch (e) { return; }
+
+      if (msg.type === 'session.created') {
+        socket.send(JSON.stringify({
+          type: 'session.update',
+          session: {
+            type: 'realtime',
+            instructions: buildSystemPrompt(),
+            audio: {
+              input: {
+                format: { type: 'audio/pcm', rate: SAMPLE_RATE },
+                transcription: { model: 'gpt-4o-mini-transcribe' },
+                turn_detection: { model: 'server_vad' }
+              },
+              output: {
+                format: { type: 'audio/pcm', rate: SAMPLE_RATE },
+                voice: cbVoiceName || 'coral'
+              }
+            }
+          }
+        }));
+        return;
+      }
+
+      if (msg.type === 'session.updated') {
+        if (connectTimer) {
+          clearTimeout(connectTimer);
+          connectTimer = null;
+        }
+        if (!sessionReady) {
+          sessionReady = true;
+          startMicCapture();
+          if (cb.onReady) cb.onReady();
+          if (cbGreetOnStart) {
+            sendText('어르신께 따뜻하게 첫인사를 한 문장으로 건네 주세요.');
+          } else if (cb.onState) {
+            cb.onState('listening');
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'input_audio_buffer.speech_started') {
+        clearPlayback();
+        botTranscript = '';
+        if (cb.onState) cb.onState('listening');
+        return;
+      }
+
+      if (msg.type === 'conversation.item.input_audio_transcription.completed' && msg.transcript) {
+        userTranscript = String(msg.transcript).trim();
+        if (cb.onUserText && userTranscript) cb.onUserText(userTranscript);
+        return;
+      }
+
+      if ((msg.type === 'response.output_audio_transcript.delta' || msg.type === 'response.audio_transcript.delta') && msg.delta) {
+        botTranscript += msg.delta;
+        if (cb.onBotText) cb.onBotText(botTranscript.trim(), userTranscript);
+        return;
+      }
+
+      if ((msg.type === 'response.output_audio.delta' || msg.type === 'response.audio.delta') && msg.delta) {
+        if (cb.onState) cb.onState('speaking');
+        playPcm24k(msg.delta);
+        return;
+      }
+
+      if (msg.type === 'response.done') {
+        if (global.MemoryStore && (userTranscript.trim() || botTranscript.trim())) {
+          global.MemoryStore.addTurn(userTranscript.trim(), botTranscript.trim());
+        }
+        botTranscript = '';
+        userTranscript = '';
+        if (!activeSources.length && cb.onState) cb.onState('listening');
+        return;
+      }
+
+      if (msg.type === 'error') {
+        wsErrorReported = true;
+        stop();
+        if (cb.onError) cb.onError('api', describeServerError(msg.error));
+      }
+    };
+
+    socket.onerror = function () {
+      /* 브라우저 WebSocket error 이벤트에는 상태 코드가 없다. close 이벤트에서 코드·사유로 안내한다. */
+    };
+
+    socket.onclose = function (ev) {
+      const wasActive = active;
+      const code = ev ? ev.code : 0;
+      const reason = (ev && ev.reason) ? String(ev.reason) : '';
+      stop();
+      if (!wasActive || wsErrorReported) return;
+      if (code !== 1000) {
+        let text = describeClose(code, reason);
+        if (!reason && lastMint.status) {
+          text = 'OpenAI 연결 오류 (HTTP ' + lastMint.status + ') · ' + text;
+        }
+        if (cb.onError) {
+          cb.onError('ws', text);
+          return;
+        }
+      }
+      if (cb.onClose) cb.onClose(code, reason);
+    };
+  }
+
+  let cbVoiceName = 'coral';
+  let cbGreetOnStart = false;
 
   function start(opts) {
     opts = opts || {};
@@ -277,13 +516,22 @@
       onError: opts.onError || null,
       onClose: opts.onClose || null
     };
+    cbVoiceName = opts.voiceName || 'coral';
+    cbGreetOnStart = !!opts.greetOnStart;
 
     if (!supported()) {
       if (cb.onError) cb.onError('no_support', '이 브라우저에서는 실시간 음성 대화를 지원하지 않아요.');
       return;
     }
-    if (!opts.apiKey) {
+
+    /* v4.2.1: 키를 먼저 정리·검사한다. 빈 키·형식 오류는 마이크를 열기 전에 키 오류로 안내. */
+    const apiKey = normalizeApiKey(opts.apiKey);
+    if (!apiKey) {
       if (cb.onError) cb.onError('no_key', '⚙ 관리자에서 OpenAI API 키를 먼저 입력해 주세요.');
+      return;
+    }
+    if (!isOpenAIKeyFormat(apiKey)) {
+      if (cb.onError) cb.onError('bad_key', keyErrorMessage(apiKey));
       return;
     }
 
@@ -291,6 +539,7 @@
     active = true;
     botTranscript = '';
     userTranscript = '';
+    wsErrorReported = false;
     connectTimer = setTimeout(function () {
       if (active && !sessionReady) {
         stop();
@@ -309,120 +558,13 @@
       return;
     }
 
-    Promise.all([
-      global.navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      }),
-      mintEphemeralOrKey(opts.apiKey)
-    ]).then(function (res) {
-      const stream = res[0];
-      const token = res[1];
-      if (!active) {
-        stream.getTracks().forEach(function (t) { t.stop(); });
-        return;
-      }
-      micStream = stream;
-      ws = new global.WebSocket(WS_URL, ['realtime', 'openai-insecure-api-key.' + token]);
-
-      ws.onmessage = function (ev) {
-        if (!active) return;
-        let msg;
-        try { msg = JSON.parse(String(ev.data)); } catch (e) { return; }
-
-        if (msg.type === 'session.created') {
-          ws.send(JSON.stringify({
-            type: 'session.update',
-            session: {
-              type: 'realtime',
-              instructions: buildSystemPrompt(),
-              audio: {
-                input: {
-                  format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-                  transcription: { model: 'gpt-4o-mini-transcribe' },
-                  turn_detection: { type: 'server_vad' }
-                },
-                output: {
-                  format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-                  voice: opts.voiceName || 'coral'
-                }
-              }
-            }
-          }));
-          return;
-        }
-
-        if (msg.type === 'session.updated') {
-          if (connectTimer) {
-            clearTimeout(connectTimer);
-            connectTimer = null;
-          }
-          if (!sessionReady) {
-            sessionReady = true;
-            startMicCapture();
-            if (cb.onReady) cb.onReady();
-            if (opts.greetOnStart) {
-              sendText('어르신께 따뜻하게 첫인사를 한 문장으로 건네 주세요.');
-            } else if (cb.onState) {
-              cb.onState('listening');
-            }
-          }
-          return;
-        }
-
-        if (msg.type === 'input_audio_buffer.speech_started') {
-          clearPlayback();
-          botTranscript = '';
-          if (cb.onState) cb.onState('listening');
-          return;
-        }
-
-        if (msg.type === 'conversation.item.input_audio_transcription.completed' && msg.transcript) {
-          userTranscript = String(msg.transcript).trim();
-          if (cb.onUserText && userTranscript) cb.onUserText(userTranscript);
-          return;
-        }
-
-        if ((msg.type === 'response.output_audio_transcript.delta' || msg.type === 'response.audio_transcript.delta') && msg.delta) {
-          botTranscript += msg.delta;
-          if (cb.onBotText) cb.onBotText(botTranscript.trim(), userTranscript);
-          return;
-        }
-
-        if ((msg.type === 'response.output_audio.delta' || msg.type === 'response.audio.delta') && msg.delta) {
-          if (cb.onState) cb.onState('speaking');
-          playPcm24k(msg.delta);
-          return;
-        }
-
-        if (msg.type === 'response.done') {
-          if (global.MemoryStore && (userTranscript.trim() || botTranscript.trim())) {
-            global.MemoryStore.addTurn(userTranscript.trim(), botTranscript.trim());
-          }
-          botTranscript = '';
-          userTranscript = '';
-          if (!activeSources.length && cb.onState) cb.onState('listening');
-          return;
-        }
-
-        if (msg.type === 'error') {
-          const em = (msg.error && msg.error.message) || 'GPT Live 연결 오류';
-          stop();
-          if (cb.onError) cb.onError('api', em);
-        }
-      };
-
-      ws.onerror = function () {
-        if (!active) return;
-        stop();
-        if (cb.onError) cb.onError('ws', 'GPT Live 연결에 문제가 생겼어요. OpenAI 키와 잔액을 확인해 주세요.');
-      };
-
-      ws.onclose = function (ev) {
-        const wasActive = active;
-        stop();
-        if (wasActive && cb.onClose) cb.onClose(ev.code, ev.reason || '');
-      };
+    /* 1단계: 마이크만 따로 연다. 여기서 실패한 것만 "마이크를 열지 못했어요" 로 안내한다. */
+    openMic().then(function (stream) {
+      if (!stream) return;
+      /* 2단계: 키 확인(client_secrets) → WebSocket 연결. 키/서버 오류는 connectRealtime 안에서 키 오류로 안내. */
+      connectRealtime(apiKey);
     }).catch(function (err) {
+      if (!active) return;
       stop();
       if (cb.onError) cb.onError('mic', micErrorMessage(err));
     });
@@ -435,6 +577,11 @@
     stop: stop,
     sendText: sendText,
     micErrorMessage: micErrorMessage,
+    keyErrorMessage: keyErrorMessage,
+    describeServerError: describeServerError,
+    describeClose: describeClose,
+    normalizeApiKey: normalizeApiKey,
+    isOpenAIKeyFormat: isOpenAIKeyFormat,
     buildSystemPrompt: buildSystemPrompt
   };
 })(window);

@@ -213,11 +213,12 @@
       showToast('오늘 AI 호출 한도(' + res.limit + '회)를 다 썼어요. (오늘 ' + res.used + ' / ' + res.limit + '회)', 6500);
       markProtected();
     } else if (res && res.rateLimited) {
-      showToast('AI 호출 한도(429)에 도달했어요. 잠시 후 다시 시도해 주세요.', 6500);
+      showToast('AI 호출 한도(429)에 도달했어요.' + (res.errorDetail ? ' ' + res.errorDetail : '') + ' 잠시 후 다시 시도해 주세요.', 8000);
     } else if (res && res.fallbackFrom === 'chatgpt_web') {
       showToast('ChatGPT 크롬 연결이 안 되었어요. ' + (res.reason || '확장프로그램과 chatgpt.com 탭을 확인해 주세요.'), 8000);
     } else if (res && res.fallbackFrom) {
-      showToast('AI 연결이 안 되었어요. (' + engineName(res.fallbackFrom) + ' 키·인터넷 확인)', 6500);
+      /* v4.2.1: 실제 HTTP 상태·사유(HTTP 400 · HTTP 429 · 키 없음 등)를 배너에 함께 표시 */
+      showToast('AI 연결이 안 되었어요. (' + engineName(res.fallbackFrom) + (res.errorDetail ? ' · ' + res.errorDetail : ' 키·인터넷 확인') + ')', 8000);
     }
     if (res && typeof res.used === 'number') updateUsageUI();
 
@@ -708,7 +709,7 @@
     const s = VoiceEngine.getSettings();
     if (el.openaiKey) el.openaiKey.value = s.openaiKey || '';
     if (el.geminiKey) el.geminiKey.value = s.geminiKey || '';
-    if (el.geminiModel) el.geminiModel.value = s.geminiModel || 'gemini-3.8-flash';
+    if (el.geminiModel) el.geminiModel.value = s.geminiModel || VoiceEngine.GEMINI_MODEL_DEFAULT;
     if (el.limitRange) el.limitRange.value = s.dailyLimit;
     if (el.newAdminPin) el.newAdminPin.value = '';
     updateUsageUI();
@@ -733,10 +734,15 @@
   }
 
   function saveAdminForm() {
+    /* v4.2.1: API 키에 섞인 공백·줄바꿈·전각공백·제로폭 문자를 저장 전에 자동으로 지운다. */
+    const rawOpenAI = el.openaiKey ? el.openaiKey.value : '';
+    const rawGemini = el.geminiKey ? el.geminiKey.value : '';
+    const cleanOpenAI = VoiceEngine.normalizeApiKey(rawOpenAI);
+    const cleanGemini = VoiceEngine.normalizeApiKey(rawGemini);
     const patch = {
-      openaiKey: el.openaiKey ? el.openaiKey.value.trim() : '',
-      geminiKey: el.geminiKey ? el.geminiKey.value.trim() : '',
-      geminiModel: (el.geminiModel && el.geminiModel.value) || 'gemini-3.8-flash',
+      openaiKey: cleanOpenAI,
+      geminiKey: cleanGemini,
+      geminiModel: (el.geminiModel && el.geminiModel.value) || VoiceEngine.GEMINI_MODEL_DEFAULT,
       dailyLimit: el.limitRange ? (parseInt(el.limitRange.value, 10) || 200) : 200
     };
     const newPin = el.newAdminPin ? el.newAdminPin.value.trim() : '';
@@ -747,7 +753,13 @@
     VoiceEngine.saveSettings(patch);
     updateEngineBadge();
     closeAdminModal();
-    showToast('관리자 설정을 저장했어요.', 3500);
+    const notes = [];
+    if ((rawOpenAI && rawOpenAI !== cleanOpenAI) || (rawGemini && rawGemini !== cleanGemini)) {
+      notes.push('API 키의 공백·줄바꿈을 자동으로 지웠어요.');
+    }
+    if (cleanOpenAI && !VoiceEngine.isOpenAIKeyFormat(cleanOpenAI)) notes.push('OpenAI 키 형식을 확인해 주세요(sk-…).');
+    if (cleanGemini && !VoiceEngine.isGeminiKeyFormat(cleanGemini)) notes.push('Gemini 키 형식을 확인해 주세요(AIza…).');
+    showToast('관리자 설정을 저장했어요.' + (notes.length ? ' ' + notes.join(' ') : ''), notes.length ? 6500 : 3500);
   }
 
   function setProviderSeg(provider) {

@@ -8,10 +8,31 @@
 
   const STORAGE_KEY = 'airpass_senior_voice_settings_v1';
 
-  /* Gemini 모델: 2026-12 기준 실제 응답하는 모델만 쓴다.
-     gemini-2.0-flash / gemini-2.5-flash 는 API에서 404(no longer available)로 종료됐다. */
-  const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
-  const GEMINI_MODEL_DEFAULT = 'gemini-3.8-flash';
+  /* v4.2.1: API 키 자동 정규화 — 앞뒤·중간 공백, 줄바꿈, 전각공백(U+3000), 제로폭 문자(U+200B~U+200D·U+FEFF)를 모두 제거한다. */
+  function normalizeApiKey(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/[\s\u00A0\u3000]+/g, '');
+  }
+
+  /* OpenAI 키 형식: sk-… / sk-proj-… (영문·숫자·-·_ 만 허용) */
+  function isOpenAIKeyFormat(key) {
+    return /^sk-[A-Za-z0-9_\-]{8,}$/.test(String(key || ''));
+  }
+
+  /* Google AI Studio(Gemini) API 키는 AIza 로 시작한다. */
+  function isGeminiKeyFormat(key) {
+    return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(key || ''));
+  }
+
+  /* v4.2.1 Gemini 대화 모델 — 2026-12-19 공식 문서(ai.google.dev/gemini-api/docs/models) 기준
+     실제로 존재하는 현행 모델만 쓴다. (gemini-2.0-flash 는 2026-06-01 종료, gemini-2.5-flash 는
+     2026-12-01 deprecated → gemini-3.5-flash-lite 로 자동 라우팅)
+     - gemini-2.5-flash-lite : 무료 티어에서도 Google 검색(grounding, 무료 500 RPD) 지원 → 검색 기본값
+     - gemini-3.5-flash-lite : 최신 · 무료 대화 가능 (검색은 유료 티어)
+     - gemini-3.8-flash      : 최신 고성능 (검색은 유료 티어) */
+  const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  const GEMINI_MODEL_DEFAULT = 'gemini-2.5-flash-lite';
 
   const DEFAULTS = {
     rate: 0.88,
@@ -85,7 +106,10 @@
     if (['gemini_live', 'openai_live', 'openai', 'gemini', 'chatgpt_web'].indexOf(base.provider) < 0) base.provider = 'gemini_live';
     base.oneButton = base.oneButton !== false;
     base.dailyLimit = clamp(Math.floor(Number(base.dailyLimit) || 200), 50, 1000, 200);
-    /* 예전 버전이 저장해 둔 종료된 모델명(2.0/2.5 flash)은 최신 모델로 옮긴다. */
+    /* v4.2.1: 예전에 공백·줄바꿈이 섞여 저장된 API 키도 불러올 때 바로 정리한다. */
+    base.openaiKey = normalizeApiKey(base.openaiKey);
+    base.geminiKey = normalizeApiKey(base.geminiKey);
+    /* 목록에 없는(종료된) 모델명은 검색 지원 기본 모델로 옮긴다. */
     base.geminiModel = normalizeGeminiModel(base.geminiModel);
     return base;
   }
@@ -99,6 +123,9 @@
     settings.oneButton = settings.oneButton !== false;
     settings.dailyLimit = clamp(Math.floor(Number(settings.dailyLimit) || 200), 50, 1000, 200);
     settings.geminiModel = normalizeGeminiModel(settings.geminiModel);
+    /* v4.2.1: API 키는 저장할 때 공백·줄바꿈·전각공백·제로폭 문자를 자동으로 제거한다. */
+    settings.openaiKey = normalizeApiKey(settings.openaiKey);
+    settings.geminiKey = normalizeApiKey(settings.geminiKey);
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch (e) { /* 저장 실패해도 이번 실행에는 적용 */ }
@@ -534,6 +561,12 @@
     stopAll: stopAll,
     startWakeWatch: startWakeWatch,
     stopWakeWatch: stopWakeWatch,
-    errorMessage: errorMessage
+    errorMessage: errorMessage,
+    normalizeApiKey: normalizeApiKey,
+    isOpenAIKeyFormat: isOpenAIKeyFormat,
+    isGeminiKeyFormat: isGeminiKeyFormat,
+    normalizeGeminiModel: normalizeGeminiModel,
+    GEMINI_MODELS: GEMINI_MODELS.slice(),
+    GEMINI_MODEL_DEFAULT: GEMINI_MODEL_DEFAULT
   };
 })(window);

@@ -496,16 +496,18 @@
               <input type="password" id="geminiKey" placeholder="AIza..." autocomplete="off">
             </label>
             <label class="field" id="geminiModelField">
-              <span>Gemini TTS 예비 모델</span>
+              <span>Gemini 대화 모델 (무료)</span>
               <select id="geminiModel">
-                <option value="gemini-3.8-flash">gemini-3.8-flash (기본 · 권장)</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (가볍고 빠름)</option>
+                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (무료 · Google 검색 지원 · 권장)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (최신 · 무료 대화 · 검색은 유료)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (최신 고성능 · 검색은 유료)</option>
               </select>
             </label>
             <label class="field" id="openaiField">
               <span>OpenAI API 키 (유료)</span>
               <input type="password" id="openaiKey" placeholder="sk-..." autocomplete="off">
             </label>
+            <p class="hint small" id="keyNormalizeHint">키에 섞인 공백·줄바꿈·전각공백·보이지 않는 문자는 저장할 때 자동으로 지워져요. OpenAI 키는 sk-…, Gemini 키는 AIza… 형식이어야 해요. <b>마음On 프로 v4.2.1</b></p>
           </section>
 
           <section class="set-group wide">

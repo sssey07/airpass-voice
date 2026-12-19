@@ -460,6 +460,55 @@
     return msgs;
   }
 
+  /* ── v4.2.1: API 키 정규화 · HTTP 오류 상세 · Gemini 모델 목록 ─────────── */
+  function normalizeApiKey(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/[\s\u00A0\u3000]+/g, '');
+  }
+
+  /* 2026-12-19 공식 문서(ai.google.dev/gemini-api/docs/models) 기준 실제 존재하는 Gemini 대화 모델만.
+     - gemini-2.5-flash-lite : 무료 티어에서도 Google 검색(grounding, 무료 500 RPD) 지원 → 검색 기본
+     - gemini-3.5-flash-lite : 최신 · 무료 대화 가능 (검색은 유료 티어 전용)
+     - gemini-3.8-flash      : 최신 고성능 (검색은 유료 티어 전용)
+     ※ gemini-2.0-flash 는 2026-06-01 종료, gemini-2.5-flash 는 2026-12-01 deprecated(→ gemini-3.5-flash-lite 자동 라우팅) */
+  var GEMINI_CHAT_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  var GEMINI_CHAT_MODEL_DEFAULT = 'gemini-2.5-flash-lite';
+
+  function normalizeGeminiModel(name) {
+    var v = String(name || '').trim();
+    return GEMINI_CHAT_MODELS.indexOf(v) >= 0 ? v : GEMINI_CHAT_MODEL_DEFAULT;
+  }
+
+  function shortReasonFromBody(body) {
+    var t = String(body || '').trim();
+    if (!t) return '';
+    try {
+      var j = JSON.parse(t);
+      if (j && j.error) {
+        var st = String(j.error.status || '');
+        var msg = String(j.error.message || '');
+        var out = msg || st;
+        if (st && msg && msg.indexOf(st) < 0) out = st + ' · ' + msg;
+        return out.replace(/\s+/g, ' ').slice(0, 180);
+      }
+    } catch (e) {}
+    return t.replace(/\s+/g, ' ').slice(0, 180);
+  }
+
+  function readResponseDetail(res) {
+    if (!res) return Promise.resolve('');
+    if (typeof res.text === 'function') {
+      try { return Promise.resolve(res.text()).then(shortReasonFromBody, function () { return ''; }); } catch (e) { return Promise.resolve(''); }
+    }
+    if (typeof res.json === 'function') {
+      try {
+        return Promise.resolve(res.json()).then(function (j) { return shortReasonFromBody(JSON.stringify(j || {})); }, function () { return ''; });
+      } catch (e) { return Promise.resolve(''); }
+    }
+    return Promise.resolve('');
+  }
+
   function fetchWithTimeout(url, options, ms) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
@@ -467,21 +516,73 @@
     if (ctrl) opt.signal = ctrl.signal;
     return fetch(url, opt).then(function (res) {
       clearTimeout(timer);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        return readResponseDetail(res).then(function (detail) {
+          var err = new Error('HTTP ' + res.status + (detail ? ' · ' + detail : ''));
+          err.httpStatus = res.status;
+          err.apiDetail = detail;
+          throw err;
+        });
+      }
       return res.json();
     }, function (err) {
       clearTimeout(timer);
+      if (err && typeof err === 'object') err.network = true;
       throw err;
     });
   }
 
+  function geminiHttpReason(status, detail) {
+    var d = String(detail || '');
+    if (status === 400) {
+      if (/API key not valid|API_KEY_INVALID|api key expired|API key expired/i.test(d)) return 'API 키가 유효하지 않아요';
+      if (/search|grounding|free tier|billing|not supported|not available/i.test(d)) return '무료 키에서는 이 모델의 Google 검색이 지원되지 않아요 (Gemini Live 권장)';
+      return '요청 형식 오류';
+    }
+    if (status === 401) return 'API 키 인증 실패';
+    if (status === 403) return '키 권한·결제/무료 한도 문제 (검색은 유료 전용일 수 있어요)';
+    if (status === 404) return '모델 없음/이 키에서 사용할 수 없음';
+    if (status === 429) return '호출 한도 초과';
+    if (status >= 500) return 'Gemini 서버 오류';
+    return '연결 오류';
+  }
+
+  function describeAiFailure(provider, err) {
+    if (!err) return '알 수 없는 오류';
+    if (err.httpStatus) {
+      if (provider === 'gemini') return 'HTTP ' + err.httpStatus + ' · ' + geminiHttpReason(err.httpStatus, err.apiDetail || err.message);
+      return 'HTTP ' + err.httpStatus + (err.apiDetail ? ' · ' + String(err.apiDetail).slice(0, 80) : '');
+    }
+    if (err.network) return '네트워크 오류 · 인터넷 연결 확인';
+    if (err.empty) return '빈 응답';
+    return String(err.message || 'network').slice(0, 120);
+  }
+
+  /* 여러 Gemini 모델 시도 중 가장 알기 쉬운 실패 사유를 고른다. */
+  function summarizeGeminiError(attempts, lastErr) {
+    attempts = attempts || [];
+    function any(fn) { return attempts.some(fn); }
+    var has400key = any(function (a) { return !a.ok && a.status === 400 && /API key not valid|API_KEY_INVALID|api key expired/i.test(a.detail || ''); });
+    var has429 = any(function (a) { return !a.ok && a.status === 429; });
+    var hasSearch400 = any(function (a) { return !a.ok && a.search && a.status === 400 && /search|grounding|free tier|billing|not supported|not available/i.test(a.detail || ''); });
+    var has403 = any(function (a) { return !a.ok && a.status === 403; });
+    var all404 = attempts.length > 0 && attempts.every(function (a) { return !a.ok && a.status === 404; });
+    if (has400key) return 'HTTP 400 · API 키가 유효하지 않아요';
+    if (has429) return 'HTTP 429 · 호출 한도 초과';
+    if (hasSearch400) return 'HTTP 400 · 무료 키에서는 이 모델의 Google 검색이 지원되지 않아요 (Gemini Live 권장)';
+    if (has403) return 'HTTP 403 · 키 권한/한도 문제 (검색은 유료 전용일 수 있어요)';
+    if (all404) return 'HTTP 404 · 모델 없음/이 키에서 사용할 수 없음';
+    return describeAiFailure('gemini', lastErr);
+  }
+
   function askOpenAI(text, settings) {
     const model = settings.openaiModel || 'gpt-4o-mini';
+    const key = normalizeApiKey(settings.openaiKey);
     return fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + settings.openaiKey
+        'Authorization': 'Bearer ' + key
       },
       body: JSON.stringify({
         model: model,
@@ -492,7 +593,7 @@
     }, 15000).then(function (data) {
       const out = data && data.choices && data.choices[0] && data.choices[0].message
         && data.choices[0].message.content;
-      if (!out) throw new Error('empty');
+      if (!out) { const e = new Error('빈 응답'); e.empty = true; throw e; }
       return out.trim();
     });
   }
@@ -752,8 +853,9 @@
   }
 
   function askGemini(text, settings) {
-    const primary = settings.geminiModel || 'gemini-3.8-flash';
-    const candidates = [primary, 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(function (m, i, a) {
+    const key = normalizeApiKey(settings.geminiKey);
+    const primary = normalizeGeminiModel(settings.geminiModel);
+    const candidates = [primary].concat(GEMINI_CHAT_MODELS).filter(function (m, i, a) {
       return a.indexOf(m) === i;
     });
     const sysPrompt = buildSystemPrompt();
@@ -762,18 +864,17 @@
     });
 
     const forceSearch = needsFreshSearch(text);
+    const attempts = [];
 
-    function tryModel(idx, withSearch) {
-      /* v4.2: 최신 사실 질문이면 어떤 모델로 넘어가더라도 검색 도구를 절대 끄지 않는다. */
-      const useSearch = !!withSearch || forceSearch;
-      const model = candidates[idx];
+    function request(model, useSearch) {
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(settings.geminiKey);
+        encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
       const body = {
         system_instruction: { parts: [{ text: sysPrompt }] },
         contents: contents,
         generationConfig: { temperature: 0.8, maxOutputTokens: 300 }
       };
+      /* v1beta REST 규격: Google 검색 도구는 tools: [{ google_search: {} }] */
       if (useSearch) body.tools = [{ google_search: {} }];
       return fetchWithTimeout(url, {
         method: 'POST',
@@ -783,12 +884,31 @@
         const cand = data && data.candidates && data.candidates[0];
         const parts = cand && cand.content && cand.content.parts;
         const out = parts && parts.map(function (p) { return p.text || ''; }).join('').trim();
-        if (!out) throw new Error('empty');
+        if (!out) { const e = new Error('빈 응답'); e.empty = true; throw e; }
+        return out;
+      }).then(function (out) {
+        attempts.push({ model: model, search: useSearch, ok: true });
         return out;
       }).catch(function (err) {
+        attempts.push({
+          model: model, search: useSearch, ok: false,
+          status: (err && err.httpStatus) || 0,
+          detail: (err && (err.apiDetail || err.message)) || ''
+        });
+        throw err;
+      });
+    }
+
+    function tryModel(idx, withSearch) {
+      /* v4.2.1: 최신 사실 질문이면 어떤 모델로 넘어가더라도 검색 도구를 절대 끄지 않는다. */
+      const useSearch = !!withSearch || forceSearch;
+      const model = candidates[idx];
+      return request(model, useSearch).catch(function (err) {
         /* 시점에 따라 변하는 질문(forceSearch)은 검색 없는 예전 기억으로 답하지 않는다. */
         if (useSearch && !forceSearch) return tryModel(idx, false);
         if (idx + 1 < candidates.length) return tryModel(idx + 1, true);
+        err = err || new Error('gemini-failed');
+        err.attempts = attempts.slice();
         throw err;
       });
     }
@@ -834,8 +954,10 @@
       return askChatGptWeb(clean);
     }
 
-    const hasKey = settings && ((provider === 'openai' && settings.openaiKey) ||
-      (provider === 'gemini' && settings.geminiKey));
+    /* v4.2.1: 키를 정리한 뒤 비어 있는지 확인한다 (공백·줄바꿈만 있는 키는 '키 없음'으로 안내). */
+    const normalizedKey = provider === 'openai' ? normalizeApiKey(settings && settings.openaiKey)
+      : (provider === 'gemini' ? normalizeApiKey(settings && settings.geminiKey) : '');
+    const hasKey = !!normalizedKey;
 
     if (!hasKey) {
       const name = provider === 'openai' ? 'OpenAI GPT' : 'Gemini 무료';
@@ -843,7 +965,8 @@
         text: '오른쪽 아래 ⚙ 관리자에서 ' + name + ' API 키를 먼저 입력해 주세요.',
         intent: 'no_key',
         source: 'error',
-        missingKey: provider
+        missingKey: provider,
+        errorDetail: '키 없음'
       });
     }
 
@@ -867,15 +990,20 @@
       return { text: out, source: provider, used: used, limit: info.limit };
     }).catch(function (err) {
       const msg = (err && err.message) || 'network';
+      const detail = provider === 'gemini' && err && err.attempts
+        ? summarizeGeminiError(err.attempts, err)
+        : describeAiFailure(provider, err);
       return {
-        text: needsFreshSearch(clean)
+        text: (needsFreshSearch(clean)
           ? '지금은 최신 정보를 확인할 수 없어요. 잠시 후 다시 말씀해 주세요.'
-          : '잠시 연결이 원활하지 않아요. 다시 한 번 말씀해 주세요.',
+          : '잠시 연결이 원활하지 않아요. 다시 한 번 말씀해 주세요.') + ' [' + detail + ']',
         intent: 'error',
         source: 'error',
         fallbackFrom: provider,
         error: msg,
-        rateLimited: /429/.test(msg),
+        errorDetail: detail,
+        attempts: (err && err.attempts) || null,
+        rateLimited: /429/.test(msg) || /429/.test(detail),
         used: used,
         limit: info.limit
       };
@@ -922,6 +1050,12 @@
     bridgeStatus: bridgeSnapshot,
     needsFreshSearch: needsFreshSearch,
     buildSystemPrompt: buildSystemPrompt,
+    GEMINI_CHAT_MODELS: GEMINI_CHAT_MODELS.slice(),
+    GEMINI_CHAT_MODEL_DEFAULT: GEMINI_CHAT_MODEL_DEFAULT,
+    normalizeGeminiModel: normalizeGeminiModel,
+    normalizeApiKey: normalizeApiKey,
+    describeAiFailure: describeAiFailure,
+    summarizeGeminiError: summarizeGeminiError,
     BRIDGE_ASK_TIMEOUT_MS: BRIDGE_ASK_TIMEOUT_MS,
     engineLabel: function (settings) {
       if (settings && settings.provider === 'chatgpt_web') return 'ChatGPT 크롬';
