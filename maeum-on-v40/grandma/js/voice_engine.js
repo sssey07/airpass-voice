@@ -20,9 +20,10 @@
     return /^sk-[A-Za-z0-9_\-]{8,}$/.test(String(key || ''));
   }
 
-  /* Google AI Studio(Gemini) API 키는 AIza 로 시작한다. */
+  /* v4.2.2: Gemini 키는 AIza… 외의 접두어(AQ.… 등)도 정상 동작한다.
+     접두어를 강제하지 않고 빈 값·너무 짧은 값(8자 미만)만 로컬에서 거른다. */
   function isGeminiKeyFormat(key) {
-    return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(key || ''));
+    return String(key || '').length >= 8;
   }
 
   /* v4.2.1 Gemini 대화 모델 — 2026-12-19 공식 문서(ai.google.dev/gemini-api/docs/models) 기준

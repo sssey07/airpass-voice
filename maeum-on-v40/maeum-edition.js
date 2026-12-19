@@ -7,5 +7,5 @@
    ※ 법적 적용 빌드에서는 이 파일의 값만 'safe'로 바뀐다(같은 코드, 별도 배포).
    ============================================================ */
 window.MAEUM_EDITION = 'v40';
-window.MAEUM_EDITION_LABEL = '마음On 프로 v4.2.1';
+window.MAEUM_EDITION_LABEL = '마음On 프로 v4.2.2';
 window.MAEUM_SAFE = true;

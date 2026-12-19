@@ -4,6 +4,8 @@
    - 출력: 24kHz 16-bit PCM mono -> Web Audio API 큐 재생 (즉시 끼어들기 지원)
    - v4.2.1: 모델을 현행 'gemini-live-1'(무료 티어 Google 검색 지원)로 올리고,
              키 정규화·형식 검사·서버 오류(400/401/429/404) 안내를 추가
+   - v4.2.2: AIza… 접두어 하드 차단 제거 — 접두어와 무관하게 정규화한 키를
+             그대로 서버로 보내고 실제 서버 오류(401/403/400)로만 안내
    ============================================================ */
 (function (global) {
   'use strict';
@@ -128,14 +130,16 @@
       .replace(/[\s\u00A0\u3000]+/g, '');
   }
 
-  /* Google AI Studio(Gemini) API 키는 AIza 로 시작한다. */
+  /* v4.2.2: Gemini 키는 AIza… 외의 접두어(AQ.… 등)도 정상 동작한다.
+     접두어를 강제하지 않고 빈 값·너무 짧은 값(8자 미만)만 로컬에서 거른다.
+     나머지는 정규화한 그대로 Gemini 서버로 보내고, 실제 서버 오류(401/403/400)로 안내한다. */
   function isGeminiKeyFormat(key) {
-    return /^AIza[0-9A-Za-z_\-]{20,}$/.test(String(key || ''));
+    return String(key || '').length >= 8;
   }
 
   function keyErrorMessage(key) {
     if (!key) return '⚙ 관리자에서 Gemini 무료 API 키를 먼저 입력해 주세요.';
-    return 'Gemini API 키 형식이 맞지 않아요 (공백·줄바꿈 제거 후 ⚙ 관리자에서 다시 저장해 주세요). AIza… 로 시작하는 키여야 해요.';
+    return 'Gemini API 키가 너무 짧아요 (' + String(key).length + '자 · 공백·줄바꿈 제거 후 ⚙ 관리자에서 다시 확인해 주세요).';
   }
 
   /* 서버 error 페이로드(400 · 401 · 429 · 404 등)를 구체적인 안내 문구로 바꾼다. */
@@ -364,7 +368,8 @@
       if (cb.onError) cb.onError('no_support', '이 브라우저에서는 실시간 음성 대화를 지원하지 않아요.');
       return;
     }
-    /* v4.2.1: 키를 먼저 정리·검사한다 — 공백·줄바꿈이 섞여도 자동으로 지우고, 형식 오류는 바로 안내. */
+    /* v4.2.2: 키를 먼저 정리한다 — 공백·줄바꿈·제로폭 문자는 자동으로 지우고,
+       빈 값·너무 짧은 값만 바로 안내. AIza… 접두어 여부는 막지 않고 서버가 판단한다. */
     const apiKey = normalizeApiKey(opts.apiKey);
     if (!apiKey) {
       if (cb.onError) cb.onError('no_key', '⚙ 관리자에서 Gemini 무료 API 키를 먼저 입력해 주세요.');

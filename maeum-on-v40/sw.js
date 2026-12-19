@@ -1,5 +1,5 @@
 /* 마음On 시니어 테이블 PWA — Service Worker (앱 껍데기 오프라인 캐시) */
-const CACHE_VERSION = 'maeum-on-pwa-v4.2.1-v421';
+const CACHE_VERSION = 'maeum-on-pwa-v4.2.2-v422';
 const APP_SHELL = [
   './audio-bridge.js',
   './media-devices.js',

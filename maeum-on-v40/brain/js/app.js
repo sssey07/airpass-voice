@@ -166,7 +166,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '🏬 마음On 프로 v4.2.1' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음On 프로 v4.2.2' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -191,7 +191,7 @@
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 <b>마음On 프로 v4.2.1</b> — 할머니비서 GPT Live 키 오류 분리·Gemini 무료 검색(Gemini Live 1) 복구·API 키 공백 자동 정리 · 🀄 고스톱 맞고는 <b>🤖 AI랑 하기</b> / <b>👥 친구랑 하기</b>(👁 가리기 · 📱 QR로 따로 보기) · 📡 무선 미러링 목록 열기(Android 앱 TV 목록 · PC Win+K 자동 실행 버튼) · 할머니비서 최신 사실 검색 강제 · 🎮📷 좌우 2분할 카메라 AR 게임 7종(세로형 카메라 + 큰 동작 시범 · 실시간 일치율 게이지 · 자세 맞추기 실루엣 · 얼굴/어깨/손바닥 목표 아이콘 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기) 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
+      notice.innerHTML = '🪙 <b>마음On 프로 v4.2.2</b> — 할머니비서 GPT Live turn_detection(server_vad) 수정 · Gemini 키 AIza… 접두어 차단 제거 · GPT Live 키 오류 분리·Gemini 무료 검색(Gemini Live 1) 복구·API 키 공백 자동 정리 · 🀄 고스톱 맞고는 <b>🤖 AI랑 하기</b> / <b>👥 친구랑 하기</b>(👁 가리기 · 📱 QR로 따로 보기) · 📡 무선 미러링 목록 열기(Android 앱 TV 목록 · PC Win+K 자동 실행 버튼) · 할머니비서 최신 사실 검색 강제 · 🎮📷 좌우 2분할 카메라 AR 게임 7종(세로형 카메라 + 큰 동작 시범 · 실시간 일치율 게이지 · 자세 맞추기 실루엣 · 얼굴/어깨/손바닥 목표 아이콘 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기) 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
     }
     updateTabCounts();
   }

@@ -758,7 +758,7 @@
       notes.push('API 키의 공백·줄바꿈을 자동으로 지웠어요.');
     }
     if (cleanOpenAI && !VoiceEngine.isOpenAIKeyFormat(cleanOpenAI)) notes.push('OpenAI 키 형식을 확인해 주세요(sk-…).');
-    if (cleanGemini && !VoiceEngine.isGeminiKeyFormat(cleanGemini)) notes.push('Gemini 키 형식을 확인해 주세요(AIza…).');
+    if (cleanGemini && !VoiceEngine.isGeminiKeyFormat(cleanGemini)) notes.push('Gemini 키가 너무 짧아요(' + cleanGemini.length + '자) — 다시 확인해 주세요.');
     showToast('관리자 설정을 저장했어요.' + (notes.length ? ' ' + notes.join(' ') : ''), notes.length ? 6500 : 3500);
   }
 

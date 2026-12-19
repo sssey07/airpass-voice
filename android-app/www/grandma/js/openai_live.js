@@ -2,6 +2,9 @@
    openai_live.js — OpenAI Realtime API (GPT Live) 실시간 양방향 음성 대화
    - 입력: 브라우저 마이크 -> 24kHz 16-bit PCM mono -> input_audio_buffer.append
    - 출력: 24kHz 16-bit PCM mono -> Web Audio API 큐 재생 (즉시 끼어들기 지원)
+   - v4.2.2: Realtime GA 스펙에 맞게 turn_detection 에 필수 type:'server_vad' 를 포함
+             (v4.2.1 의 { model:'server_vad' } 는 missing_required_parameter:
+              session.audio.input.turn_detection.type 오류를 냈다)
    ============================================================ */
 (function (global) {
   'use strict';
@@ -314,6 +317,40 @@
 
   let lastMint = { status: 0, message: '' };
 
+  /* ── v4.2.2: Realtime GA 세션 설정(turn_detection 포함) ─────────────────
+     OpenAI Realtime GA 스펙에서 turn_detection 은 type 필수('server_vad' | 'semantic_vad')다.
+     v4.2.1 은 { model: 'server_vad' } 로 보내 서버가
+     "Missing required parameter: 'session.audio.input.turn_detection.type'" 오류를 냈다. */
+  function buildTurnDetection() {
+    return {
+      type: 'server_vad',
+      threshold: 0.5,
+      prefix_padding_ms: 300,
+      silence_duration_ms: 500,
+      create_response: true,
+      interrupt_response: true
+    };
+  }
+
+  /* client_secrets(세션 생성)와 session.update 가 같은 설정을 쓰도록 한 곳에서 만든다. */
+  function buildSessionConfig() {
+    return {
+      type: 'realtime',
+      instructions: buildSystemPrompt(),
+      audio: {
+        input: {
+          format: { type: 'audio/pcm', rate: SAMPLE_RATE },
+          transcription: { model: 'gpt-4o-mini-transcribe' },
+          turn_detection: buildTurnDetection()
+        },
+        output: {
+          format: { type: 'audio/pcm', rate: SAMPLE_RATE },
+          voice: cbVoiceName || 'coral'
+        }
+      }
+    };
+  }
+
   function mintEphemeralOrKey(apiKey) {
     lastMint = { status: 0, message: '' };
     return global.fetch('https://api.openai.com/v1/realtime/client_secrets', {
@@ -322,7 +359,7 @@
         'Authorization': 'Bearer ' + apiKey,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ session: { type: 'realtime', model: 'gpt-realtime' } })
+      body: JSON.stringify({ session: Object.assign({ model: 'gpt-realtime' }, buildSessionConfig()) })
     }).then(function (r) {
       if (!r.ok) {
         lastMint.status = r.status || 0;
@@ -400,21 +437,7 @@
       if (msg.type === 'session.created') {
         socket.send(JSON.stringify({
           type: 'session.update',
-          session: {
-            type: 'realtime',
-            instructions: buildSystemPrompt(),
-            audio: {
-              input: {
-                format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-                transcription: { model: 'gpt-4o-mini-transcribe' },
-                turn_detection: { model: 'server_vad' }
-              },
-              output: {
-                format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-                voice: cbVoiceName || 'coral'
-              }
-            }
-          }
+          session: buildSessionConfig()
         }));
         return;
       }
@@ -582,6 +605,8 @@
     describeClose: describeClose,
     normalizeApiKey: normalizeApiKey,
     isOpenAIKeyFormat: isOpenAIKeyFormat,
-    buildSystemPrompt: buildSystemPrompt
+    buildSystemPrompt: buildSystemPrompt,
+    buildTurnDetection: buildTurnDetection,
+    buildSessionConfig: buildSessionConfig
   };
 })(window);
