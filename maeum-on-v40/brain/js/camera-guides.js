@@ -359,7 +359,7 @@
     return {
       update: function (now, view) {
         if (view.total) total = view.total;
-        if (view.idx != null && view.idx !== prevIdx) {
+        if (view.idx != null && view.idx >= 0 && view.idx !== prevIdx) {
           prevIdx = view.idx;
           art.innerHTML = poseArt(view.key || 'armsUp');
           art.setAttribute('data-pose', view.key || 'armsUp');
@@ -437,7 +437,7 @@
 
     return {
       update: function (now, view) {
-        if (view.idx != null && view.idx !== prevIdx) {
+        if (view.idx != null && view.idx >= 0 && view.idx !== prevIdx) {
           var first = prevIdx === -2;
           prevIdx = view.idx;
           prevHit = false;
