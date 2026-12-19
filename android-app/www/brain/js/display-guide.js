@@ -540,7 +540,7 @@
     return [
       wifiStep,
       { emoji: '📡', title: 'Windows: Win + K를 눌러요', desc: '키보드에서 [Win] 키와 [K] 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.<div class="dg-keys"><span class="dg-key">⊞ Win</span><span class="dg-plus">+</span><span class="dg-key">K</span></div>',
-        extra: [winKBtn, dualBtn, { label: '🔊 Win + K 안내 다시 듣기', act: 'cast', cls: '' }] },
+        extra: [winKBtn, dualBtn, { label: '🔊 Win + K 안내 다시 듣기', act: 'win-k-guide', cls: '' }] },
       { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: pickDesc, extra: [{ label: '📡 무선 디스플레이 창 바로 열기 (Win+K)', act: 'open-win-k', cls: 'big win-k' }] },
       missStep,
       doneStep
@@ -566,6 +566,8 @@
         handleCastAction();
       } else if (act === 'open-win-k') {
         openWirelessDisplayOnPC();
+      } else if (act === 'win-k-guide') {
+        say('키보드에서 윈도우 키와 K 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다. 또는 무선 디스플레이 창 바로 열기 버튼을 눌러 주세요.', true);
       } else if (act === 'dual') {
         var hid = ensureHostPeer();
         openDualWindow({ game: ui.opts.game, room: ui.opts.room, name: ui.opts.name, hostId: hid });
