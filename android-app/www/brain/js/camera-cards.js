@@ -237,6 +237,6 @@
     cardHtml: cardHtml,
     sectionHead: sectionHead,
     _ids: Object.keys(META_INFO),
-    _version: '4.3'
+    _version: '4.3.1'
   };
 })();

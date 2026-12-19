@@ -168,7 +168,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '🏬 마음On 프로 v4.3' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음On 프로 v4.3.1' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -193,7 +193,7 @@
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 <b>마음On 프로 v4.3</b> — 🎮📷 <b>카메라 운동 5종 전면 개편</b>: 💪 전신운동 2(<b>허리건강</b> 앉았다 일어서기 · <b>다리건강</b> 좌·우 무릎 추적) · 🙌 상반신운동 3(<b>목건강</b> 얼굴·목 좌우 왕복 · <b>덩실덩실 체조</b> 뽕짝 드럼 비트 박자 성공/실패 · <b>어깨튼튼</b> 좌·우 어깨 기준점 실루엣) · 점수·성공도 % · ⏹ 중간에 그만하기 · 📱 폰으로 보기 <b>MediaPipe 33관절 실시간 골격</b> + 원격 [▶ 시작하기]/[⏹ 중간에 그만하기] · TV 안내 배지 정리 · 하단 버튼 바 정리 · 할머니비서 GPT Live web_search · Gemini Live Blob 프레임 · 🀄 고스톱 맞고 AI/친구랑 · 📡 무선 미러링 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기. 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다.';
+      notice.innerHTML = '🪙 <b>마음On 프로 v4.3.1</b> — 🏬 마음온 백화점 <b>상품 상세 우측 하단 고정 플로팅 바</b>(← 뒤로가기 · 📋 주문내역 · ✕ 닫기, 스크롤해도 그대로) · 목록 상단 버튼 확대 · 🎮📷 <b>카메라 운동 5종 전면 개편</b>: 💪 전신운동 2(<b>허리건강</b> 앉았다 일어서기 · <b>다리건강</b> 좌·우 무릎 추적) · 🙌 상반신운동 3(<b>목건강</b> 얼굴·목 좌우 왕복 · <b>덩실덩실 체조</b> 뽕짝 드럼 비트 박자 성공/실패 · <b>어깨튼튼</b> 좌·우 어깨 기준점 실루엣) · 점수·성공도 % · ⏹ 중간에 그만하기 · 📱 폰으로 보기 <b>MediaPipe 33관절 실시간 골격</b> + 원격 [▶ 시작하기]/[⏹ 중간에 그만하기] · TV 안내 배지 정리 · 하단 버튼 바 정리 · 할머니비서 GPT Live web_search · Gemini Live Blob 프레임 · 🀄 고스톱 맞고 AI/친구랑 · 📡 무선 미러링 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기. 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다.';
     }
     updateTabCounts();
   }

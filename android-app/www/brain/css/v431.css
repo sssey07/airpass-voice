@@ -1,0 +1,142 @@
+/* ============================================================
+   v431.css — 마음On 프로 v4.3.1 🏬 마음온 백화점 버튼 UX 개선
+   ------------------------------------------------------------
+   1) 상품 목록 화면(view === 'shop'):
+      상단 [📋 주문내역] · [✕ 닫기] 는 기존 위치 그대로, 버튼 크기만 확대
+      (시니어 터치 친화 — 높이 56px+, 넓은 패딩, 굵은 글씨)
+      ※ 목록 화면에는 하단 플로팅 바를 띄우지 않는다.
+   2) 상품 상세 화면(view === 'detail'):
+      우측 하단 고정 플로팅 바 [← 뒤로가기] [📋 주문내역] [✕ 닫기]
+      — position: fixed, 스크롤과 무관하게 항상 같은 위치
+   3) 상세 화면 하단 여백:
+      맨 아래 카드·[주문하기 · 최종 결제] 버튼·하단 문구가
+      플로팅 바와 절대 겹치지 않도록 padding-bottom 확보
+   4) 상세 화면의 중복 버튼(상단 주문내역·닫기, 본문 백화점 상품 목록)은
+      shop.js 에서 렌더하지 않는다. (주문내역·PIN·관리자 화면은 기존 그대로)
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1) 상품 목록(및 주문내역·PIN·관리자) 상단 버튼 확대
+   ------------------------------------------------------------ */
+.shop-top .shop-top-btns .shop-btn.shop-btn-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(46px, 2.8rem, 72px);      /* 1920×1080: 56px */
+  padding: 0.55rem 1.35rem;
+  font-size: 1.18rem;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+  border-width: 3px;
+  border-radius: 0.95rem;
+  box-shadow: 0 3px 0 #cbd5e1;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.shop-top .shop-top-btns .shop-btn.shop-btn-top:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #cbd5e1;
+}
+.shop-top .shop-top-btns .shop-btn.shop-btn-top[data-action="orders"] {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+.shop-top .shop-top-btns .shop-btn.shop-btn-top[data-action="close"] {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
+/* ------------------------------------------------------------
+   2) 상품 상세 화면 — 우측 하단 고정 플로팅 바
+   ------------------------------------------------------------ */
+.shop-float-bar {
+  position: fixed;
+  right: max(20px, 1.1rem);                   /* 1920×1080: 22px */
+  bottom: max(20px, 1.1rem);
+  z-index: 640;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem;
+  background: rgba(255, 255, 255, 0.97);
+  border: 2px solid #cbd5e1;
+  border-radius: 1.25rem;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+}
+.shop-float-bar .shop-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: clamp(46px, 2.8rem, 72px);      /* 1920×1080: 56px */
+  padding: 0 1.45rem;
+  border-radius: 0.95rem;
+  border: 3px solid transparent;
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: -0.3px;
+  line-height: 1.1;
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.28);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.shop-float-bar .shop-fab:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.28);
+}
+.shop-float-bar .shop-fab.back {
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  border-color: #1e40af;
+}
+.shop-float-bar .shop-fab.orders {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  border-color: #b45309;
+}
+.shop-float-bar .shop-fab.close-btn {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  border-color: #991b1b;
+}
+
+/* ------------------------------------------------------------
+   3) 상세 화면 하단 여백 — 플로팅 바와 절대 겹치지 않게
+   (플로팅 바: 하단 22 + 높이 84 = 106px → 여유 42px 포함 148px)
+   ------------------------------------------------------------ */
+.shop-panel .shop-content.detail-view {
+  padding-bottom: 148px;
+}
+
+/* 상세 화면에서는 하단 코너 관리자 점이 플로팅 바 뒤에 가려지므로 숨김
+   (상단 ⚙ 버튼·제목 5회 터치로 관리자 진입은 그대로 유지) */
+.shop-panel.detail-view-panel .shop-corner-dot {
+  display: none;
+}
+
+/* ------------------------------------------------------------
+   4) 작은 화면(폰 가로 844×390 등, max-height 480px) 보정
+   ------------------------------------------------------------ */
+@media (max-height: 480px) {
+  .shop-top .shop-top-btns .shop-btn.shop-btn-top {
+    padding: 0.28rem 0.75rem;
+    font-size: 0.95rem;
+    border-radius: 0.7rem;
+  }
+  .shop-float-bar {
+    right: 10px;
+    bottom: 10px;
+    gap: 0.4rem;
+    padding: 0.35rem;
+    border-radius: 0.9rem;
+  }
+  .shop-float-bar .shop-fab {
+    padding: 0 0.8rem;
+    font-size: 0.9rem;
+    border-radius: 0.7rem;
+  }
+  .shop-panel .shop-content.detail-view {
+    padding-bottom: 92px;
+  }
+}

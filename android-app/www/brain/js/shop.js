@@ -1,4 +1,5 @@
 /* ============================================================
+   shop.js v4.3.1 — 🏬 마음온 백화점 (v4.3.1: 상품 목록 상단 [주문내역]·[✕ 닫기] 버튼 확대 · 상품 상세 우측 하단 고정 플로팅 바 [← 뒤로가기] [📋 주문내역] [✕ 닫기] · 하단 여백 확보)
    shop.js v4.1 — 🏬 마음온 백화점 (에어패스 제품 전체 + 나라장터 조달가 매칭 · 문의하기 · 포인트 지갑 · 할인 백화점 · 히든 관리자 백도어)
    - v4.1: 🏢 에어패스(AIRPASS) 공식 제품 전체(airpass-products.js)를 항상 맨 앞에 노출
      · 나라장터 종합쇼핑몰 물품식별번호·계약단가가 확인된 제품 → priceType 'g2b' (나라장터 조달가)
@@ -582,26 +583,40 @@
     var note = SAFE
       ? '<div class="shop-edition-note safe">🏬 <b>마음온 백화점</b> — 🌱 <b>활동 포인트</b>는 오늘의 건강체크(+500P)와 아이핏 9988 참여(+200P)로 쌓입니다. 🪙 고스톱·섯다·슬롯머신의 게임 코인은 재미·기록용이며 상품 할인에 사용할 수 없습니다.</div>'
       : '<div class="shop-edition-note proto">🏬 <b>마음온 백화점</b> — 🎮 고스톱·섯다·슬롯머신에서 딴 포인트와 건강 활동 참여 포인트가 함께 적립됩니다 (10P = 1원).</div>';
-    return '<div class="shop-top">' +
+    /* v4.3.1: 상세 화면은 우측 하단 플로팅 바([← 뒤로가기]·[📋 주문내역]·[✕ 닫기])로만 이동 → 상단 중복 버튼 숨김.
+       목록·주문내역·PIN·관리자 화면은 기존 상단 버튼 그대로(크기만 확대). */
+    var isDetail = (view === 'detail');
+    return '<div class="shop-top' + (isDetail ? ' detail-mode' : '') + '">' +
       '<div class="shop-title" data-action="title-tap">' + title + '</div>' +
       '<div class="shop-points-wrap"><span class="shop-points-label">' + (SAFE ? '보유 참여 포인트' : '보유 포인트') + '</span> <span id="shopPoints" class="shop-points">' + fmt(state.points) + ' P</span></div>' +
       '<div class="shop-top-btns">' +
-      '<button class="shop-btn ghost" data-action="orders">📋 주문내역</button>' +
-      '<button class="shop-btn ghost" data-action="close">✕ 닫기</button>' +
+      (isDetail ? '' :
+        '<button class="shop-btn ghost shop-btn-top" data-action="orders">📋 주문내역</button>' +
+        '<button class="shop-btn ghost shop-btn-top" data-action="close">✕ 닫기</button>') +
       '<button class="shop-admin-dot" data-action="admin-pin" title="상품관리">⚙</button>' +
       '</div></div>' +
       '<div class="shop-subbar"><span class="rate-note">10 포인트 = 1원</span>' + discountBannerHtml() + '</div>' + note;
   }
 
+  /* v4.3.1: 상품 상세 화면 우측 하단 고정 플로팅 바 — 스크롤과 무관하게 항상 같은 위치 */
+  function detailFloatBarHtml() {
+    return '<div class="shop-float-bar" id="shopFloatBar" role="toolbar" aria-label="상품 상세 빠른 메뉴">' +
+      '<button type="button" class="shop-fab back" data-action="back-shop">← 뒤로가기</button>' +
+      '<button type="button" class="shop-fab orders" data-action="orders">📋 주문내역</button>' +
+      '<button type="button" class="shop-fab close-btn" data-action="close">✕ 닫기</button>' +
+      '</div>';
+  }
+
   function render() {
     var ov = ensureOverlay();
-    var html = '<div class="shop-panel">';
+    var html = '<div class="shop-panel' + (view === 'detail' ? ' detail-view-panel' : '') + '">';
     if (view === 'shop') html += headerHtml() + shopBodyHtml();
     else if (view === 'detail') html += headerHtml() + detailBodyHtml();
     else if (view === 'orders') html += headerHtml() + ordersBodyHtml();
     else if (view === 'pin') html += headerHtml() + pinBodyHtml();
     else if (view === 'admin') html += headerHtml() + adminBodyHtml();
     html += '<div class="shop-corner-dot" data-action="admin-pin" title="상품관리"></div>';
+    if (view === 'detail') html += detailFloatBarHtml();
     html += '</div>';
     ov.innerHTML = html;
     if (view === 'detail') {
@@ -731,7 +746,7 @@
     var g2b = p.priceType === 'g2b';
     var ct = refreshShopContact();
     var h = '<div class="shop-content detail-view airpass-detail">';
-    h += '<div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 🏬 백화점 상품 목록</button></div>';
+    /* v4.3.1: 본문 [← 백화점 상품 목록] 제거 — 우측 하단 플로팅 바 [← 뒤로가기]로 이동 */
     h += '<div class="detail-card">' +
       '<div class="detail-img">' + productImgHtml(p, 'big') + '</div>' +
       '<div class="detail-info">' +
@@ -800,7 +815,7 @@
     var usedP = d * POINTS_PER_WON;
     var finalP = p.price - d;
     var h = '<div class="shop-content detail-view">';
-    h += '<div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 🏬 백화점 상품 목록</button></div>';
+    /* v4.3.1: 본문 [← 백화점 상품 목록] 제거 — 우측 하단 플로팅 바 [← 뒤로가기]로 이동 */
     if (lastOrder) {
       h += '<div class="order-success">' +
         '<div class="os-icon">✅</div>' +
@@ -1382,6 +1397,7 @@
     resetBusinessInfo: resetBizInfo,
     addProduct: addProduct, updateProduct: updateProduct, removeProduct: removeProduct, bulkAdd: bulkAdd,
     refreshHud: refreshHud,
+    _version: '4.3.1',
     _debug: function () { return { state: JSON.parse(JSON.stringify(state)), view: view, adminTab: adminTab, shopFilter: shopFilter, productCount: products.length, airpassCount: products.filter(isAirpass).length, contact: refreshShopContact(), biz: JSON.parse(JSON.stringify(bizInfo)), edition: window.MAEUM_EDITION || 'proto' }; }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshHud);

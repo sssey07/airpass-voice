@@ -841,6 +841,6 @@
     poseArt: poseArt,
     palmSvg: function () { return PALM_SVG; },
     targetLayerHtml: targetLayerHtml,
-    _version: '4.3'
+    _version: '4.3.1'
   };
 })();
