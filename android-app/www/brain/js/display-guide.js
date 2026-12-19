@@ -1,5 +1,5 @@
 /* ============================================================
-   display-guide.js — 마음On v4.0 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터
+   display-guide.js — 마음On v4.0.1 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터
    ------------------------------------------------------------
    · 카메라 AR 게임 화면의 [📺 HDMI 연결 안내] [📡 무선 미러링] [📱 폰으로 보기(QR)]
      버튼이 여는 단계별 큰 글씨 카드 + TTS 큐 한 단계씩 음성 안내
@@ -177,10 +177,36 @@
   function setStreamProvider(fn) { host.streamProvider = fn; }
 
   /* ---------- QR 주소 (같은 망 URL 파라미터 포함) ---------- */
-  function buildMirrorUrl(opts, hostId) {
-    var url;
-    try { url = new URL('mirror.html', location.href); } catch (e) { url = null; }
-    if (!url) return 'mirror.html?game=' + encodeURIComponent(opts.game || '');
+  var GH_MIRROR_ORIGIN = 'https://sssey07.github.io';
+  var GH_MIRROR_PATH = '/airpass-voice/maeum-on-v40/brain/mirror.html';
+  var GH_MIRROR_URL = GH_MIRROR_ORIGIN + GH_MIRROR_PATH;
+
+  /* v4.0.1: Android APK(Capacitor)는 https://localhost 로 로컬 번들을 띄운다.
+     그 QR 을 폰 카메라로 찍으면 폰의 localhost 로 열려 "사이트에 접근할 수 없음" 이 된다.
+     → Capacitor 네이티브 앱 · https://localhost · 로컬 호스트 주소에서는 항상 공개 GitHub Pages 주소를 쓴다. */
+  function isCapacitorApp() {
+    try {
+      var c = window.Capacitor;
+      if (c) {
+        if (typeof c.isNativePlatform === 'function' && c.isNativePlatform()) return true;
+        if (typeof c.getPlatform === 'function' && c.getPlatform() !== 'web') return true;
+        if (c.Plugins && Object.keys(c.Plugins).length) return true;
+      }
+      if (window.androidBridge) return true;
+    } catch (e) {}
+    return false;
+  }
+  function isLocalHostName(hn) {
+    hn = String(hn || '').trim().toLowerCase();
+    return !hn || hn === 'localhost' || hn === '127.0.0.1' || hn === '0.0.0.0' || hn === '::1' || hn === '[::1]' || hn === '::ffff:127.0.0.1';
+  }
+  function isLanHostName(hn) {
+    return /^(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/.test(String(hn || '').trim());
+  }
+  function mustUsePublicMirror() {
+    return isCapacitorApp() || (/^https:$/i.test(location.protocol) && isLocalHostName(location.hostname));
+  }
+  function fillMirrorUrl(url, opts, hostId) {
     url.search = '';
     url.searchParams.set('game', opts.game || '');
     if (opts.room) url.searchParams.set('room', opts.room);
@@ -189,11 +215,25 @@
     if (opts.name) url.searchParams.set('name', opts.name);
     return url.href;
   }
+  function buildRelativeMirrorUrl(opts, hostId) {
+    var url;
+    try { url = new URL('mirror.html', location.href); } catch (e) { url = null; }
+    if (!url) return 'mirror.html?game=' + encodeURIComponent(opts.game || '');
+    return fillMirrorUrl(url, opts, hostId);
+  }
+  function buildPublicMirrorUrl(opts, hostId) {
+    try { return fillMirrorUrl(new URL(GH_MIRROR_URL), opts, hostId); }
+    catch (e) { return GH_MIRROR_URL + '?game=' + encodeURIComponent(opts.game || ''); }
+  }
+  function buildMirrorUrl(opts, hostId) {
+    if (mustUsePublicMirror()) return buildPublicMirrorUrl(opts, hostId);
+    return buildRelativeMirrorUrl(opts, hostId);
+  }
 
   /* localhost 로 열었으면 같은 Wi-Fi 폰이 접속할 수 있게 LAN IP 를 찾아 준다 */
   function resolveLanBase(cb) {
     var hn = location.hostname;
-    if (hn && !/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(hn)) { cb(location.origin); return; }
+    if (hn && !/^(localhost|127\.0\.0\.1|\[?::1\]?|0\.0\.0\.0)$/.test(hn)) { cb(location.origin); return; }
     var called = false;
     function done(origin) { if (called) return; called = true; cb(origin); }
     try {
@@ -208,8 +248,6 @@
       setTimeout(function () { try { pc.close(); } catch (e3) {} done(location.origin); }, 1600);
     } catch (e) { done(location.origin); }
   }
-  var GH_MIRROR_ORIGIN = 'https://sssey07.github.io';
-  var GH_MIRROR_PATH = '/airpass-voice/maeum-on-v40/brain/mirror.html';
   function swapOrigin(url, originStr, pathOverride) {
     try {
       var u = new URL(url), o = new URL(originStr);
@@ -224,23 +262,23 @@
       return fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }).catch(function () { return false; });
     } catch (e) { return Promise.resolve(false); }
   }
-  /* QR 주소 결정:
-     1) 페이지가 이미 LAN 주소면 그대로
-     2) localhost 면 같은 Wi-Fi LAN IP 로 바꿔 보고, 그 주소로 서버(/health)에 닿으면 LAN 주소 사용
-        (PC web_server 를 --host 0.0.0.0 으로 열었을 때)
-     3) 서버가 127.0.0.1 전용이라 폰이 못 닿으면 → GitHub Pages 의 같은 mirror.html 사용
-     4) 둘 다 안 되면(오프라인 테스트 등) → 현재 주소 그대로 */
+  /* QR 주소 결정 (v4.0.1):
+     1) Capacitor 네이티브 앱(Android APK = https://localhost) 또는 https://localhost → 무조건 공개 GitHub Pages mirror.html
+     2) 페이지가 진짜 LAN IP(192.168.x / 10.x / 172.16~31.x)나 공개 주소(GitHub Pages)면 그대로
+     3) PC 브라우저에서 http://localhost 로 열었을 때만 같은 Wi-Fi LAN IP 를 찾아 보고,
+        그 주소의 PC 서버(/health)에 실제로 닿을 때만 LAN 주소 사용 (PC web_server --host 0.0.0.0)
+     4) 그 밖(127.0.0.1 전용 서버·오프라인 등)은 공개 GitHub Pages 주소 — localhost 는 절대 넣지 않는다 */
   function buildMirrorUrlWithLan(opts, hostId, cb) {
-    var localUrl = buildMirrorUrl(opts, hostId);
     var hn = location.hostname || '';
-    if (!/^(localhost|127\.0\.0\.1|::1)$/.test(hn)) { cb(localUrl); return; }
+    var publicUrl = buildPublicMirrorUrl(opts, hostId);
+    if (mustUsePublicMirror()) { cb(publicUrl); return; }
+    if (!isLocalHostName(hn)) { cb(buildMirrorUrl(opts, hostId)); return; }
     resolveLanBase(function (origin) {
-      var lanUrl = swapOrigin(localUrl, origin);
-      if (lanUrl === localUrl) { cb(localUrl); return; }
+      var lanHost = '';
+      try { lanHost = new URL(origin).hostname; } catch (e) {}
+      if (!isLanHostName(lanHost)) { cb(publicUrl); return; }
       reachable(origin + '/health').then(function (okLan) {
-        if (okLan) { cb(lanUrl); return; }
-        var ghUrl = swapOrigin(localUrl, GH_MIRROR_ORIGIN, GH_MIRROR_PATH);
-        reachable(ghUrl).then(function (okGh) { cb(okGh ? ghUrl : localUrl); });
+        cb(okLan ? swapOrigin(publicUrl, origin, '/brain/mirror.html') : publicUrl);
       });
     });
   }

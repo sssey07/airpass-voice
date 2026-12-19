@@ -1,6 +1,6 @@
 {
   "name": "maeum-on-android",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "private": true,
   "description": "마음On 안드로이드 앱 (Capacitor 6 · USB-C IR 동글 네이티브 플러그인 UsbIr · Ocrustar/Tiqiaa)",
   "scripts": {

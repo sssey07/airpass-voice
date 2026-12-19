@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var OFFICIAL_BASE = 'https://sssey07.github.io/airpass-voice/maeum-on-online/';
+  var OFFICIAL_BASE = 'https://sssey07.github.io/airpass-voice/maeum-on-v40/';
   var PEER_PREFIX = 'maeumon29-';
   var ICE = {
     iceServers: [
@@ -24,11 +24,35 @@
 
   function hasPeer() { return typeof window.Peer === 'function'; }
 
+  /* v4.0.1: Android APK(Capacitor)는 https://localhost 로 로컬 번들을 띄운다.
+     그 주소로 QR 링크를 만들면 폰 카메라에서 폰의 localhost 로 열려 접속할 수 없다.
+     → Capacitor 네이티브 앱 · localhost/127.0.0.1/::1/0.0.0.0 · https://localhost 에서는 항상 공개 GitHub Pages 주소 사용 */
+  function isCapacitorApp() {
+    try {
+      var c = window.Capacitor;
+      if (c) {
+        if (typeof c.isNativePlatform === 'function' && c.isNativePlatform()) return true;
+        if (typeof c.getPlatform === 'function' && c.getPlatform() !== 'web') return true;
+        if (c.Plugins && Object.keys(c.Plugins).length) return true;
+      }
+      if (window.androidBridge) return true;
+    } catch (e) {}
+    return false;
+  }
+  function isLocalHostName(hn) {
+    hn = String(hn || '').trim().toLowerCase();
+    return !hn || hn === 'localhost' || hn === '127.0.0.1' || hn === '0.0.0.0' || hn === '::1' || hn === '[::1]' || hn === '::ffff:127.0.0.1';
+  }
+
   /* 앱이 배포된 기본 주소 (QR 링크용). APK(localhost) 안에서는 공식 GitHub Pages 주소 사용 */
   function baseUrl() {
     try {
       var l = window.location;
-      if (/^https?:$/.test(l.protocol) && !/^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/.test(l.hostname)) {
+      if (isCapacitorApp() || isLocalHostName(l.hostname) || /^https:$/i.test(l.protocol) && /localhost/i.test(String(l.hostname || ''))) {
+        return OFFICIAL_BASE;
+      }
+      if (/^https?:$/.test(l.protocol)) {
+        /* 진짜 LAN IP(192.168.x / 10.x / 172.16~31.x) 또는 공개 GitHub Pages 등 도달 가능한 주소면 그 주소 사용 */
         var p = l.pathname || '/';
         var i = p.indexOf('/brain/');
         if (i >= 0) return l.origin + p.slice(0, i + 1);

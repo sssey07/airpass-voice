@@ -1801,6 +1801,6 @@
     getPoseSource: function () { return MP_SOURCE; },
     _live: function () { return LIVE; },
     _internals: { poseFeatures: poseFeatures, createMode: createMode, holdGate: holdGate, thr: thr, accuracyPct: accuracyPct, drawSkeleton: drawSkeleton, SCOPE: SCOPE },
-    _version: '4.0-pro'
+    _version: '4.0.1-pro'
   };
 })();
