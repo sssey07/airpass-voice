@@ -658,7 +658,8 @@
         var prev = null;
         for (var i = sd0.hist.length - 1; i >= 0; i--) { if (now - sd0.hist[i].t >= 180) { prev = sd0.hist[i].x; break; } }
         var moved = prev != null ? (sd0.estX - prev) : d;
-        var dirOk = (d < 0) ? (moved <= -sideTh * 0.45) : (moved >= sideTh * 0.45);
+        /* 방향 벡터 검증: 몸이 옮겨 간 '방향'이 실제와 같은가 (반대 방향·제자리 떨림은 불인정) */
+        var dirOk = (d < 0) ? (moved <= -sideTh * 0.15) : (moved >= sideTh * 0.15);
         if (sideSt.phase === 'center') {
           if (energOk && absd >= sideTh && dirOk && now - sd0.lastAt >= thr(280, 720)) {
             if (!sideSt.candAt) sideSt.candAt = now;
@@ -1799,6 +1800,7 @@
     SCOPE: SCOPE,
     getPoseSource: function () { return MP_SOURCE; },
     _live: function () { return LIVE; },
+    _internals: { poseFeatures: poseFeatures, createMode: createMode, holdGate: holdGate, thr: thr, accuracyPct: accuracyPct, drawSkeleton: drawSkeleton, SCOPE: SCOPE },
     _version: '4.0-pro'
   };
 })();

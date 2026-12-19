@@ -208,18 +208,40 @@
       setTimeout(function () { try { pc.close(); } catch (e3) {} done(location.origin); }, 1600);
     } catch (e) { done(location.origin); }
   }
+  var GH_MIRROR_ORIGIN = 'https://sssey07.github.io';
+  var GH_MIRROR_PATH = '/airpass-voice/maeum-on-v40/brain/mirror.html';
+  function swapOrigin(url, originStr, pathOverride) {
+    try {
+      var u = new URL(url), o = new URL(originStr);
+      u.protocol = o.protocol; u.hostname = o.hostname; u.port = o.port;
+      if (pathOverride) u.pathname = pathOverride;
+      return u.href;
+    } catch (e) { return url; }
+  }
+  function reachable(url) {
+    try {
+      if (typeof fetch !== 'function') return Promise.resolve(false);
+      return fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }).catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  /* QR 주소 결정:
+     1) 페이지가 이미 LAN 주소면 그대로
+     2) localhost 면 같은 Wi-Fi LAN IP 로 바꿔 보고, 그 주소로 서버(/health)에 닿으면 LAN 주소 사용
+        (PC web_server 를 --host 0.0.0.0 으로 열었을 때)
+     3) 서버가 127.0.0.1 전용이라 폰이 못 닿으면 → GitHub Pages 의 같은 mirror.html 사용
+     4) 둘 다 안 되면(오프라인 테스트 등) → 현재 주소 그대로 */
   function buildMirrorUrlWithLan(opts, hostId, cb) {
+    var localUrl = buildMirrorUrl(opts, hostId);
+    var hn = location.hostname || '';
+    if (!/^(localhost|127\.0\.0\.1|::1)$/.test(hn)) { cb(localUrl); return; }
     resolveLanBase(function (origin) {
-      var url = buildMirrorUrl(opts, hostId);
-      try {
-        var u = new URL(url);
-        if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
-          var o = new URL(origin);
-          u.protocol = o.protocol; u.hostname = o.hostname; u.port = o.port;
-          url = u.href;
-        }
-      } catch (e) {}
-      cb(url);
+      var lanUrl = swapOrigin(localUrl, origin);
+      if (lanUrl === localUrl) { cb(localUrl); return; }
+      reachable(origin + '/health').then(function (okLan) {
+        if (okLan) { cb(lanUrl); return; }
+        var ghUrl = swapOrigin(localUrl, GH_MIRROR_ORIGIN, GH_MIRROR_PATH);
+        reachable(ghUrl).then(function (okGh) { cb(okGh ? ghUrl : localUrl); });
+      });
     });
   }
 
