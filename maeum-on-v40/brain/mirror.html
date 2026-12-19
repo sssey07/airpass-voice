@@ -3,49 +3,89 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#071224" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="마음On 폰 보조 모니터" />
-  <title>마음On 프로 — 폰 보조 모니터</title>
+  <title>마음On 프로 v4.3 — 폰으로 보기 (MediaPipe 골격 · 원격 시작/중단)</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; background: #0b1220; color: #f8fafc; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
-    #mApp { position: fixed; inset: 0; display: flex; flex-direction: column; }
-    .m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: rgba(15, 23, 42, .92); border-bottom: 2px solid rgba(34, 211, 238, .35); }
-    .m-brand { font-size: clamp(13px, 2.2vh, 22px); font-weight: 900; letter-spacing: -.3px; color: #67e8f9; }
-    .m-conn { font-size: clamp(11px, 1.8vh, 18px); font-weight: 800; border-radius: 999px; padding: 4px 12px; background: #334155; color: #cbd5e1; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: #071224; color: #f8fafc; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
+    #mApp { position: fixed; inset: 0; display: flex; flex-direction: column; background: radial-gradient(circle at 50% 30%, #10254a 0%, #071224 70%); }
+    .m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 12px 6px; background: rgba(7, 18, 36, .92); border-bottom: 2px solid rgba(34, 211, 238, .35); flex-shrink: 0; }
+    .m-brand { font-size: clamp(12px, 2.1vh, 20px); font-weight: 900; letter-spacing: -.3px; color: #67e8f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+    .m-top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 0; }
+    .m-chipbtn { border: 1.5px solid rgba(103, 232, 249, .65); background: rgba(8, 47, 73, .8); color: #a5f3fc; border-radius: 999px; padding: 4px 10px; font-size: clamp(10px, 1.6vh, 15px); font-weight: 900; cursor: pointer; white-space: nowrap; }
+    .m-chipbtn.on { background: #0e7490; color: #fff; }
+    .m-conn { font-size: clamp(10px, 1.7vh, 16px); font-weight: 800; border-radius: 999px; padding: 4px 10px; background: #334155; color: #cbd5e1; white-space: nowrap; }
     .m-conn.on { background: #166534; color: #dcfce7; }
     .m-conn.err { background: #7f1d1d; color: #fee2e2; }
-    .m-main { flex: 1; position: relative; overflow: hidden; }
+    .m-main { flex: 1; position: relative; overflow: hidden; min-height: 0; }
     #mVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: .55; }
     #mCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .m-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
-    .m-headline { padding: 10px 14px 0; text-align: center; }
-    .m-name { font-size: clamp(18px, 3.4vh, 34px); font-weight: 900; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
-    .m-state { display: inline-block; margin-top: 4px; font-size: clamp(14px, 2.4vh, 24px); font-weight: 900; color: #0b1220; background: #fde047; border-radius: 999px; padding: 3px 16px; }
+    .m-headline { padding: 6px 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .m-name { font-size: clamp(16px, 3.1vh, 30px); font-weight: 900; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-state { font-size: clamp(12px, 2.1vh, 20px); font-weight: 900; color: #0b1220; background: #fde047; border-radius: 999px; padding: 2px 12px; white-space: nowrap; }
     .m-state:empty { display: none; }
-    .m-countwrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-    #mCount { font-size: clamp(96px, 30vh, 300px); font-weight: 900; line-height: .95; color: #fef08a; text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 36px rgba(250, 204, 21, .55); letter-spacing: -4px; }
+    /* 점수 · 성공도 % · 남은 시간 — 상시 크게 */
+    .m-stats { display: flex; gap: 6px; padding: 6px 10px 0; }
+    .m-stat { flex: 1; background: rgba(7, 18, 36, .78); border: 2px solid rgba(103, 232, 249, .45); border-radius: 12px; padding: 4px 8px 6px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; min-width: 0; }
+    .m-stat .lab { font-size: clamp(10px, 1.6vh, 14px); font-weight: 800; color: #94a3b8; }
+    .m-stat b { font-size: clamp(18px, 4.2vh, 40px); font-weight: 900; color: #fff; letter-spacing: -1px; white-space: nowrap; }
+    .m-stat.time b { color: #fde047; }
+    .m-stat.score b { color: #86efac; }
+    .m-stat.succ b { color: #67e8f9; }
+    .m-stat.succ.is-high b { color: #4ade80; }
+    .m-succbar { width: 100%; height: clamp(4px, .9vh, 8px); background: rgba(255,255,255,.18); border-radius: 999px; overflow: hidden; margin-top: 2px; }
+    .m-succbar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #22d3ee, #4ade80); border-radius: 999px; transition: width .15s linear; }
+    .m-countwrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+    #mCount { font-size: clamp(64px, 18vh, 200px); font-weight: 900; line-height: .9; color: #fef08a; text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 36px rgba(250, 204, 21, .55); letter-spacing: -4px; }
     #mCount.pop { animation: mPop .38s ease-out; }
     @keyframes mPop { 0% { transform: scale(1.35); color: #86efac; } 100% { transform: scale(1); } }
-    #mUnit { font-size: clamp(18px, 3.2vh, 32px); font-weight: 900; color: #a5f3fc; }
-    .m-msg { min-height: 1.2em; padding: 4px 16px 12px; text-align: center; font-size: clamp(17px, 3vh, 30px); font-weight: 900; color: #f8fafc; line-height: 1.35; text-shadow: 0 2px 6px rgba(0,0,0,.9); word-break: keep-all; }
-    .m-guide { padding: 6px 14px 10px; text-align: center; font-size: clamp(16px, 2.7vh, 28px); font-weight: 900; color: #fde68a; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
-    .m-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 20px; background: rgba(11, 18, 32, .9); }
-    .m-idle .em { font-size: clamp(60px, 16vh, 160px); line-height: 1; animation: mBob 1.4s ease-in-out infinite; }
+    #mUnit { font-size: clamp(15px, 2.7vh, 28px); font-weight: 900; color: #a5f3fc; text-shadow: 0 2px 6px rgba(0,0,0,.8); }
+    .m-msg { min-height: 1.15em; padding: 2px 14px 4px; text-align: center; font-size: clamp(15px, 2.6vh, 28px); font-weight: 900; color: #f8fafc; line-height: 1.3; text-shadow: 0 2px 6px rgba(0,0,0,.95); word-break: keep-all; }
+    .m-guide { padding: 0 14px 6px; text-align: center; font-size: clamp(13px, 2.3vh, 24px); font-weight: 900; color: #fde68a; text-shadow: 0 2px 6px rgba(0,0,0,.95); }
+    .m-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 18px; background: rgba(7, 18, 36, .92); }
+    .m-idle .em { font-size: clamp(48px, 13vh, 120px); line-height: 1; animation: mBob 1.4s ease-in-out infinite; }
     @keyframes mBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-    .m-idle .t1 { font-size: clamp(22px, 4.6vh, 44px); font-weight: 900; color: #fff; }
-    .m-idle .t2 { font-size: clamp(17px, 3vh, 30px); font-weight: 800; color: #7dd3fc; line-height: 1.45; }
-    .m-idle .t3 { font-size: clamp(14px, 2.2vh, 22px); font-weight: 700; color: #94a3b8; }
+    .m-idle .t1 { font-size: clamp(20px, 4vh, 38px); font-weight: 900; color: #fff; }
+    .m-idle .t2 { font-size: clamp(15px, 2.6vh, 26px); font-weight: 800; color: #7dd3fc; line-height: 1.45; word-break: keep-all; }
+    .m-idle .t3 { font-size: clamp(12px, 2vh, 18px); font-weight: 700; color: #94a3b8; }
     .m-hidden { display: none !important; }
+    /* 하단 초대형 원격 제어 버튼 */
+    .m-controls { flex-shrink: 0; display: flex; gap: 8px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: rgba(7, 18, 36, .96); border-top: 2px solid rgba(34, 211, 238, .35); }
+    .m-big { flex: 1; border: 0; border-radius: 18px; font-family: inherit; font-weight: 900; cursor: pointer; padding: clamp(12px, 2.6vh, 26px) 8px; font-size: clamp(19px, 4.4vh, 40px); letter-spacing: -1px; color: #fff; touch-action: manipulation; }
+    .m-big:active { transform: translateY(2px); }
+    .m-big.start { background: linear-gradient(180deg, #22c55e, #16a34a); box-shadow: 0 5px 0 #14532d; }
+    .m-big.stop { background: linear-gradient(180deg, #f43f5e, #dc2626); box-shadow: 0 5px 0 #7f1d1d; }
+    .m-big.restart { background: linear-gradient(180deg, #f59e0b, #d97706); box-shadow: 0 5px 0 #92400e; }
+    .m-big[disabled] { opacity: .45; filter: grayscale(.5); }
+    .m-toast { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); background: rgba(15, 23, 42, .92); border: 2px solid #67e8f9; color: #fff; font-weight: 900; font-size: clamp(13px, 2.2vh, 18px); padding: 6px 14px; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+    .m-toast.show { opacity: 1; }
+    @media (orientation: landscape) and (max-height: 480px) {
+      .m-stats { padding-top: 3px; gap: 4px; }
+      .m-stat { padding: 2px 6px 3px; border-radius: 9px; }
+      .m-stat b { font-size: 1.25rem; }
+      .m-stat .lab { font-size: .62rem; }
+      .m-countwrap { flex-direction: row; justify-content: center; align-items: baseline; gap: 10px; }
+      #mCount { font-size: clamp(56px, 30vh, 130px); }
+      .m-msg { font-size: .95rem; padding-bottom: 1px; }
+      .m-guide { font-size: .82rem; padding-bottom: 3px; }
+      .m-big { padding: 8px 6px; font-size: 1.2rem; border-radius: 13px; }
+      .m-controls { padding: 5px 8px max(6px, env(safe-area-inset-bottom)); gap: 6px; }
+      .m-top { padding-top: 3px; padding-bottom: 3px; }
+    }
   </style>
 </head>
 <body>
   <div id="mApp">
     <div class="m-top">
-      <span class="m-brand">📱 마음On 프로 · 폰 보조 모니터</span>
-      <span id="mConn" class="m-conn">연결 준비 중…</span>
+      <span class="m-brand">📱 마음On · 폰으로 보기</span>
+      <div class="m-top-right">
+        <button type="button" id="mPhoneCamBtn" class="m-chipbtn" title="내 폰 카메라를 배경으로 켜기">📷 폰 카메라</button>
+        <span id="mConn" class="m-conn">연결 준비 중…</span>
+      </div>
     </div>
     <div class="m-main">
       <video id="mVideo" class="m-hidden" autoplay playsinline muted></video>
@@ -54,6 +94,11 @@
         <div class="m-headline">
           <div id="mName" class="m-name">마음On 프로</div>
           <div id="mState" class="m-state"></div>
+        </div>
+        <div class="m-stats">
+          <div class="m-stat time"><span class="lab">남은 시간</span><b id="mTime">--:--</b></div>
+          <div class="m-stat score"><span class="lab">점수</span><b id="mScore">0점</b></div>
+          <div class="m-stat succ" id="mSuccBox"><span class="lab">성공도</span><b id="mSucc">0%</b><div class="m-succbar"><i id="mSuccFill"></i></div></div>
         </div>
         <div class="m-countwrap">
           <div id="mCount">0</div>
@@ -66,8 +111,14 @@
         <div class="em" id="mIdleEmoji">🧘</div>
         <div class="t1" id="mIdleTitle">테이블 화면과 연결하고 있어요</div>
         <div class="t2" id="mIdleDesc">테이블에서 [📱 폰으로 보기(QR)]를 다시 열면 자동으로 연결됩니다.</div>
-        <div class="t3">연결되면 내 자세와 점수가 이 화면에 크게 나와요.</div>
+        <div class="t3">연결되면 내 자세(MediaPipe 33관절)와 점수·성공도가 이 화면에 크게 나와요.</div>
       </div>
+      <div id="mToast" class="m-toast"></div>
+    </div>
+    <div class="m-controls">
+      <button type="button" id="mStartBtn" class="m-big start">▶ 시작하기</button>
+      <button type="button" id="mStopBtn" class="m-big stop m-hidden">⏹ 중간에 그만하기</button>
+      <button type="button" id="mRestartBtn" class="m-big restart m-hidden">↻ 다시 하기</button>
     </div>
   </div>
   <script src="js/data.js"></script>

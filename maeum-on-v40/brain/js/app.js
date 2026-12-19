@@ -71,7 +71,7 @@
       var gi = window.CameraPose;
       var total = (gi && gi.metaList) ? gi.metaList().length : 0;
       var pct = (window.CamAdmin && window.CamAdmin.getPct) ? window.CamAdmin.getPct() : ((gi && gi.getAccuracyPct) ? gi.getAccuracyPct() : 80);
-      sf.innerHTML = '<span class="chip active">🎮 카메라 AR 게임 ' + total + '종 — 몸만 보여 주세요!</span>' +
+      sf.innerHTML = '<span class="chip active">🎮 카메라 운동 ' + total + '종 — 💪 전신운동 2 · 🙌 상반신운동 3</span>' +
         '<button type="button" class="chip cam-admin-gear" id="camAdminGearBtn" title="PIN 1234 · 판정 정확도 0~100% (기본 80%)">⚙ 판정 관리자 · 판정 기준 ' + pct + '%</button>';
       var gear = document.getElementById('camAdminGearBtn');
       if (gear) gear.addEventListener('click', function () {
@@ -118,6 +118,8 @@
 
   function cardHtml(c) {
     if (c.special) return specialCardHtml(c);
+    /* v4.3: 카메라 운동 5종 — 피비서 취향 커스텀 SVG 일러스트 카드 */
+    if (c.camArt && window.CameraCards && window.CameraCards.info(c.id)) return window.CameraCards.cardHtml(c);
     var color = A.colorOf(c);
     var thumb = (c.thumbs && c.thumbs[0]) ? 'assets/thumbs/' + esc(c.thumbs[0]) : '';
     var mainChip = (c.cgs && c.cgs.length) ? '<span class="cc-chip main" style="--ac:' + color + '">' + esc(c.cgs[0]) + '</span>' : '';
@@ -166,7 +168,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '🏬 마음On 프로 v4.2.3' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음On 프로 v4.3' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -178,7 +180,7 @@
       if (sp) sp.style.display = 'none';
       if (notice) {
         notice.className = 'zone-notice';
-        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 · 🎮📷 카메라 AR 게임 7종(앉았다 일어서기·제자리 걷기·음악체조·체조·육상 걷기·사이드스텝·멀리뛰기 — 좌식 상반신 2종 지원) — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
+        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 · 🎮📷 <b>카메라 운동 5종</b> — 💪 전신운동 2(<b>허리건강</b>·<b>다리건강</b>) · 🙌 상반신운동 3(<b>목건강</b>·<b>덩실덩실 체조</b>·<b>어깨튼튼</b>) · 점수·성공도 % · ⏹ 중간에 그만하기 · 📱 폰으로 보기(MediaPipe 골격·원격 시작/중단) — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
       }
     } else if (state.zone === 'playzone') {
       if (brand) brand.innerHTML = '🎮 도전 리얼 플레이존 <span class="brand-sub">고스톱 · 섯다 · 슬롯머신</span>';
@@ -191,7 +193,7 @@
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 <b>마음On 프로 v4.2.3</b> — 할머니비서 GPT Live web_search 도구 연결(Realtime 함수 도구 → Responses API 웹검색 → 실제 최신 답변) · Gemini Live 바이너리(Blob) 프레임 처리로 연결 복구 · Live 실패 시 실제 오류 코드·사유 표시(한도 429·키 401·모델 404) · GPT Live 키 오류 분리·Gemini 무료 검색(Gemini Live 1) 복구·API 키 공백 자동 정리 · 🀄 고스톱 맞고는 <b>🤖 AI랑 하기</b> / <b>👥 친구랑 하기</b>(👁 가리기 · 📱 QR로 따로 보기) · 📡 무선 미러링 목록 열기(Android 앱 TV 목록 · PC Win+K 자동 실행 버튼) · 할머니비서 최신 사실 검색 강제 · 🎮📷 좌우 2분할 카메라 AR 게임 7종(세로형 카메라 + 큰 동작 시범 · 실시간 일치율 게이지 · 자세 맞추기 실루엣 · 얼굴/어깨/손바닥 목표 아이콘 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기) 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
+      notice.innerHTML = '🪙 <b>마음On 프로 v4.3</b> — 🎮📷 <b>카메라 운동 5종 전면 개편</b>: 💪 전신운동 2(<b>허리건강</b> 앉았다 일어서기 · <b>다리건강</b> 좌·우 무릎 추적) · 🙌 상반신운동 3(<b>목건강</b> 얼굴·목 좌우 왕복 · <b>덩실덩실 체조</b> 뽕짝 드럼 비트 박자 성공/실패 · <b>어깨튼튼</b> 좌·우 어깨 기준점 실루엣) · 점수·성공도 % · ⏹ 중간에 그만하기 · 📱 폰으로 보기 <b>MediaPipe 33관절 실시간 골격</b> + 원격 [▶ 시작하기]/[⏹ 중간에 그만하기] · TV 안내 배지 정리 · 하단 버튼 바 정리 · 할머니비서 GPT Live web_search · Gemini Live Blob 프레임 · 🀄 고스톱 맞고 AI/친구랑 · 📡 무선 미러링 · 오프라인 AI 자세 인식 내장 · 판정 기준 0~100% 관리자 설정 · 📴 미러링 끄기. 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다.';
     }
     updateTabCounts();
   }
@@ -209,6 +211,7 @@
 
   function renderList() {
     var lv = document.getElementById('listView');
+    if (lv) lv.className = 'list-view tab-' + state.tab;
     if (state.tab === 'measure') { renderMeasure(lv); return; }
     var list = zoneContents().filter(function (c) {
       if (state.tab === 'camera') {
@@ -222,14 +225,34 @@
       return true;
     });
     var html = (state.zone === 'playzone') ? playzoneBannerHtml() : '';
-    html += list.map(cardHtml).join('');
+    if (state.tab === 'camera') {
+      /* v4.3: 💪 전신운동 (2) · 🙌 상반신운동 (3) 섹션으로 나눠 표시 */
+      var full = list.filter(function (c) { return (c.camGroup || 'upper') === 'full'; });
+      var upper = list.filter(function (c) { return (c.camGroup || 'upper') === 'upper'; });
+      if (full.length) html += CameraCardsSection('full', full);
+      if (upper.length) html += CameraCardsSection('upper', upper);
+    } else {
+      html += list.map(cardHtml).join('');
+    }
     lv.innerHTML = html;
     lv.querySelectorAll('.cc').forEach(function (card) {
       card.addEventListener('click', function () {
         A.sfx('tap');
-        window.openGame(card.dataset.id);
+        var c = byId[card.dataset.id];
+        if (c && c.camArt && window.CameraPose && CameraPose.gradeOf && CameraPose.gradeOf(c.id)) {
+          /* 카드 [▶ 시작하기] → 소개 화면 건너뛰고 바로 카메라 운동 시작 */
+          window.openGame(card.dataset.id, { autoStart: 'camera', autoBegin: true });
+        } else {
+          window.openGame(card.dataset.id);
+        }
       });
     });
+  }
+
+  function CameraCardsSection(group, items) {
+    var CC = window.CameraCards;
+    var head = CC ? CC.sectionHead(group, items.length) : '<div class="cam-sec-head ' + group + '"><span class="cam-sec-title">' + (group === 'full' ? '💪 전신운동' : '🙌 상반신운동') + ' (' + items.length + ')</span></div>';
+    return head + items.map(cardHtml).join('');
   }
 
   function renderMeasure(lv) {
@@ -243,8 +266,9 @@
         if (!c) return;
         var thumb = (c.thumbs && c.thumbs[0]) ? 'assets/thumbs/' + esc(c.thumbs[0]) : '';
         var mcam = camOf(it.id);
+        var medArt = (c.camArt && window.CameraCards && window.CameraCards.info(c.id)) ? '<div class="mc-camart">' + window.CameraCards.art(c.camArt) + '</div>' : '';
         s += '<div class="measure-card" role="button" tabindex="0" data-id="' + it.id + '">' +
-          (thumb ? '<img loading="lazy" src="' + thumb + '" alt="' + esc(it.label) + '" />' : '') +
+          (medArt || (thumb ? '<img loading="lazy" src="' + thumb + '" alt="' + esc(it.label) + '" />' : '')) +
           '<div><div class="mc-tag">' + esc(it.tag) + (mcam ? ' · <span class="mc-cam ' + mcam.grade + '">📷 카메라 측정</span>' : '') + '</div><div class="mc-name">' + esc(it.label) + '</div>' +
           '<div class="mc-tag" style="color:#64748b">▶ 측정 시작</div></div></div>';
       });

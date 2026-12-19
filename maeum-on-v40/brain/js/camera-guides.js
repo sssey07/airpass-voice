@@ -610,6 +610,199 @@
   }
 
   /* ============================================================
+     v4.3 다리건강 (knee · m12) — 좌/우 무릎 교대 들기 가이드
+     ============================================================ */
+  function buildKnee(root, fx) {
+    root.innerHTML = [
+      '<div class="cg-knee-cue"><div class="cg-knee-side L">왼무릎!</div><div class="cg-knee-sub">무릎을 번갈아 위로!</div></div>',
+      '<div class="cg-knee-tg cg-knee-l"><span class="cg-knee-arrow">⬆</span><span class="cg-knee-ico">🦵</span><b>왼무릎</b></div>',
+      '<div class="cg-knee-tg cg-knee-r"><span class="cg-knee-arrow">⬆</span><span class="cg-knee-ico">🦵</span><b>오른무릎</b></div>'
+    ].join('');
+    var cue = root.querySelector('.cg-knee-side');
+    var sub = root.querySelector('.cg-knee-sub');
+    var tgL = root.querySelector('.cg-knee-l');
+    var tgR = root.querySelector('.cg-knee-r');
+    var prevSide = '', prevPending = '';
+    function setNext(side) {
+      if (side === prevSide) return;
+      prevSide = side;
+      cue.textContent = side === 'L' ? '왼무릎!' : '오른무릎!';
+      cue.className = 'cg-knee-side ' + side;
+      tgL.classList.toggle('is-next', side === 'L');
+      tgR.classList.toggle('is-next', side === 'R');
+    }
+    return {
+      update: function (now, view) {
+        var side = view.targetSide === 'R' ? 'R' : 'L';
+        setNext(side);
+        if (view.pendingSide && view.pendingSide !== prevPending) {
+          sub.textContent = '👍 ' + (view.pendingSide === 'L' ? '왼무릎' : '오른무릎') + ' 완료! 이제 ' + (view.pendingSide === 'L' ? '오른무릎' : '왼무릎') + '!';
+        } else if (!view.pendingSide) {
+          sub.textContent = '무릎을 번갈아 위로!';
+        }
+        prevPending = view.pendingSide || '';
+        root.style.setProperty('--lift', (Math.max(0, Math.min(100, view.matchPct || 0)) / 100).toFixed(2));
+      },
+      onCount: function (now, ev) {
+        var side = ev && ev.side === 'R' ? 'R' : 'L';
+        var node = side === 'L' ? tgL : tgR;
+        retrigger(node, 'is-hit', 500);
+        fx.burst(side === 'L' ? 16 : 84, 70, 14, ['✦', '★', '✨']);
+        fx.pop(side === 'L' ? 20 : 80, 56, (ev && ev.half) ? (side === 'L' ? '왼무릎 ⬆' : '오른무릎 ⬆') : ((side === 'L' ? '왼무릎' : '오른무릎') + ' +1!'), 'good');
+      }
+    };
+  }
+
+  /* ============================================================
+     v4.3 목건강 (neck · cam_neck) — 얼굴·목 좌/우 왕복 가이드
+     ============================================================ */
+  function buildNeck(root, fx) {
+    root.innerHTML = [
+      '<div class="cg-neck-head">',
+      '  <span class="cg-neck-arrow l">⬅</span>',
+      '  <span class="cg-neck-face">🙂</span>',
+      '  <span class="cg-neck-arrow r">➡</span>',
+      '</div>',
+      '<div class="cg-neck-cue">고개를 <b>왼쪽 · 오른쪽</b>으로</div>',
+      '<div class="cg-neck-sil"><svg viewBox="0 0 200 160" aria-hidden="true">',
+      '  <path class="cg-neck-body" d="M40 158 C 40 110 70 96 100 96 C 130 96 160 110 160 158 Z"/>',
+      '  <rect class="cg-neck-stem" x="88" y="58" width="24" height="44" rx="12"/>',
+      '  <circle class="cg-neck-skull" cx="100" cy="42" r="34"/>',
+      '</svg></div>'
+    ].join('');
+    var arrowL = root.querySelector('.cg-neck-arrow.l');
+    var arrowR = root.querySelector('.cg-neck-arrow.r');
+    var cue = root.querySelector('.cg-neck-cue');
+    var head = root.querySelector('.cg-neck-head');
+    var prevTarget = '';
+    function setTarget(side) {
+      if (side === prevTarget) return;
+      prevTarget = side;
+      arrowL.classList.toggle('is-next', side === 'L');
+      arrowR.classList.toggle('is-next', side === 'R');
+      cue.innerHTML = side === 'L' ? '<b>⬅ 왼쪽으로</b> 고개를 크게!' : '<b>오른쪽으로 ➡</b> 고개를 크게!';
+    }
+    return {
+      update: function (now, view) {
+        var side = view.targetSide === 'R' ? 'R' : 'L';
+        setTarget(side);
+        head.classList.toggle('is-left', view.side === 'L');
+        head.classList.toggle('is-right', view.side === 'R');
+        head.style.setProperty('--tilt', ((view.faceOff || 0) * 70).toFixed(1) + 'px');
+      },
+      onCount: function (now, ev) {
+        var side = ev && ev.side === 'R' ? 'R' : 'L';
+        retrigger(side === 'L' ? arrowL : arrowR, 'is-hit', 480);
+        fx.burst(side === 'L' ? 16 : 84, 34, 14, ['✦', '★', '✨']);
+        fx.pop(side === 'L' ? 18 : 82, 24, (side === 'L' ? '⬅ 왼쪽!' : '오른쪽! ➡') + ((ev && ev.half) ? '' : ' +1'), side === 'L' ? 'cyan' : 'gold');
+      }
+    };
+  }
+
+  /* ============================================================
+     v4.3 덩실덩실 체조 (dance · cam_dance) — 뽕짝 드럼 박자 링/비트
+     ============================================================ */
+  function buildDance(root, fx) {
+    root.innerHTML = [
+      '<div class="cg-dance-head">',
+      '  <div class="cg-dance-badge">🥁 뽕짝 드럼 <span class="cg-dance-bpm"></span></div>',
+      '  <div class="cg-dance-beats"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>',
+      '</div>',
+      '<div class="cg-dance-ring"><i></i></div>',
+      '<div class="cg-dance-cue">박자에 맞춰 덩실덩실!</div>',
+      '<div class="cg-dance-combo"></div>',
+      '<div class="cg-dance-result"></div>'
+    ].join('');
+    var bpmEl = root.querySelector('.cg-dance-bpm');
+    var beats = root.querySelectorAll('.cg-dance-beats i');
+    var ring = root.querySelector('.cg-dance-ring');
+    var cue = root.querySelector('.cg-dance-cue');
+    var comboEl = root.querySelector('.cg-dance-combo');
+    var resEl = root.querySelector('.cg-dance-result');
+    var prevBeat = -1, prevCombo = 0, prevResAt = 0, playedRes = false;
+    var WORDS = ['쿵!', '짝!', '쿵!', '짝!'];
+    return {
+      update: function (now, view) {
+        if (bpmEl) bpmEl.textContent = (view.bpm || 108) + ' BPM';
+        var bi = view.beatIndex != null ? ((view.beatIndex % 4) + 4) % 4 : 0;
+        var ph = view.beatPhase == null ? 0 : view.beatPhase;
+        if (bi !== prevBeat || true) {
+          prevBeat = bi;
+          for (var i = 0; i < beats.length; i++) {
+            beats[i].classList.toggle('is-on', i === bi && ph < 0.45);
+            beats[i].classList.toggle('is-kick', i === bi && (bi === 0 || bi === 2) && ph < 0.45);
+            beats[i].classList.toggle('is-clap', i === bi && (bi === 1 || bi === 3) && ph < 0.45);
+          }
+        }
+        ring.style.setProperty('--bp', (1 - ph).toFixed(3));
+        ring.classList.toggle('is-pulse', ph < 0.35);
+        var r = view.lastResult;
+        if (r && r.at && r.at !== prevResAt) {
+          prevResAt = r.at;
+          resEl.textContent = r.txt;
+          resEl.className = 'cg-dance-result ' + (r.ok ? 'ok' : 'bad') + ' is-show';
+          retrigger(resEl, 'is-pop', 500);
+          if (r.ok) { fx.burst(50, 46, 18, ['★', '✨', '🎶', '🎵']); fx.pop(50, 34, '🎶 <b>박자 맞음! +1</b>', 'good'); }
+          else { fx.pop(50, 34, '❌ <b>' + (r.txt || '박자 엇나감').replace(/^❌\s*/, '') + '</b>', 'bad'); }
+        } else if (resEl.classList.contains('is-show') && now - prevResAt > 900) {
+          resEl.classList.remove('is-show');
+        }
+        cue.textContent = WORDS[bi];
+        cue.className = 'cg-dance-cue ' + (bi === 0 || bi === 2 ? 'kick' : 'clap') + (ph < 0.35 ? ' is-beat' : '');
+        var combo = view.combo || 0;
+        if (combo !== prevCombo) {
+          prevCombo = combo;
+          comboEl.textContent = combo >= 2 ? ('🔥 ' + combo + ' 콤보!') : '';
+          if (combo >= 2) retrigger(comboEl, 'is-pop', 450);
+        }
+      },
+      onCount: function (now) { /* 성공 이펙트는 lastResult 로 처리 */ }
+    };
+  }
+
+  /* ============================================================
+     v4.3 어깨튼튼 (shoulder · p01) — 좌/우 어깨 기준점 실루엣 존
+     ============================================================ */
+  function buildShoulder(root, fx) {
+    root.innerHTML = [
+      '<div class="cg-sh-zone l"><span class="cg-sh-arrow">⬅</span><span class="cg-sh-sil"></span><b>왼쪽 기준점</b></div>',
+      '<div class="cg-sh-zone r"><span class="cg-sh-arrow">➡</span><span class="cg-sh-sil"></span><b>오른쪽 기준점</b></div>',
+      '<div class="cg-sh-cue">어깨를 <b>기준점 실루엣</b>까지!</div>',
+      '<div class="cg-sh-me"></div>'
+    ].join('');
+    var zL = root.querySelector('.cg-sh-zone.l');
+    var zR = root.querySelector('.cg-sh-zone.r');
+    var cue = root.querySelector('.cg-sh-cue');
+    var me = root.querySelector('.cg-sh-me');
+    var prevTarget = '';
+    function setTarget(side) {
+      if (side === prevTarget) return;
+      prevTarget = side;
+      zL.classList.toggle('is-next', side === 'L');
+      zR.classList.toggle('is-next', side === 'R');
+      cue.innerHTML = side === 'L' ? '<b>⬅ 왼쪽</b> 기준점 실루엣으로!' : '<b>오른쪽 ➡</b> 기준점 실루엣으로!';
+    }
+    return {
+      update: function (now, view) {
+        setTarget(view.targetSide === 'R' ? 'R' : 'L');
+        if (view.estX != null) {
+          me.style.left = (clamp(view.estX, 0.02, 0.98) * 100).toFixed(1) + '%';
+          me.style.opacity = '1';
+          zL.classList.toggle('is-here', view.side === 'L');
+          zR.classList.toggle('is-here', view.side === 'R');
+        } else { me.style.opacity = '0.35'; }
+      },
+      onCount: function (now, ev) {
+        var side = ev && ev.side === 'R' ? 'R' : 'L';
+        var node = side === 'L' ? zL : zR;
+        retrigger(node, 'is-hit', 520);
+        fx.burst(side === 'L' ? 12 : 88, 46, 14, ['✨', '★', '💫']);
+        fx.pop(side === 'L' ? 14 : 86, 30, (side === 'L' ? '⬅ 왼쪽!' : '오른쪽! ➡') + ' +1', side === 'L' ? 'cyan' : 'gold');
+      }
+    };
+  }
+
+  /* ============================================================
      create
      ============================================================ */
   function create(opts) {
@@ -621,6 +814,10 @@
     var fx = makeFx(root);
     var impl;
     if (mode === 'sitstand') impl = buildSitStand(root, fx);
+    else if (mode === 'knee') impl = buildKnee(root, fx);
+    else if (mode === 'neck') impl = buildNeck(root, fx);
+    else if (mode === 'dance') impl = buildDance(root, fx);
+    else if (mode === 'shoulder') impl = buildShoulder(root, fx);
     else if (mode === 'march') impl = buildMarch(root, fx, { track: !!meta.track, goal: meta.goal || 40 });
     else if (mode === 'stretch') impl = buildStretch(root, fx);
     else if (mode === 'rhythm') impl = buildRhythm(root, fx);
@@ -644,6 +841,6 @@
     poseArt: poseArt,
     palmSvg: function () { return PALM_SVG; },
     targetLayerHtml: targetLayerHtml,
-    _version: '4.2.3'
+    _version: '4.3'
   };
 })();

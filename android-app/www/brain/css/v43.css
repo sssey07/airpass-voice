@@ -1,0 +1,317 @@
+/* ============================================================
+   v43.css — 마음On 프로 v4.3 「카메라 운동 5종 전면 개편」
+   ------------------------------------------------------------
+   1) 피비서 취향 카메라 운동 카드 (전신운동 2 · 상반신운동 3)
+   2) 카메라 화면 정리: TV 안내 배지 → 우측 설명 패널(버튼 줄 아래)로 이동
+   3) 하단 바: [▶ 시작하기] · [⏹ 중간에 그만하기] · [👆 화면 터치로 하기] 꽉 차게
+      · 카메라 장치 select 는 2대 이상일 때만 표시
+   4) 점수(회 · 점) + 성공도 % 색상 게이지
+   5) v4.3 AR 가이드: 다리건강(무릎) · 목건강(얼굴 좌우) · 덩실덩실 체조(뽕짝 비트) · 어깨튼튼(기준점 실루엣)
+   ============================================================ */
+
+/* ============================================================
+   1) 카메라 운동 카드 (💪 전신운동 · 🙌 상반신운동)
+   ============================================================ */
+#listView.tab-camera {
+  grid-template-columns: repeat(auto-fill, minmax(clamp(250px, 30vh, 560px), 1fr));
+  gap: 1rem;
+}
+.cam-sec-head {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem;
+  padding: 0.42rem 0.95rem;
+  border-radius: 999px;
+  font-weight: 900;
+  letter-spacing: -0.4px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+.cam-sec-head.full {
+  background: linear-gradient(90deg, #a7f3d0 0%, #d1fae5 45%, #ecfdf5 100%);
+  color: #065f46;
+  border: 2.5px solid #34d399;
+}
+.cam-sec-head.upper {
+  background: linear-gradient(90deg, #fed7aa 0%, #fbcfe8 55%, #e0e7ff 100%);
+  color: #9a3412;
+  border: 2.5px solid #fb923c;
+}
+.cam-sec-emoji { font-size: 1.5rem; line-height: 1; }
+.cam-sec-title { font-size: 1.42rem; font-weight: 900; }
+.cam-sec-count { font-size: 1.32rem; font-weight: 900; opacity: 0.85; }
+.cam-sec-sub { margin-left: auto; font-size: 0.92rem; font-weight: 800; opacity: 0.78; }
+
+.cc-camv43 {
+  position: relative;
+  border-radius: 1.5rem;
+  border: 3px solid var(--ac, #10b981);
+  background: linear-gradient(180deg, #ffffff 0%, var(--soft, #ecfdf5) 100%);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.10), 0 2px 0 color-mix(in srgb, var(--ac) 30%, #fff);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+}
+.cc-camv43:hover { transform: translateY(-3px); box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16), 0 2px 0 color-mix(in srgb, var(--ac) 30%, #fff); }
+.cc-camv43:active { transform: scale(0.98); }
+.ccv43-ribbon {
+  position: absolute; top: 0.6rem; left: 0.6rem; z-index: 3;
+  background: var(--ac, #10b981); color: #fff;
+  border-radius: 999px; padding: 0.16rem 0.72rem;
+  font-size: 0.88rem; font-weight: 900; letter-spacing: -0.3px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24), inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+}
+.ccv43-art {
+  position: relative; width: 100%;
+  height: clamp(118px, 19vh, 300px);
+  overflow: hidden;
+  background: var(--soft, #ecfdf5);
+  border-bottom: 2px solid color-mix(in srgb, var(--ac) 28%, #fff);
+}
+.ccv43-art .ccv43-svg { width: 100%; height: 100%; display: block; }
+.ccv43-body { padding: 0.55rem 0.8rem 0.8rem; display: flex; flex-direction: column; gap: 0.26rem; flex: 1; }
+.ccv43-title { font-size: 1.62rem; font-weight: 900; color: #0f172a; letter-spacing: -0.6px; line-height: 1.15; }
+.ccv43-desc { font-size: 0.98rem; font-weight: 700; color: #475569; line-height: 1.33; word-break: keep-all; }
+.ccv43-meta { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin-top: 0.08rem; }
+.ccv43-pill {
+  background: color-mix(in srgb, var(--ac) 13%, #fff);
+  color: var(--ac);
+  border: 1.5px solid color-mix(in srgb, var(--ac) 45%, #fff);
+  border-radius: 999px; padding: 0.06rem 0.6rem;
+  font-size: 0.88rem; font-weight: 900; white-space: nowrap;
+}
+.ccv43-stat { font-size: 0.86rem; font-weight: 800; color: #64748b; }
+.ccv43-start {
+  margin-top: 0.35rem; text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 85%, #fff), var(--ac));
+  color: #fff; font-size: 1.32rem; font-weight: 900; letter-spacing: -0.4px;
+  padding: 0.42rem 0.8rem; border-radius: 0.95rem;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--ac) 60%, #000);
+}
+.ccv43-art-big { border-radius: 0.8rem; overflow: hidden; height: auto; aspect-ratio: 16 / 9; border: 2px solid #e2e8f0; }
+.ccv43-art-big .ccv43-svg { width: 100%; height: 100%; display: block; }
+.mc-camart { width: 35%; aspect-ratio: 16 / 9; border-radius: 0.5rem; overflow: hidden; flex-shrink: 0; }
+.mc-camart .ccv43-svg { width: 100%; height: 100%; display: block; }
+
+/* ============================================================
+   2) TV 안내 배지 → 우측 설명 패널(버튼 줄 아래)로 이동 (AR 가이드와 절대 겹치지 않음)
+   ============================================================ */
+.cam-v41 .cam-infocol .cam-tv-hint {
+  position: static; left: auto; top: auto; transform: none;
+  max-width: 100%; width: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.16rem 0.5rem;
+  font-size: clamp(0.68rem, 1.5vh, 0.95rem);
+  border-radius: 12px;
+  border-width: 2px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.cam-v41 .cam-infocol .cam-tv-hint .cam-tv-skip { padding: 0.05rem 0.5rem; font-size: 0.92em; }
+.cam-v41 .cam-infocol .cam-tv-hint .cam-tv-x { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; }
+
+/* ============================================================
+   3) 하단 바 — [▶ 시작하기] · [⏹ 중간에 그만하기] · [👆 화면 터치로 하기]
+   ============================================================ */
+.cam-v41 .cam-bar { flex-wrap: nowrap; gap: 0.5rem; align-items: stretch; }
+.cam-v41 .cam-bar .big-pad { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.cam-v41 .cam-bar .big-pad.hidden { display: none !important; }
+.cam-v41 .cam-stop-btn {
+  background: linear-gradient(180deg, #fb7185, #e11d48) !important;
+  border-color: #be123c !important;
+  color: #fff !important;
+  box-shadow: 0 4px 0 #881337 !important;
+}
+.cam-v41 .cam-device-sel { flex: 0 0 auto; max-width: 11rem; min-height: 2.6rem; font-size: 0.8rem; }
+.cam-v41 .cam-device-sel.hidden { display: none !important; }
+.cam-v41 .cam-disp-btn.hidden { display: none !important; }
+.cam-v41 .cam-disp-btn.beat {
+  border-color: #be185d; background: #fdf2f8; color: #be185d; box-shadow: 0 2px 0 #fbcfe8;
+}
+.cam-v41 .cam-disp-btn.beat.is-muted { opacity: 0.55; }
+
+/* 점수(회 · 점) · 성공도 % */
+.cam-v41 .cam-countbox { gap: 0.4rem; }
+.cam-v41 .cam-pts {
+  align-self: center; margin-left: 0.2rem;
+  font-size: clamp(0.95rem, 2.5vh, 1.9rem); font-weight: 900; color: #86efac;
+  white-space: nowrap; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.cam-v41 .cam-match.is-success-bar { border-color: #22c55e; }
+.cam-v41 .cam-match.is-success-bar .cam-match-bar i { background: linear-gradient(90deg, #22c55e, #86efac); }
+.cam-v41 .cam-match.is-success-bar .cam-match-head b { color: #4ade80; }
+.cam-v41 .cam-match-goal { color: #fde047; }
+
+/* ============================================================
+   4) v4.3 AR 가이드 — 다리건강 (knee)
+   ============================================================ */
+.cg-knee-cue { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: calc(var(--sh, 500px) * 0.008); z-index: 4; }
+.cg-knee-side {
+  font-size: clamp(1.4rem, calc(var(--sh, 500px) * 0.115), 5rem); font-weight: 900; line-height: 1.05;
+  padding: 0.02em 0.45em; border-radius: 0.45em; background: rgba(15, 23, 42, 0.86); border: 4px solid currentColor;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); animation: cgPulse 0.56s ease-in-out infinite; white-space: nowrap;
+}
+.cg-knee-side.L { color: #22d3ee; }
+.cg-knee-side.R { color: #facc15; }
+.cg-knee-sub { font-size: clamp(0.75rem, calc(var(--sh, 500px) * 0.044), 1.7rem); font-weight: 900; color: #fff; background: rgba(15, 23, 42, 0.72); border-radius: 0.6em; padding: 0.04em 0.5em; white-space: nowrap; }
+.cg-knee-tg { position: absolute; bottom: 8%; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fff; opacity: 0.5; transition: opacity 0.15s; }
+.cg-knee-l { left: 6%; }
+.cg-knee-r { right: 6%; }
+.cg-knee-tg.is-next { opacity: 1; }
+.cg-knee-ico { font-size: clamp(2rem, calc(var(--sh, 500px) * 0.2), 8rem); line-height: 1; filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.85)); }
+.cg-knee-tg.is-next .cg-knee-ico { animation: cgKneeLift 0.7s ease-in-out infinite; }
+@keyframes cgKneeLift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14%); } }
+.cg-knee-arrow { font-size: clamp(1.2rem, calc(var(--sh, 500px) * 0.1), 4rem); font-weight: 900; color: rgba(255, 255, 255, 0.5); }
+.cg-knee-l.is-next .cg-knee-arrow { color: #22d3ee; }
+.cg-knee-r.is-next .cg-knee-arrow { color: #facc15; }
+.cg-knee-tg b { font-size: clamp(0.8rem, calc(var(--sh, 500px) * 0.05), 1.9rem); font-weight: 900; background: rgba(15, 23, 42, 0.86); border: 3px solid currentColor; border-radius: 0.5em; padding: 0.02em 0.5em; white-space: nowrap; }
+.cg-knee-l b { color: #22d3ee; }
+.cg-knee-r b { color: #facc15; }
+.cg-knee-tg.is-hit { opacity: 1; color: #4ade80; }
+.cg-knee-tg.is-hit b { color: #4ade80; }
+
+/* ============================================================
+   5) 목건강 (neck)
+   ============================================================ */
+.cg-neck-head { position: absolute; left: 50%; top: 10%; transform: translateX(-50%); width: 78%; display: flex; align-items: center; justify-content: space-between; z-index: 4; }
+.cg-neck-arrow { font-size: clamp(2rem, calc(var(--sh, 500px) * 0.15), 6rem); font-weight: 900; color: rgba(255, 255, 255, 0.4); line-height: 1; }
+.cg-neck-arrow.is-next { color: #fb923c; text-shadow: 0 0 18px rgba(251, 146, 60, 0.9); }
+.cg-neck-arrow.l.is-next { animation: cgBounceLeftRight 0.62s ease-in-out infinite; }
+.cg-neck-arrow.r.is-next { animation: cgBounceLeftRightR 0.62s ease-in-out infinite; }
+.cg-neck-arrow.is-hit { color: #4ade80 !important; }
+.cg-neck-face { font-size: clamp(2.4rem, calc(var(--sh, 500px) * 0.2), 8rem); line-height: 1; filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.85)); }
+.cg-neck-cue {
+  position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); white-space: nowrap;
+  font-size: clamp(0.9rem, calc(var(--sh, 500px) * 0.056), 2.2rem); font-weight: 900; color: #fff;
+  background: rgba(15, 23, 42, 0.86); border: 4px solid #fb923c; border-radius: 999px; padding: 0.05em 0.6em; z-index: 4;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.cg-neck-cue b { color: #fdba74; }
+.cg-neck-sil { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); width: 32%; opacity: 0.28; pointer-events: none; }
+.cg-neck-sil svg { width: 100%; height: auto; display: block; }
+.cg-neck-body { fill: #fb923c; }
+.cg-neck-stem { fill: #fdba74; }
+.cg-neck-skull { fill: #fed7aa; }
+
+/* ============================================================
+   6) 덩실덩실 체조 (dance)
+   ============================================================ */
+.cg-dance-head { position: absolute; left: 50%; top: 9.5%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 4; }
+.cg-dance-badge {
+  font-size: clamp(0.86rem, calc(var(--sh, 500px) * 0.052), 2rem); font-weight: 900; color: #fff; white-space: nowrap;
+  background: linear-gradient(135deg, #db2777, #7c3aed); border: 3px solid #fff; border-radius: 999px; padding: 0.04em 0.6em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.cg-dance-bpm { font-size: 0.78em; color: #fde68a; }
+.cg-dance-beats { display: flex; gap: 0.55em; }
+.cg-dance-beats i {
+  display: block; width: clamp(0.8rem, calc(var(--sh, 500px) * 0.045), 1.8rem); height: clamp(0.8rem, calc(var(--sh, 500px) * 0.045), 1.8rem);
+  border-radius: 50%; background: rgba(255, 255, 255, 0.28); border: 2px solid rgba(255, 255, 255, 0.85);
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.cg-dance-beats i.is-on.is-kick { background: #fde047; border-color: #fff; transform: scale(1.5); box-shadow: 0 0 16px #fde047; }
+.cg-dance-beats i.is-on.is-clap { background: #f472b6; border-color: #fff; transform: scale(1.5); box-shadow: 0 0 16px #f472b6; }
+.cg-dance-ring {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--sh, 500px) * 0.42); height: calc(var(--sh, 500px) * 0.42);
+  transform: translate(-50%, -50%) scale(calc(0.72 + var(--bp, 0.5) * 0.34));
+  border-radius: 50%; border: 6px solid rgba(236, 72, 153, 0.55);
+  box-shadow: 0 0 22px rgba(236, 72, 153, 0.45), inset 0 0 22px rgba(253, 224, 71, 0.25);
+  pointer-events: none;
+}
+.cg-dance-ring i { position: absolute; inset: 14%; border-radius: 50%; border: 3px dashed rgba(103, 232, 249, 0.6); animation: cgSpin 6s linear infinite; }
+@keyframes cgSpin { to { transform: rotate(360deg); } }
+.cg-dance-ring.is-pulse { border-color: rgba(253, 224, 71, 0.95); box-shadow: 0 0 34px rgba(253, 224, 71, 0.75); }
+.cg-dance-cue {
+  position: absolute; left: 50%; top: 31%; transform: translateX(-50%);
+  font-size: clamp(1.8rem, calc(var(--sh, 500px) * 0.15), 6rem); font-weight: 900; color: #fde047;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 0 22px rgba(253, 224, 71, 0.8);
+  transition: transform 0.1s ease; white-space: nowrap; z-index: 4;
+}
+.cg-dance-cue.is-beat { transform: translateX(-50%) scale(1.18); }
+.cg-dance-cue.clap { color: #f9a8d4; }
+.cg-dance-combo {
+  position: absolute; left: 50%; top: 46%; transform: translateX(-50%);
+  font-size: clamp(1rem, calc(var(--sh, 500px) * 0.06), 2.4rem); font-weight: 900; color: #fff;
+  background: linear-gradient(135deg, #f97316, #ef4444); border: 3px solid #fff; border-radius: 0.5em; padding: 0.02em 0.5em; white-space: nowrap; z-index: 5;
+}
+.cg-dance-combo:empty { display: none; }
+.cg-dance-combo.is-pop { animation: cgPulse 0.4s ease-out; }
+.cg-dance-result {
+  position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%) scale(0.85); opacity: 0;
+  font-size: clamp(1rem, calc(var(--sh, 500px) * 0.07), 3rem); font-weight: 900; padding: 0.05em 0.6em; border-radius: 999px;
+  border: 4px solid #fff; white-space: nowrap; transition: opacity 0.15s ease; z-index: 5;
+}
+.cg-dance-result.ok { background: #16a34a; color: #fff; box-shadow: 0 0 24px rgba(34, 197, 94, 0.8); }
+.cg-dance-result.bad { background: #dc2626; color: #fff; box-shadow: 0 0 24px rgba(220, 38, 38, 0.7); }
+.cg-dance-result.is-show { opacity: 1; transform: translateX(-50%) scale(1); }
+.cg-pop.bad { border-color: #fca5a5; color: #fee2e2; }
+
+/* ============================================================
+   7) 어깨튼튼 (shoulder)
+   ============================================================ */
+.cg-sh-zone {
+  position: absolute; top: 22%; bottom: 10%; width: 21%; border-radius: calc(var(--sh, 500px) * 0.06);
+  border: 6px dashed rgba(255, 255, 255, 0.4); background: rgba(15, 23, 42, 0.22);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em;
+  transition: background 0.15s, border-color 0.15s;
+}
+.cg-sh-zone.l { left: 2%; color: #22d3ee; }
+.cg-sh-zone.r { right: 2%; color: #fbbf24; }
+.cg-sh-zone.is-next { border-style: solid; border-color: currentColor; background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05)); animation: cgGlowPulse 1.05s ease-in-out infinite; }
+.cg-sh-arrow { font-size: clamp(1.8rem, calc(var(--sh, 500px) * 0.15), 6rem); font-weight: 900; line-height: 1; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 18px currentColor; }
+.cg-sh-zone.is-next .cg-sh-arrow { animation: cgBounceLeftRight 0.62s ease-in-out infinite; }
+.cg-sh-zone.r.is-next .cg-sh-arrow { animation-name: cgBounceLeftRightR; }
+.cg-sh-sil { width: 46%; height: 32%; border-radius: 42% 42% 30% 30%; border: 3px dashed currentColor; background: rgba(255, 255, 255, 0.14); }
+.cg-sh-zone b { font-size: clamp(0.7rem, calc(var(--sh, 500px) * 0.042), 1.7rem); max-width: 100%; text-align: center; padding: 0 0.1em; font-weight: 900; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.4); white-space: nowrap; }
+.cg-sh-zone.is-here { background: rgba(34, 197, 94, 0.3); }
+.cg-sh-zone.is-hit { animation: cgZoneHit 0.52s ease-out; background: rgba(74, 222, 128, 0.6); border-color: #22c55e; }
+@keyframes cgZoneHit { 0% { transform: scale(1); } 35% { transform: scale(1.06); filter: brightness(1.5); } 100% { transform: scale(1); } }
+.cg-sh-cue {
+  position: absolute; left: 50%; top: 15%; transform: translateX(-50%); white-space: nowrap; z-index: 4;
+  font-size: clamp(0.95rem, calc(var(--sh, 500px) * 0.058), 2.4rem); font-weight: 900; color: #fff;
+  background: rgba(15, 23, 42, 0.85); border: 4px solid #fbbf24; border-radius: 999px; padding: 0.05em 0.6em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.cg-sh-cue b { color: #fde047; }
+.cg-sh-me {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: calc(var(--sh, 500px) * 0.075); height: calc(var(--sh, 500px) * 0.075); border-radius: 50%;
+  background: #fff; border: 5px solid #6366f1; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.35), 0 0 22px rgba(99, 102, 241, 0.95);
+  transition: left 0.12s ease-out, opacity 0.2s;
+}
+
+/* ============================================================
+   8) 컴팩트 (낮은 화면 · 844×390 등) — v4.3
+   ============================================================ */
+@media (max-height: 480px) {
+  .cam-sec-head { padding: 0.15rem 0.6rem; gap: 0.25rem; }
+  .cam-sec-title { font-size: 1rem; }
+  .cam-sec-count { font-size: 0.95rem; }
+  .cam-sec-sub { font-size: 0.68rem; }
+  .ccv43-art { height: 86px; }
+  .ccv43-title { font-size: 1.05rem; }
+  .ccv43-desc { font-size: 0.74rem; }
+  .ccv43-start { font-size: 0.95rem; padding: 0.2rem 0.5rem; }
+  .ccv43-ribbon { font-size: 0.68rem; padding: 0.06rem 0.5rem; }
+  .cam-v41 .cam-infocol .cam-tv-hint { font-size: 0.6rem; padding: 0.06rem 0.35rem; gap: 0.1rem 0.3rem; border-radius: 8px; }
+  .cam-v41 .cam-bar .big-pad { font-size: 0.98rem; min-height: 2.3rem; }
+  .cam-v41 .cam-pts { font-size: 0.72rem; }
+  .cg-knee-cue { top: 22%; }
+  .cg-knee-side { font-size: 1.3rem; }
+  .cg-knee-sub { font-size: 0.64rem; }
+  .cg-knee-tg { bottom: 4%; }
+  .cg-knee-tg b { font-size: 0.7rem; }
+  .cg-neck-head { top: 20%; }
+  .cg-neck-arrow { font-size: 1.6rem; }
+  .cg-neck-face { font-size: 1.7rem; }
+  .cg-neck-cue { bottom: 14%; font-size: 0.78rem; }
+  .cg-dance-head { top: 4%; }
+  .cg-dance-badge { font-size: 0.72rem; }
+  .cg-dance-cue { top: 34%; font-size: 1.5rem; }
+  .cg-dance-combo { top: 50%; font-size: 0.8rem; }
+  .cg-dance-result { bottom: 12%; font-size: 0.85rem; }
+  .cg-sh-cue { top: 22%; font-size: 0.8rem; }
+  .cg-sh-zone { top: 28%; }
+  .cg-sh-zone b { font-size: 0.7rem; }
+  .cg-sh-me { width: 1.1rem; height: 1.1rem; border-width: 3px; }
+}

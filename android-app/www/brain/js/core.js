@@ -352,7 +352,11 @@
     }
     var shots = $('introShots');
     var ts = content.thumbs || [];
-    if (content.special && window.SPECIAL_PREVIEW && window.SPECIAL_PREVIEW[content.id]) {
+    if (content.camArt && window.CameraCards && window.CameraCards.art) {
+      /* v4.3: 카메라 운동 5종 — 커스텀 SVG 일러스트를 소개 화면 그림으로 */
+      shots.className = 'intro-shots one camart';
+      shots.innerHTML = '<div class="ccv43-art ccv43-art-big">' + window.CameraCards.art(content.camArt) + '</div>';
+    } else if (content.special && window.SPECIAL_PREVIEW && window.SPECIAL_PREVIEW[content.id]) {
       shots.className = 'intro-shots one special';
       shots.innerHTML = window.SPECIAL_PREVIEW[content.id].intro();
     } else {
@@ -366,6 +370,10 @@
     ov.classList.remove('hidden');
     state.introShown = true;
     if (state.opts.measure) ui.setInfo('📊 건강나이 측정 모드');
+    /* v4.3: 카메라 운동 카드 [▶ 시작하기] → 소개 화면을 건너뛰고 바로 카메라 측정 시작 */
+    if (state.opts && state.opts.autoStart && camInfo && (state.opts.autoStart === 'camera' || state.opts.autoStart === 'touch')) {
+      startCurrentGame(state.opts.autoStart);
+    }
   }
 
   function startCurrentGame(mode) {

@@ -229,7 +229,8 @@
   var host = {
     peer: null, id: '', ready: false, conns: [], calls: [], statusCb: null, lastError: '',
     provider: null,        // () => state JSON
-    streamProvider: null   // () => MediaStream (카메라)
+    streamProvider: null,  // () => MediaStream (카메라)
+    cmdHandler: null       // v4.3: 폰(mirror.html) → 테이블 원격 명령 { type:'cmd', action:'start'|'stop'|'restart' }
   };
   var dualWin = null;      // v4.1: PC 듀얼화면(TV 팝업 창) 참조 — [📴 미러링 끄기] 즉시 닫기용
   var statusListeners = [];
@@ -290,7 +291,15 @@
           hostNotify();
         }
         conn.on('open', hello);
-        conn.on('data', function (d) { if (d && d.type === 'hello') hello(); });
+        conn.on('data', function (d) {
+          if (!d) return;
+          if (d.type === 'hello') { hello(); return; }
+          if (d.type === 'cmd') {
+            /* v4.3: 폰 원격 [▶ 시작하기] / [⏹ 중간에 그만하기] / [↻ 다시 하기] */
+            if (typeof host.cmdHandler === 'function') { try { host.cmdHandler(d); } catch (e) {} }
+            return;
+          }
+        });
         conn.on('close', function () { host.conns = host.conns.filter(function (c) { return c !== conn; }); hostNotify(); });
         conn.on('error', function () {});
       });
@@ -308,6 +317,7 @@
 
   function setLiveProvider(fn) { host.provider = fn; }
   function setStreamProvider(fn) { host.streamProvider = fn; }
+  function setCommandHandler(fn) { host.cmdHandler = (typeof fn === 'function') ? fn : null; }
 
   /* ---------- QR 주소 (같은 망 URL 파라미터 포함) ---------- */
   var GH_MIRROR_ORIGIN = 'https://sssey07.github.io';
@@ -746,6 +756,8 @@
     pushState: pushState,
     setLiveProvider: setLiveProvider,
     setStreamProvider: setStreamProvider,
+    setCommandHandler: setCommandHandler,
+    _simulatePhoneCmd: function (d) { if (typeof host.cmdHandler === 'function') { try { host.cmdHandler(d); return true; } catch (e) {} } return false; },
     buildMirrorUrl: buildMirrorUrl,
     hostState: function () { return { id: host.id, ready: host.ready, connections: host.conns.length, error: host.lastError }; },
     openWirelessMirroringSettings: openWirelessMirroringSettings,
