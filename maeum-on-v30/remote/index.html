@@ -3042,7 +3042,7 @@
       const bmsg = document.getElementById("bridgeStateMsg");
       if (bmsg) {
         if (IS_ANDROID_ENV && !androidBridgeAllowed()) {
-          bmsg.textContent = "안드로이드 기본 모드 · PC 브릿지를 쓰려면 주소를 직접 입력하고 [연결 테스트]를 눌러 주세요.";
+          bmsg.textContent = "안드로이드에서는 PC 브릿지를 자동 호출하지 않습니다. 쓰려면 주소를 직접 입력하고 [연결 테스트]를 눌러 주세요.";
           bmsg.style.color = "#6b5e50";
         } else {
           bmsg.textContent = bridgeOk ? "✅ PC 브릿지 연결됨" : (IS_ANDROID_ENV ? "PC 브릿지 사용 안 함" : "아직 확인하지 않았습니다.");
