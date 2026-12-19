@@ -256,10 +256,12 @@
       return u.href;
     } catch (e) { return url; }
   }
-  function reachable(url) {
+  function reachable(url, ms) {
     try {
       if (typeof fetch !== 'function') return Promise.resolve(false);
-      return fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }).catch(function () { return false; });
+      var p = fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }).catch(function () { return false; });
+      if (!ms) return p;
+      return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(false); }, ms); })]);
     } catch (e) { return Promise.resolve(false); }
   }
   /* QR 주소 결정 (v4.0.1):
@@ -277,7 +279,7 @@
       var lanHost = '';
       try { lanHost = new URL(origin).hostname; } catch (e) {}
       if (!isLanHostName(lanHost)) { cb(publicUrl); return; }
-      reachable(origin + '/health').then(function (okLan) {
+      reachable(origin + '/health', 2500).then(function (okLan) {
         cb(okLan ? swapOrigin(publicUrl, origin, '/brain/mirror.html') : publicUrl);
       });
     });
