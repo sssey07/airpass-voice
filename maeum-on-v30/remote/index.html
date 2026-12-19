@@ -958,7 +958,7 @@
 
       <div id="androidModeBanner" class="android-mode-banner" hidden>
         <strong>🤖 안드로이드 TV 리모컨 모드</strong>
-        <span>PC 브릿지 자동 호출을 사용하지 않고 <b>USB-C IR 동글(직접 제어)</b>을 기본 연결로 씁니다. 블루투스 리모컨 보조 연결은 PC 크롬 전용 기능입니다.</span>
+        <span>PC 브릿지 자동 호출은 사용하지 않습니다. <b>같은 Wi-Fi의 TV는 ⓪-2 Wi-Fi 스마트TV</b>로 동글 없이 바로 제어하고, <b>⓪-1 USB-C IR 동글</b>·<b>⓪-3 Broadlink 허브</b>도 그대로 쓸 수 있습니다. 블루투스 리모컨 보조 연결은 PC 크롬 전용 기능입니다.</span>
       </div>
 
       <div class="sec-box" id="secRoute">
@@ -3002,14 +3002,24 @@
       if (usbBadge) usbBadge.hidden = false;
       const usbSec = document.getElementById("secUsbIr");
       const routeSec = document.getElementById("secRoute");
-      if (usbSec && routeSec && routeSec.parentNode) {
-        routeSec.parentNode.insertBefore(usbSec, routeSec);
+      const wifiSec = document.getElementById("secWifiTv");
+      const blSec = document.getElementById("secBroadlink");
+      const card = document.querySelector("#settingsModal .modal-card");
+      if (card && routeSec && wifiSec && blSec && usbSec) {
+        // v3.1: 연결 방식 선택을 가장 위에 두고, 동글 없이 쓰는 Wi-Fi TV → Broadlink → USB-C IR 순서로 정리
+        const order = [routeSec, wifiSec, blSec, usbSec];
+        let anchor = document.getElementById("androidModeBanner");
+        order.forEach((sec) => {
+          if (anchor && anchor.parentNode === card) card.insertBefore(sec, anchor.nextSibling);
+          else card.appendChild(sec);
+          anchor = sec;
+        });
         usbSec.classList.add("sec-highlight");
       }
       const sel = document.getElementById("cfgRoute");
       if (sel) {
         const autoOpt = sel.querySelector('option[value="auto"]');
-        if (autoOpt) autoOpt.textContent = "자동 (USB-C 동글 우선 · 안드로이드에서는 PC 브릿지 자동 호출 안 함)";
+        if (autoOpt) autoOpt.textContent = "자동 (Wi-Fi TV → USB-C 동글 → PC 브릿지 → SmartThings → 미리보기)";
       }
       const hint = document.getElementById("bridgeAndroidHint");
       if (hint) hint.hidden = false;
