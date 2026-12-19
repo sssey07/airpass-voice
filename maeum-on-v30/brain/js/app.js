@@ -60,8 +60,29 @@
     if (b2) { b2.classList.toggle('on', on); b2.textContent = on ? '🔊' : '🔇'; }
   }
 
+  function camOf(id) {
+    return (window.CameraPose && window.CameraPose.gradeOf) ? window.CameraPose.gradeOf(id) : null;
+  }
+
   function renderSubFilter() {
     var sf = document.getElementById('subFilter');
+    if (state.tab === 'camera') {
+      sf.className = 'sub-filter show';
+      var gi = window.CameraPose;
+      var counts = gi ? gi.gradeCounts() : { A: 0, B: 0 };
+      var htm = '<button class="chip' + (state.sub == null ? ' active' : '') + '" data-sub="">전체</button>' +
+        '<button class="chip' + (state.sub === 'A' ? ' active' : '') + '" data-sub="A">🎯 A 핵심 측정 ' + counts.A + '</button>' +
+        '<button class="chip' + (state.sub === 'B' ? ' active' : '') + '" data-sub="B">🤝 B 보조 측정 ' + counts.B + '</button>';
+      sf.innerHTML = htm;
+      sf.querySelectorAll('.chip').forEach(function (c) {
+        c.addEventListener('click', function () {
+          state.sub = c.dataset.sub || null;
+          renderSubFilter();
+          renderList();
+        });
+      });
+      return;
+    }
     var subs = SUBS[state.tab];
     if (!subs) { sf.className = 'sub-filter'; sf.innerHTML = ''; return; }
     sf.className = 'sub-filter show';
@@ -99,12 +120,15 @@
     var thumb = (c.thumbs && c.thumbs[0]) ? 'assets/thumbs/' + esc(c.thumbs[0]) : '';
     var mainChip = (c.cgs && c.cgs.length) ? '<span class="cc-chip main" style="--ac:' + color + '">' + esc(c.cgs[0]) + '</span>' : '';
     var subChip = c.cat ? '<span class="cc-chip">' + (A.CAT_EMOJI[c.cat] || '') + ' ' + esc(c.cat) + '</span>' : '';
+    var cam = camOf(c.id);
+    var camBadge = cam ? '<span class="cc-cam-badge ' + cam.grade + '">📷 카메라 측정</span>' : '';
     return '<div class="cc" role="button" tabindex="0" data-id="' + c.id + '" style="--ac:' + color + '">' +
       '<div class="cc-thumb">' + (thumb ? '<img loading="lazy" src="' + thumb + '" alt="' + esc(c.name) + '" onerror="this.style.display=\'none\'" />' : '') +
       '<span class="cc-no">' + (c.sec === 'brain' || c.sec === 'body' || c.sec === 'healing' || c.sec === 'play' ? c.no : c.id) + '</span>' +
+      camBadge +
       '<span class="cc-play">▶ 놀기</span></div>' +
       '<div class="cc-body"><div class="cc-name">' + esc(c.name) + '</div>' +
-      '<div class="cc-sub">' + subChip + mainChip + (c.players ? '<span class="cc-chip">👥 ' + esc(c.players) + '</span>' : '') + '</div></div>' +
+      '<div class="cc-sub">' + subChip + mainChip + (cam ? '<span class="cc-chip cam-chip ' + cam.grade + '">' + (cam.grade === 'A' ? '🎯 핵심 측정' : '🤝 보조 측정') + '</span>' : '') + (c.players ? '<span class="cc-chip">👥 ' + esc(c.players) + '</span>' : '') + '</div></div>' +
       '</div>';
   }
 
@@ -123,6 +147,7 @@
     if (!tabs) return;
     var map = {
       all: base.length,
+      camera: cnt(function (c) { return !!camOf(c.id); }),
       special: cnt(function (c) { return c.sec === 'special'; }),
       brain: cnt(function (c) { return c.sec === 'brain'; }),
       body: cnt(function (c) { return c.sec === 'body'; }),
@@ -139,7 +164,7 @@
   function setupZoneUi() {
     var badge = document.getElementById('editionBadge');
     if (badge) {
-      badge.textContent = SAFE ? '🏬 마음온 백화점 v3.0' : '온라인 v2.9-online';
+      badge.textContent = SAFE ? '🏬 마음온 백화점 v3.2' : '온라인 v2.9-online';
       badge.classList.add(SAFE ? 'safe' : 'proto');
     }
     var brand = document.getElementById('brainBrandTitle');
@@ -151,7 +176,7 @@
       if (sp) sp.style.display = 'none';
       if (notice) {
         notice.className = 'zone-notice';
-        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
+        notice.innerHTML = '🧠 <b>아이핏 9988 핸디형</b> · 뇌운동 18 · 몸운동 13 · 힐링 11 · 플레이 47 · 건강나이 측정 12 · 📷 카메라 측정 25종(핵심 7 · 보조 18) — 1회 참여 완료 시 <b>참여 누적 포인트 +200P</b>가 적립됩니다.';
       }
     } else if (state.zone === 'playzone') {
       if (brand) brand.innerHTML = '🎮 도전 리얼 플레이존 <span class="brand-sub">고스톱 · 섯다 · 슬롯머신</span>';
@@ -164,7 +189,7 @@
       }
     } else if (SAFE && notice) {
       notice.className = 'zone-notice safe';
-      notice.innerHTML = '🪙 <b>마음온 백화점 v3.0</b> — 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
+      notice.innerHTML = '🪙 <b>마음온 백화점 v3.2</b> — 📷 카메라 측정 25종(핵심 7 · 보조 18) 추가! 고스톱·섯다·슬롯머신의 점수는 <b>게임 코인(재미·기록용, 상품 교환·할인 불가)</b>으로 분리되어 있습니다. 활동 포인트는 건강체크·두뇌 놀이 참여로 쌓입니다.';
     }
     updateTabCounts();
   }
@@ -184,6 +209,12 @@
     var lv = document.getElementById('listView');
     if (state.tab === 'measure') { renderMeasure(lv); return; }
     var list = zoneContents().filter(function (c) {
+      if (state.tab === 'camera') {
+        var g = camOf(c.id);
+        if (!g) return false;
+        if (state.sub && g.grade !== state.sub) return false;
+        return true;
+      }
       if (state.tab !== 'all' && c.sec !== state.tab) return false;
       if (state.sub && c.cat !== state.sub) return false;
       return true;
@@ -209,9 +240,10 @@
         var c = byId[it.id];
         if (!c) return;
         var thumb = (c.thumbs && c.thumbs[0]) ? 'assets/thumbs/' + esc(c.thumbs[0]) : '';
+        var mcam = camOf(it.id);
         s += '<div class="measure-card" role="button" tabindex="0" data-id="' + it.id + '">' +
           (thumb ? '<img loading="lazy" src="' + thumb + '" alt="' + esc(it.label) + '" />' : '') +
-          '<div><div class="mc-tag">' + esc(it.tag) + '</div><div class="mc-name">' + esc(it.label) + '</div>' +
+          '<div><div class="mc-tag">' + esc(it.tag) + (mcam ? ' · <span class="mc-cam ' + mcam.grade + '">📷 카메라 측정</span>' : '') + '</div><div class="mc-name">' + esc(it.label) + '</div>' +
           '<div class="mc-tag" style="color:#64748b">▶ 측정 시작</div></div></div>';
       });
       s += '</div></div>';

@@ -234,6 +234,12 @@
   MAP.sp03 = function (body, ui, s) { window.SPECIAL_SLOT.start(body, ui, s); };
 
   window.startEngine = function (id, body, ui, s, opts) {
+    opts = opts || {};
+    // v3.2: 카메라 측정 모드 — A/B등급 콘텐츠를 카메라 자세·모션 측정 엔진으로 실행
+    if (opts.mode === 'camera' && window.CameraPose && window.CameraPose.isMeasurable(id)) {
+      var ok = window.CameraPose.start(window.BRAIN_APP.byId[id], body, ui, s, opts);
+      if (ok) return;
+    }
     var fn = MAP[id];
     if (typeof fn !== 'function') {
       body.innerHTML = '<div class="quiz-wrap"><div class="quiz-question"><div class="q-mid">이 콘텐츠는 준비 중입니다: ' + id + '</div></div></div>';

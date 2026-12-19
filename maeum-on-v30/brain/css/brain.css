@@ -1367,3 +1367,147 @@ button { font-family: inherit; color: inherit; }
   .dds-src { font-size: 0.58rem; }
   .dds-img-fallback { font-size: 0.68rem; padding: 0.3rem; }
 }
+
+/* ============================================================
+   v3.2 — 📷 카메라 자세·모션 측정 (camera-pose.js)
+   ============================================================ */
+.tab.t-camera.active { background: #0e7490; }
+.cc-cam-badge {
+  position: absolute; top: 0.35rem; right: 0.35rem;
+  color: #fff; border-radius: 999px; padding: 0.12rem 0.55rem;
+  font-size: 0.82rem; font-weight: 900; white-space: nowrap;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+.cc-cam-badge.A { background: #0e7490; }
+.cc-cam-badge.B { background: #64748b; }
+.cc-chip.cam-chip { color: #fff; }
+.cc-chip.cam-chip.A, .cc-chip.cam-chip.a { background: #0e7490; }
+.cc-chip.cam-chip.B, .cc-chip.cam-chip.b { background: #64748b; }
+.mc-cam { font-size: 0.82rem; font-weight: 900; border-radius: 999px; padding: 0.05rem 0.45rem; color: #fff; }
+.mc-cam.A { background: #0e7490; }
+.mc-cam.B { background: #64748b; }
+.g-btn.g-cam-btn { background: #0e7490; border-color: #0e7490; color: #fff; }
+.big-cam-btn {
+  background: linear-gradient(135deg, #0891b2, #0e7490); color: #fff;
+  font-size: 1.65rem; font-weight: 900; border: none; border-radius: 1rem;
+  padding: 0.7rem 1.2rem; cursor: pointer; width: 100%;
+  box-shadow: 0 5px 0 #164e63; min-height: 3.4rem;
+}
+.big-cam-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #164e63; }
+.big-cam-btn.hidden { display: none; }
+
+.cam-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45rem; padding: 0.5rem 0.8rem 0.7rem; }
+.cam-hint {
+  flex-shrink: 0; text-align: center; font-size: 1.15rem; font-weight: 900; color: #334155;
+  background: #fff; border: 2px solid #e2e8f0; border-radius: 0.9rem; padding: 0.3rem 0.8rem;
+  display: flex; align-items: center; justify-content: center; gap: 0.6rem; flex-wrap: wrap;
+}
+.cam-hint b { color: #0e7490; }
+.cam-grade-tag { font-size: 0.88rem; font-weight: 900; border-radius: 999px; padding: 0.1rem 0.65rem; color: #fff; white-space: nowrap; }
+.cam-grade-tag.a { background: #0e7490; }
+.cam-grade-tag.b { background: #64748b; }
+.cam-stage {
+  position: relative; flex: 1; min-height: 0; border-radius: 1.1rem; overflow: hidden;
+  background: #0b1220; border: 3px solid #cbd5e1; touch-action: none;
+}
+.cam-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform: scaleX(-1); background: #0b1220; display: block;
+}
+.cam-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cam-top {
+  position: absolute; top: 0.5rem; left: 0.6rem; right: 0.6rem;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; pointer-events: none;
+}
+.cam-countbox {
+  display: flex; align-items: baseline; gap: 0.25rem;
+  background: rgba(15, 23, 42, 0.72); border: 3px solid rgba(255, 255, 255, 0.35);
+  border-radius: 1rem; padding: 0.1rem 0.8rem 0.2rem;
+}
+.cam-count {
+  font-size: clamp(3rem, 13vh, 12rem); line-height: 1; font-weight: 900; color: #fff;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); font-family: "Arial Black", sans-serif;
+}
+.cam-unit { font-size: clamp(1rem, 3.4vh, 2.6rem); font-weight: 900; color: #fde047; }
+.cam-rightbox { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.cam-engine-badge {
+  font-size: 0.95rem; font-weight: 900; color: #fff; background: rgba(15, 23, 42, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 999px; padding: 0.15rem 0.7rem; white-space: nowrap;
+}
+.cam-timebox {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem;
+  background: rgba(15, 23, 42, 0.72); border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 0.8rem; padding: 0.15rem 0.6rem 0.3rem; min-width: 5rem;
+}
+.cam-time { font-size: clamp(1rem, 3.2vh, 2.4rem); font-weight: 900; color: #fff; }
+.cam-gauge { width: clamp(4rem, 16vw, 16rem); height: 0.5rem; background: rgba(255, 255, 255, 0.25); border-radius: 999px; overflow: hidden; }
+.cam-gauge i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #22c55e, #fde047); border-radius: 999px; transition: width 0.12s linear; }
+.cam-state-badge { font-size: 1rem; font-weight: 900; color: #0f172a; background: #fde047; border-radius: 999px; padding: 0.12rem 0.7rem; }
+.cam-state-badge:empty { display: none; }
+.cam-msg {
+  position: absolute; left: 50%; bottom: 0.6rem; transform: translateX(-50%); max-width: 92%;
+  text-align: center; font-size: clamp(1rem, 2.6vh, 2rem); font-weight: 900; color: #fff;
+  background: rgba(15, 23, 42, 0.72); border-radius: 0.9rem; padding: 0.25rem 0.9rem;
+}
+.cam-msg b { color: #fde047; }
+.cam-msg .cam-err { color: #fecaca; }
+.cam-pose-card {
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  background: rgba(255, 255, 255, 0.94); border-radius: 1rem; padding: 0.4rem 1rem 0.5rem;
+  text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); min-width: 42%; pointer-events: none;
+}
+.cam-pose-card.hidden { display: none; }
+.cpc-emoji { font-size: clamp(2rem, 7vh, 5rem); line-height: 1; }
+.cpc-name { font-size: clamp(1.1rem, 3.2vh, 2.4rem); font-weight: 900; color: #1e293b; }
+.cpc-desc { font-size: clamp(0.8rem, 2vh, 1.4rem); font-weight: 700; color: #475569; }
+.cpc-ok { font-size: clamp(0.9rem, 2.2vh, 1.6rem); font-weight: 900; color: #15803d; min-height: 1.2em; }
+.cam-countdown {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: clamp(4rem, 20vh, 16rem); font-weight: 900; color: #fff;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.45); font-family: "Arial Black", sans-serif; pointer-events: none;
+}
+.cam-countdown.hidden { display: none; }
+.cam-countdown.pop { animation: camPop 0.35s ease-out; }
+@keyframes camPop { from { transform: translate(-50%, -50%) scale(1.5); opacity: 0.4; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+.cam-flash {
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%);
+  font-size: clamp(2.2rem, 9vh, 6rem); animation: camFlash 0.75s ease-out forwards;
+  pointer-events: none; text-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+@keyframes camFlash {
+  0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0; }
+  25% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  100% { transform: translate(-50%, -100%) scale(1); opacity: 0; }
+}
+.cam-quad {
+  position: absolute; left: 0.6rem; bottom: 0.6rem; display: flex; gap: 0.35rem; align-items: flex-end;
+  height: clamp(2.6rem, 8vh, 5rem); background: rgba(15, 23, 42, 0.55); border-radius: 0.7rem;
+  padding: 0.25rem 0.45rem; pointer-events: none;
+}
+.cam-quad.hidden { display: none; }
+.cam-quad .cq { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; width: clamp(1.1rem, 2.6vw, 2.4rem); gap: 0.15rem; }
+.cam-quad .cq i { display: block; width: 100%; height: 0%; background: linear-gradient(180deg, #22d3ee, #0ea5e9); border-radius: 0.25rem 0.25rem 0 0; transition: height 0.08s linear; }
+.cam-quad .cq span { font-size: 0.62rem; font-weight: 800; color: #e2e8f0; line-height: 1; }
+.cam-bar { flex-shrink: 0; display: flex; gap: 0.5rem; align-items: stretch; flex-wrap: wrap; }
+.cam-bar .big-pad { flex: 1 1 10rem; }
+.cam-device-sel {
+  flex: 1 1 14rem; min-height: 3rem; font-size: 1rem; font-weight: 800;
+  border: 2px solid #cbd5e1; border-radius: 0.8rem; padding: 0.2rem 0.5rem; background: #fff; color: #334155;
+}
+
+@media (max-height: 480px) {
+  .big-cam-btn { min-height: 2.8rem; font-size: 1.35rem; padding: 0.5rem 1rem; }
+  .cam-hint { font-size: 0.95rem; padding: 0.15rem 0.5rem; }
+  .cam-grade-tag { font-size: 0.72rem; }
+  .cam-count { font-size: clamp(2.2rem, 15vh, 4rem); }
+  .cam-msg { font-size: 0.9rem; bottom: 0.3rem; padding: 0.12rem 0.5rem; }
+  .cam-engine-badge { font-size: 0.72rem; padding: 0.08rem 0.45rem; }
+  .cam-time { font-size: 0.95rem; }
+  .cam-state-badge { font-size: 0.8rem; }
+  .cam-pose-card { top: 34%; padding: 0.2rem 0.6rem; }
+  .cam-bar .big-pad { min-height: 2.6rem; font-size: 1.2rem; }
+  .cam-device-sel { min-height: 2.6rem; font-size: 0.8rem; }
+  .cam-quad { height: 2.2rem; bottom: 0.3rem; }
+  .cam-quad .cq span { display: none; }
+  .cc-cam-badge { font-size: 0.68rem; padding: 0.05rem 0.4rem; }
+}

@@ -157,7 +157,9 @@
     this._intervals = [];
     this._rafs = [];
     this._listeners = [];
+    this._onDestroy = [];
   }
+  Session.prototype.onDestroy = function (fn) { this._onDestroy.push(fn); };
   Session.prototype.setTimeout = function (fn, ms) {
     var self = this;
     var id = setTimeout(function () { if (self.alive) fn(); }, ms);
@@ -188,12 +190,13 @@
     this._intervals.forEach(clearInterval);
     this._rafs.forEach(cancelAnimationFrame);
     this._listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} });
-    this._timeouts = []; this._intervals = []; this._rafs = []; this._listeners = [];
+    this._onDestroy.forEach(function (fn) { try { fn(); } catch (e) {} });
+    this._timeouts = []; this._intervals = []; this._rafs = []; this._listeners = []; this._onDestroy = [];
   };
 
   /* ---------------- 게임 셸 상태 ---------------- */
   var state = {
-    id: null, content: null, opts: {}, session: null, running: false, introShown: false
+    id: null, content: null, opts: {}, session: null, running: false, introShown: false, mode: null
   };
 
   var ui = {
@@ -273,7 +276,7 @@
     $('resultOverlay').classList.add('hidden');
     $('introOverlay').classList.add('hidden');
 
-    state.id = id; state.content = content; state.opts = opts || {}; state.running = false;
+    state.id = id; state.content = content; state.opts = opts || {}; state.running = false; state.mode = null;
     state.listScroll = (document.getElementById('listView') || {}).scrollTop || 0;
 
     layer.classList.remove('hidden');
@@ -312,8 +315,28 @@
       meta.push('<span class="cc-chip ' + (i === 0 ? 'main' : '') + '" style="--ac:' + colorOf(content) + '">' + esc(g) + '</span>');
     });
     meta.push('<span class="cc-chip">No.' + content.no + '</span>');
+    // v3.2: 카메라 측정 가능 콘텐츠 — 소개 화면에 등급 표시 + [📷 카메라로 측정] / [👆 화면 터치로 하기] 버튼
+    var camInfo = (window.CameraPose && window.CameraPose.gradeOf) ? window.CameraPose.gradeOf(content.id) : null;
+    state.camInfo = camInfo;
+    if (camInfo) {
+      meta.push('<span class="cc-chip cam-chip ' + camInfo.grade + '">📷 카메라 측정 가능 · ' + (camInfo.grade === 'A' ? 'A 핵심 측정' : 'B 보조 측정') + '</span>');
+    }
     $('introMeta').innerHTML = meta.join('');
-    $('introHow').innerHTML = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
+    var howHtml = (content.how || []).map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('');
+    if (camInfo) {
+      howHtml += '<li><b>📷 카메라로 측정</b>: 화면 앞에서 몸을 움직이면 카메라가 동작을 자동으로 세어 줍니다. (' +
+        (camInfo.grade === 'A' ? 'A등급 · 핵심 측정 — 횟수·자세를 직접 측정' : 'B등급 · 보조 측정 — 활동량(움직임 횟수·활동 점수) 보조 측정') +
+        ') 카메라가 없으면 [👆 화면 터치로 하기]로 그대로 이용할 수 있습니다.</li>';
+    }
+    $('introHow').innerHTML = howHtml;
+    var introCamBtn = $('introCamBtn'), introStartBtn = $('introStartBtn');
+    if (camInfo) {
+      if (introCamBtn) { introCamBtn.classList.remove('hidden'); introCamBtn.innerHTML = '📷 카메라로 측정'; }
+      if (introStartBtn) introStartBtn.innerHTML = '👆 화면 터치로 하기';
+    } else {
+      if (introCamBtn) introCamBtn.classList.add('hidden');
+      if (introStartBtn) introStartBtn.innerHTML = '▶ 시작하기';
+    }
     // v2.7: 실제 화투패 그림(CC BY-SA 4.0) 출처 표기 — 고스톱·섯다 소개 모달
     var creditEl = $('introCredit');
     if (creditEl) {
@@ -342,9 +365,23 @@
     if (state.opts.measure) ui.setInfo('📊 건강나이 측정 모드');
   }
 
-  function startCurrentGame() {
+  function startCurrentGame(mode) {
     var content = state.content;
     if (!content) return;
+    var camOk = !!(window.CameraPose && window.CameraPose.gradeOf && window.CameraPose.gradeOf(content.id));
+    if (camOk && (mode === 'camera' || mode === 'touch')) state.mode = mode;
+    else if (!state.mode) state.mode = 'touch';
+    var useMode = camOk ? state.mode : 'touch';
+    state.opts = Object.assign({}, state.opts || {}, { mode: useMode });
+    var gCamBtn = $('gCamBtn');
+    if (gCamBtn) {
+      if (camOk) {
+        gCamBtn.classList.remove('hidden');
+        gCamBtn.innerHTML = state.mode === 'camera' ? '👆 화면 터치로 하기' : '📷 카메라로 측정';
+      } else {
+        gCamBtn.classList.add('hidden');
+      }
+    }
     $('introOverlay').classList.add('hidden');
     $('resultOverlay').classList.add('hidden');
     if (state.session) state.session.destroy();
@@ -424,6 +461,9 @@
     stopSpeak();
     if (state.session) { state.session.destroy(); state.session = null; }
     state.running = false;
+    state.mode = null;
+    var gCamBtn = $('gCamBtn');
+    if (gCamBtn) gCamBtn.classList.add('hidden');
     $('introOverlay').classList.add('hidden');
     $('resultOverlay').classList.add('hidden');
     $('gameBody').innerHTML = '';
@@ -469,5 +509,15 @@
   window.toggleTTS = toggleTTS;
   window.setTTS = setTTS;
   window.toggleFullscreen = toggleFullscreen;
-  window.getCurrentGame = function () { return { id: state.id, content: state.content, opts: state.opts, session: state.session, running: state.running }; };
+  window.getCurrentGame = function () { return { id: state.id, content: state.content, opts: state.opts, session: state.session, running: state.running, mode: state.mode }; };
+  // v3.2: 게임 화면 상단 [📷 카메라로 측정] ↔ [👆 화면 터치로 하기] 전환
+  window.toggleCameraMode = function () {
+    var content = state.content;
+    if (!content) return;
+    if (!(window.CameraPose && window.CameraPose.gradeOf && window.CameraPose.gradeOf(content.id))) return;
+    var next = state.mode === 'camera' ? 'touch' : 'camera';
+    startCurrentGame(next);
+  };
+  window.switchCameraToTouch = function () { startCurrentGame('touch'); };
+  window.switchTouchToCamera = function () { startCurrentGame('camera'); };
 })();
