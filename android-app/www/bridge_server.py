@@ -342,6 +342,102 @@ def launch_airpass_original(target: str) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+WIRELESS_DISPLAY_URI = "ms-settings-connectabledevices:devicediscovery"
+WIRELESS_DISPLAY_HOTKEY = "Win+K"
+
+
+def open_wireless_display() -> dict:
+    """v4.2: 마음On 테이블(PC)에서 [📡 무선 디스플레이 창 바로 열기 (Win+K)] 버튼 → Windows 무선 디스플레이 연결 창 열기.
+
+    시니어 테이블은 가상키보드만 있어 Win+K 를 직접 누를 수 없으므로 이 API 가 대신 실행한다.
+      · Windows 1순위: Win + K 단축키 자동 입력 (ctypes keybd_event VK_LWIN + 'K') — 무선 디스플레이 목록 창이 바로 뜬다
+      · Windows 2순위: os.startfile("ms-settings-connectabledevices:devicediscovery") — Windows 10/11 연결 설정 패널
+      · Windows 3순위: PowerShell Start-Process 로 같은 ms-settings URI 열기
+      · 비Windows(리눅스 검증용): 실제 입력 없이 { ok: True, simulated: True, action: ... } 안전 응답
+    """
+    if not sys.platform.startswith("win"):
+        return {
+            "ok": True,
+            "simulated": True,
+            "platform": sys.platform,
+            "action": WIRELESS_DISPLAY_URI,
+            "hotkey": WIRELESS_DISPLAY_HOTKEY,
+            "method": "simulated",
+            "message": "Windows에서만 무선 디스플레이 창을 직접 엽니다. (검증 시뮬레이션 — Win+K)",
+        }
+
+    # 1) Win + K 단축키 자동 입력 (VK_LWIN + 'K')
+    err1 = ""
+    try:
+        import ctypes  # noqa: PLC0415
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        VK_LWIN, VK_K, KEYUP = 0x5B, 0x4B, 0x0002
+        user32.keybd_event(VK_LWIN, 0, 0, 0)
+        time.sleep(0.05)
+        user32.keybd_event(VK_K, 0, 0, 0)
+        time.sleep(0.05)
+        user32.keybd_event(VK_K, 0, KEYUP, 0)
+        time.sleep(0.03)
+        user32.keybd_event(VK_LWIN, 0, KEYUP, 0)
+        return {
+            "ok": True,
+            "simulated": False,
+            "platform": "win32",
+            "action": WIRELESS_DISPLAY_URI,
+            "hotkey": WIRELESS_DISPLAY_HOTKEY,
+            "method": "win+k keybd_event",
+            "message": "무선 디스플레이 연결 창(Win+K)을 열었습니다. 목록에서 TV를 골라 주세요.",
+        }
+    except Exception as exc:  # noqa: BLE001
+        err1 = str(exc)
+
+    # 2) ms-settings-connectabledevices:devicediscovery URI (Windows 10/11)
+    err2 = ""
+    try:
+        os.startfile(WIRELESS_DISPLAY_URI)  # type: ignore[attr-defined]
+        return {
+            "ok": True,
+            "simulated": False,
+            "platform": "win32",
+            "action": WIRELESS_DISPLAY_URI,
+            "hotkey": WIRELESS_DISPLAY_HOTKEY,
+            "method": "ms-settings startfile",
+            "message": "무선 디스플레이 연결 설정을 열었습니다. 목록에서 TV를 골라 주세요.",
+        }
+    except Exception as exc:  # noqa: BLE001
+        err2 = str(exc)
+
+    # 3) PowerShell Start-Process
+    err3 = ""
+    try:
+        ps = "Start-Process '" + WIRELESS_DISPLAY_URI + "'"
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-Command", ps],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return {
+            "ok": True,
+            "simulated": False,
+            "platform": "win32",
+            "action": WIRELESS_DISPLAY_URI,
+            "hotkey": WIRELESS_DISPLAY_HOTKEY,
+            "method": "powershell ms-settings",
+            "message": "무선 디스플레이 연결 설정을 열었습니다. 목록에서 TV를 골라 주세요.",
+        }
+    except Exception as exc:  # noqa: BLE001
+        err3 = str(exc)
+
+    return {
+        "ok": False,
+        "platform": "win32",
+        "action": WIRELESS_DISPLAY_URI,
+        "hotkey": WIRELESS_DISPLAY_HOTKEY,
+        "error": "Win+K 단축키·무선 디스플레이 설정 열기에 모두 실패했습니다: " + " / ".join(x for x in (err1, err2, err3) if x),
+    }
+
+
 def _shutdown_server():
     time.sleep(0.2)
     os._exit(0)
@@ -529,6 +625,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 target = (body.get("path") or body.get("target") or "") if isinstance(body, dict) else ""
                 res = launch_airpass_original(target)
                 return self._send_json(200 if res.get("ok") else 400, res)
+            if path == "/api/open-wireless-display":
+                res = open_wireless_display()
+                return self._send_json(200 if res.get("ok") else 500, res)
             if path == "/ir/ports":
                 ports = list_serial_ports()
                 return self._send_json(200, {

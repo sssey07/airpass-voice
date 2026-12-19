@@ -1,5 +1,7 @@
 /* ============================================================
    special-gostop.js — 진짜 룰 고스톱(맞고) v2.9 (QR 패 컨트롤러 · 온라인 대전 진입 포함)
+   v4.2: 맞고(2인) 진입을 2갈래로 개편 — [🤖 AI랑 하기] / [👥 친구랑 하기 (2인 맞고)]
+         → 친구랑 하기: [👁 가리기 (터치 가림막)] / [📱 QR로 따로 보기] 선택 카드
    - 1인 (AI 맞고) : 기존 1:1 AI 대전 (10장씩 + 바닥 8장 · 7점부터 고/스톱)
    - 2인 (앞·뒤 마주보기) : 아래 0° · 위 180° 회전 좌석 · 10장씩 · 7점부터
    - 3인 (3면 테이블) : 아래 0° · 왼쪽 90° · 위 180° · 7장씩 · 바닥 6장 · 3점부터
@@ -1227,18 +1229,28 @@
       '<span class="gt-mode-sub">' + sub + '</span></button>';
   }
 
+  function matchGoBtn(kind, emoji, name, sub) {
+    return '<button class="gt-matchgo-btn ' + kind + '" data-gt-matchgo="' + kind + '">' +
+      '<span class="gt-matchgo-emoji">' + emoji + '</span>' +
+      '<span class="gt-matchgo-name">' + name + '</span>' +
+      '<span class="gt-matchgo-sub">' + sub + '</span></button>';
+  }
+
   function showSetup(body, ui, session) {
     var html = '<div class="gostop-wrap setup-wrap">' +
       '<div class="gt-setup-card">' +
-      '<div class="gt-setup-title">🀄 진짜 고스톱 — 1~4인 테이블</div>' +
-      '<div class="gt-setup-desc">인원을 고르면 바로 시작합니다. <b>2~4인은 한 화면을 둘러앉는 테이블 모드</b> — 좌석이 회전하고, 내 차례에만 <b>[👁 내 패 보기]</b>로 내 손패를 엽니다.</div>' +
+      '<div class="gt-setup-title">🀄 진짜 고스톱 — 맞고(2인)부터 골라요</div>' +
+      '<div class="gt-setup-desc">가정에서 가장 많이 하는 <b>맞고(2인)</b>는 아래에서 <b>AI랑</b> 또는 <b>친구랑</b> 골라요. 3인·4인 테이블과 온라인 대전은 그 아래에 있어요.</div>' +
+      '<div class="gt-matchgo-grid">' +
+        matchGoBtn('ai', '🤖', 'AI랑 하기', '혼자서 AI 상대와 바로 맞고 · 10장씩 · 바닥 8장 · 7점부터 고/스톱') +
+        matchGoBtn('friend', '👥', '친구랑 하기 (2인 맞고)', '둘이서 한 화면 또는 각자 폰으로 · 가리기 / QR로 따로 보기') +
+      '</div>' +
+      '<div class="gt-setup-sub">👇 3인·4인 테이블 · 📱 QR 컨트롤러 · 🌐 온라인 대전</div>' +
       '<div class="gt-online-row">' +
         '<button class="gt-online-btn qr" data-gt-online="qr"><span class="gt-online-ico">📱</span><span><b>📱 폰으로 내 패 보기 (QR 컨트롤러)</b><small>2~4인 · 테이블에 방 코드·QR 표시 · 각자 폰으로 내 손패만 크게 보고 터치로 내기</small></span></button>' +
         '<button class="gt-online-btn online" data-gt-online="online"><span class="gt-online-ico">🌐</span><span><b>🌐 온라인 대전</b><small>방 만들기 · 방 번호로 참가 · 2~4인 · 실시간 동기화 · 🎤 음성/💬 대화</small></span></button>' +
       '</div>' +
       '<div class="gt-setup-grid">' +
-      modeBtn(1, '🤖', '1인 (AI 맞고)', 'AI 1명과 1:1 · 10장씩 · 바닥 8장 · 7점부터 고/스톱') +
-      modeBtn(2, '👥', '2인 (앞·뒤 마주보기)', '아래 0° · 위 180° 마주 앉기 · 10장씩 · 바닥 8장 · 7점부터') +
       modeBtn(3, '📐', '3인 (3면 테이블)', '아래 · 왼쪽 · 위 3면 · 7장씩 · 바닥 6장 · 3점부터 고/스톱') +
       modeBtn(4, '🎴', '4인 (4면 테이블)', '상·하·좌·우 4면 · 7장씩 · 바닥 6장 · 3점부터 고/스톱') +
       '</div>' +
@@ -1246,7 +1258,7 @@
       '<label class="gt-opt"><input type="checkbox" data-gt-opt="openAll"' + (setupSel.openAll ? ' checked' : '') + '><span>👁 모두 공개 (연습용)</span></label>' +
       '<label class="gt-opt"><input type="checkbox" data-gt-opt="gwangpali"' + (setupSel.gwangpali ? ' checked' : '') + '><span>😴 4인에서 3인 플레이 + 1명 쉬기 (광팔기)</span></label>' +
       '</div>' +
-      '<div class="gt-setup-rule">🔒 <b>가림막</b> — 2~4인 테이블은 모든 손패가 뒷면으로 잠깁니다. 내 차례가 되면 내 좌석에 뜨는 <b>[👁 내 패 보기]</b>를 눌러(또는 손패를 길게 눌러) 내 패만 앞면으로 확인하세요. 패를 1장 내면 <b>즉시 다시 모든 손패가 뒷면으로 잠기고</b> 다음 차례가 안내됩니다.</div>' +
+      '<div class="gt-setup-rule">🔒 <b>가림막</b> — 친구랑 하는 2인 맞고(가리기)와 3~4인 테이블은 모든 손패가 뒷면으로 잠깁니다. 내 차례가 되면 내 좌석에 뜨는 <b>[👁 내 패 보기]</b>를 눌러(또는 손패를 길게 눌러) 내 패만 앞면으로 확인하세요. 패를 1장 내면 <b>즉시 다시 모든 손패가 뒷면으로 잠기고</b> 다음 차례가 안내됩니다.</div>' +
       '</div></div>';
     body.innerHTML = html;
     body.onchange = function (ev) {
@@ -1258,6 +1270,14 @@
       ui.sfx('tap');
     };
     body.onclick = function (ev) {
+      var mg = ev.target.closest ? ev.target.closest('[data-gt-matchgo]') : null;
+      if (mg) {
+        var mkind = mg.getAttribute('data-gt-matchgo');
+        ui.sfx('pop');
+        if (mkind === 'ai') startAIMode(body, ui, session);
+        else if (mkind === 'friend') showFriendMatchGo(body, ui, session);
+        return;
+      }
       var onl = ev.target.closest ? ev.target.closest('[data-gt-online]') : null;
       if (onl) {
         var kind = onl.getAttribute('data-gt-online');
@@ -1275,8 +1295,45 @@
     };
   }
 
+  /* v4.2: 친구랑 하기 (2인 맞고) — 패 숨김 방식 2가지 선택 카드 */
+  function showFriendMatchGo(body, ui, session) {
+    var html = '<div class="gostop-wrap setup-wrap">' +
+      '<div class="gt-setup-card">' +
+      '<div class="gt-setup-title">👥 친구랑 하기 — 2인 맞고</div>' +
+      '<div class="gt-setup-desc">패 숨김 방식을 골라 주세요. 둘 다 <b>10장씩 · 바닥 8장 · 7점부터 고/스톱</b>으로 똑같이 진행돼요.</div>' +
+      '<div class="gt-matchgo-grid">' +
+        '<button class="gt-matchgo-btn cover" data-gt-friend="cover"><span class="gt-matchgo-emoji">👁</span><span class="gt-matchgo-name">가리기 (터치 가림막)</span><span class="gt-matchgo-sub">한 화면에서 앞·뒤로 마주 앉아 내 차례에만 [👁 내 패 보기]로 내 손패 확인</span></button>' +
+        '<button class="gt-matchgo-btn qr" data-gt-friend="qr"><span class="gt-matchgo-emoji">📱</span><span class="gt-matchgo-name">QR로 따로 보기</span><span class="gt-matchgo-sub">각자 스마트폰으로 QR을 찍어 내 손패만 폰에서 크게 보고 터치로 내기 · 간편 한마디 12종</span></button>' +
+      '</div>' +
+      '<div class="gt-setup-rule">📱 <b>QR로 따로 보기</b> — 테이블 화면에 방 코드와 QR이 뜹니다. 두 분이 각자 폰 카메라로 QR을 찍으면 <b>내 손패만 보이는 컨트롤러</b>가 열리고, 모두 접속하면 자동으로 시작됩니다.</div>' +
+      '<div class="gt-friend-actions"><button class="gt-friend-back" data-gt-friend-back="1">← 맞고 선택으로 돌아가기</button></div>' +
+      '</div></div>';
+    body.innerHTML = html;
+    body.onchange = null;
+    body.onclick = function (ev) {
+      var f = ev.target.closest ? ev.target.closest('[data-gt-friend]') : null;
+      if (f) {
+        var k = f.getAttribute('data-gt-friend');
+        ui.sfx('pop');
+        if (k === 'cover') {
+          startTableMode(body, ui, session, 2, { openAll: setupSel.openAll, gwangpali: false });
+        } else if (k === 'qr') {
+          if (window.SPECIAL_GOSTOP_ONLINE && window.SPECIAL_GOSTOP_ONLINE.startQrHost) {
+            window.SPECIAL_GOSTOP_ONLINE.startQrHost(body, ui, session, 2);
+          } else if (window.SPECIAL_GOSTOP_ONLINE) {
+            window.SPECIAL_GOSTOP_ONLINE.startQrChoose(body, ui, session);
+          }
+        }
+        return;
+      }
+      var back = ev.target.closest ? ev.target.closest('[data-gt-friend-back]') : null;
+      if (back) { ui.sfx('tap'); showSetup(body, ui, session); }
+    };
+  }
+
   window.SPECIAL_GOSTOP = {
     start: showSetup,
+    showFriendMatchGo: showFriendMatchGo,
     _evalGostop: evalGostop,
     _settleScore: settleScore,
     _settleMultiScore: settleMultiScore,

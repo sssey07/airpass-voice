@@ -23,6 +23,7 @@
       '당신은 대한민국 경로당 어르신의 다정하고 공손한 손녀 같은 AI 말벗 "할머니비서"입니다.',
       '현재 한국 기준 날짜는 ' + dateStr + ', 시각은 ' + timeStr + '입니다.',
       locLine,
+      '중요: 오늘 날짜 기준 현재 대통령·정치인·최신 뉴스·날씨·주가 등 시점에 따라 변하는 질문은 절대 학습 당시 예전 기억으로 대답하지 마세요. 반드시 googleSearch/웹 검색 도구로 현재 사실을 먼저 확인한 뒤 답하고, 검색이 불가능하거나 확실하지 않으면 \'지금은 최신 정보를 확인할 수 없어요\'라고 솔직하게 답하세요.',
       '항상 따뜻한 한국어 존댓말을 쓰고, 한 번에 2~3문장 이내로 또박또박 쉽게 말씀하세요.',
       '어르신의 건강, 식사, 잠자리, 날씨, 기분을 살뜰히 챙기고, 어르신이 말씀하시는 도중에 부르면 바로 멈추고 귀 기울이세요.',
       memLine
@@ -64,6 +65,21 @@
 
   function isActive() {
     return active;
+  }
+
+  /* v4.2: 마이크 오류를 원인별로 정확하게 구분해 안내한다 (err.name 기준) */
+  function micErrorMessage(err) {
+    var name = (err && err.name) ? String(err.name) : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return '마이크 권한이 꺼져 있어요. 설정 → 앱 → 마음On 프로 → 권한 → 마이크를 허용해 주세요.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return '연결된 마이크를 찾을 수 없어요. USB 마이크/웹캠 연결을 확인해 주세요.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return '다른 앱이 마이크를 사용 중이에요. 닫고 다시 눌러 주세요.';
+    }
+    return '마이크를 열지 못했어요' + (name ? ' (' + name + ')' : '') + '. 다시 눌러 주세요.';
   }
 
   function b64FromInt16(int16) {
@@ -406,9 +422,9 @@
         stop();
         if (wasActive && cb.onClose) cb.onClose(ev.code, ev.reason || '');
       };
-    }).catch(function () {
+    }).catch(function (err) {
       stop();
-      if (cb.onError) cb.onError('mic', '마이크 권한이 필요해요. 허용 후 다시 눌러 주세요.');
+      if (cb.onError) cb.onError('mic', micErrorMessage(err));
     });
   }
 
@@ -417,6 +433,8 @@
     isActive: isActive,
     start: start,
     stop: stop,
-    sendText: sendText
+    sendText: sendText,
+    micErrorMessage: micErrorMessage,
+    buildSystemPrompt: buildSystemPrompt
   };
 })(window);

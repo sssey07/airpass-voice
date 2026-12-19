@@ -443,6 +443,7 @@
       '당신은 대한민국 경로당에서 어르신의 말벗이 되는 한국어 AI입니다. ' +
       '현재 한국 기준 날짜는 ' + dateStr + ', 시각은 ' + timeStr + '입니다. ' + locLine +
       '날씨·날짜·뉴스 같은 실시간 정보가 필요하면 반드시 검색 도구를 사용해 정확한 최신 정보로 답하세요. ' +
+      '중요: 오늘 날짜 기준 현재 대통령·정치인·최신 뉴스·날씨·주가 등 시점에 따라 변하는 질문은 절대 학습 당시 예전 기억으로 대답하지 마세요. 반드시 googleSearch/웹 검색 도구로 현재 사실을 먼저 확인한 뒤 답하고, 검색이 불가능하거나 확실하지 않으면 \'지금은 최신 정보를 확인할 수 없어요\'라고 솔직하게 답하세요. ' +
       '따뜻하고 다정한 존댓말로, 어르신이 알아듣기 쉽게 아주 짧게 2~3문장으로만 답하세요. ' +
       '어려운 한자말과 외래어를 쓰지 말고, 필요하면 옛이야기나 속담을 곁들이세요. ' +
       '의학적 진단은 하지 말고, 아프다고 하시면 병원 상담을 권하세요. ' +
@@ -743,6 +744,13 @@
     });
   }
 
+  /* v4.2: 시점에 따라 변하는 질문(현재 대통령·정치인·뉴스·날씨·주가 등) 판별 —
+     이런 질문은 예전 학습 기억으로 답하지 않고 googleSearch(웹 검색) 도구를 반드시 켠다. */
+  var FRESH_SEARCH_RE = /(대통령|정치|시사|국회|의원|장관|정부|여당|야당|선거|투표|후보|뉴스|속보|최신|최근|오늘|어제|내일|모레|이번\s*주|이번\s*달|지금|현재|요즘|날씨|기온|미세먼지|황사|태풍|장마|주가|코스피|코스닥|나스닥|다우|환율|금리|유가|비트코인|경기|물가|사건|사고)/;
+  function needsFreshSearch(text) {
+    return FRESH_SEARCH_RE.test(String(text || ''));
+  }
+
   function askGemini(text, settings) {
     const primary = settings.geminiModel || 'gemini-3.8-flash';
     const candidates = [primary, 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(function (m, i, a) {
@@ -753,7 +761,11 @@
       return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] };
     });
 
+    const forceSearch = needsFreshSearch(text);
+
     function tryModel(idx, withSearch) {
+      /* v4.2: 최신 사실 질문이면 어떤 모델로 넘어가더라도 검색 도구를 절대 끄지 않는다. */
+      const useSearch = !!withSearch || forceSearch;
       const model = candidates[idx];
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
         encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(settings.geminiKey);
@@ -762,7 +774,7 @@
         contents: contents,
         generationConfig: { temperature: 0.8, maxOutputTokens: 300 }
       };
-      if (withSearch) body.tools = [{ google_search: {} }];
+      if (useSearch) body.tools = [{ google_search: {} }];
       return fetchWithTimeout(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -774,7 +786,8 @@
         if (!out) throw new Error('empty');
         return out;
       }).catch(function (err) {
-        if (withSearch) return tryModel(idx, false);
+        /* 시점에 따라 변하는 질문(forceSearch)은 검색 없는 예전 기억으로 답하지 않는다. */
+        if (useSearch && !forceSearch) return tryModel(idx, false);
         if (idx + 1 < candidates.length) return tryModel(idx + 1, true);
         throw err;
       });
@@ -855,7 +868,9 @@
     }).catch(function (err) {
       const msg = (err && err.message) || 'network';
       return {
-        text: '잠시 연결이 원활하지 않아요. 다시 한 번 말씀해 주세요.',
+        text: needsFreshSearch(clean)
+          ? '지금은 최신 정보를 확인할 수 없어요. 잠시 후 다시 말씀해 주세요.'
+          : '잠시 연결이 원활하지 않아요. 다시 한 번 말씀해 주세요.',
         intent: 'error',
         source: 'error',
         fallbackFrom: provider,
@@ -905,6 +920,8 @@
       });
     },
     bridgeStatus: bridgeSnapshot,
+    needsFreshSearch: needsFreshSearch,
+    buildSystemPrompt: buildSystemPrompt,
     BRIDGE_ASK_TIMEOUT_MS: BRIDGE_ASK_TIMEOUT_MS,
     engineLabel: function (settings) {
       if (settings && settings.provider === 'chatgpt_web') return 'ChatGPT 크롬';

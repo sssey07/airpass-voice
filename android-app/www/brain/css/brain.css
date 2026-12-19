@@ -1236,6 +1236,21 @@ button { font-family: inherit; color: inherit; }
 .gt-opt input { width: 1.05rem; height: 1.05rem; accent-color: #d97706; }
 .gt-setup-rule { font-size: 0.86rem; color: #475569; background: #fef9c3; border: 1px solid #fde047; border-radius: 0.7rem; padding: 0.3rem 0.7rem; line-height: 1.5; text-align: left; }
 
+/* ----- v4.2: 맞고(2인) 2갈래 진입 — AI랑 하기 / 친구랑 하기 (+ 가리기 / QR로 따로 보기) ----- */
+.gt-matchgo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: 100%; }
+.gt-matchgo-btn { display: grid; grid-template-columns: auto 1fr; column-gap: 0.6rem; row-gap: 0.04rem; align-items: center; text-align: left; border: none; border-radius: 1.1rem; padding: 0.7rem 0.9rem; cursor: pointer; color: #fff; font-family: inherit; }
+.gt-matchgo-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+.gt-matchgo-btn.ai { background: linear-gradient(135deg, #475569, #334155); box-shadow: 0 5px 0 #1e293b; }
+.gt-matchgo-btn.friend { background: linear-gradient(135deg, #2563eb, #1d4ed8); box-shadow: 0 5px 0 #1e3a8a; }
+.gt-matchgo-btn.cover { background: linear-gradient(135deg, #d97706, #b45309); box-shadow: 0 5px 0 #78350f; }
+.gt-matchgo-btn.qr { background: linear-gradient(135deg, #0d9488, #0f766e); box-shadow: 0 5px 0 #115e59; }
+.gt-matchgo-emoji { grid-row: span 2; font-size: 2.5rem; line-height: 1; }
+.gt-matchgo-name { font-size: 1.55rem; font-weight: 900; line-height: 1.15; }
+.gt-matchgo-sub { font-size: 0.9rem; font-weight: 700; opacity: 0.96; line-height: 1.3; }
+.gt-setup-sub { font-size: 1rem; font-weight: 900; color: #475569; margin-top: 0.15rem; }
+.gt-friend-actions { width: 100%; display: flex; justify-content: center; }
+.gt-friend-back { font-size: 1.05rem; font-weight: 900; border: 2px solid #cbd5e1; background: #f1f5f9; color: #1e293b; border-radius: 0.9rem; padding: 0.4rem 1.3rem; cursor: pointer; font-family: inherit; }
+
 /* ----- 테이블 스테이지 ----- */
 .gostop-wrap.table-wrap { padding: 0; overflow: hidden; }
 .gt-stage { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
@@ -1288,6 +1303,12 @@ button { font-family: inherit; color: inherit; }
   .gt-mode-sub { font-size: 0.66rem; }
   .gt-opt { font-size: 0.78rem; padding: 0.08rem 0.5rem; }
   .gt-setup-rule { font-size: 0.7rem; padding: 0.2rem 0.5rem; }
+  .gt-matchgo-btn { padding: 0.3rem 0.55rem; column-gap: 0.4rem; }
+  .gt-matchgo-emoji { font-size: 1.5rem; }
+  .gt-matchgo-name { font-size: 1.05rem; }
+  .gt-matchgo-sub { font-size: 0.66rem; }
+  .gt-setup-sub { font-size: 0.78rem; }
+  .gt-friend-back { font-size: 0.78rem; padding: 0.2rem 0.7rem; }
   .gt-seat-inner { padding: 0.06rem 0.25rem 0.1rem; gap: 0.02rem; }
   .gt-seat-head { gap: 0.22rem; }
   .gt-who.seat { font-size: 0.8rem; padding: 0.02rem 0.4rem; }

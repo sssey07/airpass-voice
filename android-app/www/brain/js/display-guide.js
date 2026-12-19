@@ -1,5 +1,5 @@
 /* ============================================================
-   display-guide.js — 마음On v4.1 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터 · 📴 미러링 끄기
+   display-guide.js — 마음On v4.2 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터 · 📴 미러링 끄기
    ------------------------------------------------------------
    · 카메라 AR 게임 화면의 [📺 HDMI 연결 안내] [📡 무선 미러링] [📱 폰으로 보기(QR)] [📴 미러링 끄기]
      버튼이 여는 단계별 큰 글씨 카드 + TTS 큐 한 단계씩 음성 안내
@@ -88,7 +88,12 @@
       '.dg-url{font-size:14px;font-weight:700;color:#475569;word-break:break-all;text-align:center;max-width:92%;background:#f1f5f9;border-radius:10px;padding:6px 10px;margin-top:4px;}',
       '.dg-qr-status{text-align:center;font-size:clamp(16px,2.2vh,22px);font-weight:900;color:#0f766e;margin-top:6px;}',
       '.dg-qr-status.on{color:#15803d;}',
-      '.dg-list{font-size:clamp(16px,2.1vh,22px);font-weight:800;color:#334155;line-height:1.55;margin:8px auto 0;max-width:820px;padding-left:22px;}'
+      '.dg-list{font-size:clamp(16px,2.1vh,22px);font-weight:800;color:#334155;line-height:1.55;margin:8px auto 0;max-width:820px;padding-left:22px;}',
+      '.dg-keys{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:12px;}',
+      '.dg-key{display:inline-block;min-width:1.5em;padding:10px 22px;border-radius:14px;background:#0f172a;color:#fff;font-size:clamp(22px,3.4vh,38px);font-weight:900;box-shadow:0 4px 0 #334155;}',
+      '.dg-plus{font-size:clamp(22px,3.2vh,36px);font-weight:900;color:#0f172a;}',
+      '.dg-extra button.big{flex:1 1 100%;padding:clamp(14px,2.4vh,26px) clamp(18px,2.4vw,36px);font-size:clamp(20px,3.2vh,36px);border-radius:22px;background:#0d9488;color:#fff;box-shadow:0 6px 0 #0f766e;}',
+      '.dg-extra button.win-k{background:linear-gradient(135deg,#0d9488,#0f766e);}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -99,6 +104,22 @@
     try { return !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Display); } catch (e) { return false; }
   }
   function isAndroidNative() { return hasNativeDisplay(); }
+
+  /* ---------- v4.2: 플랫폼 감지 — Android 앱(APK) / Android 웹 / iOS / PC ---------- */
+  function uaStr() { try { return String(navigator.userAgent || ''); } catch (e) { return ''; } }
+  function isAndroidWeb() { return /Android/i.test(uaStr()); }
+  function isIOS() {
+    var ua = uaStr();
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    try { return /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1 && !isCapacitorApp(); } catch (e) { return false; }
+  }
+  function isPC() { return !isCapacitorApp() && !isAndroidWeb() && !isIOS(); }
+  function platform() {
+    if (isCapacitorApp()) return (isAndroidWeb() || /Android/i.test(uaStr())) ? 'android-app' : (isIOS() ? 'ios-app' : 'app');
+    if (isAndroidWeb()) return 'android-web';
+    if (isIOS()) return 'ios';
+    return 'pc';
+  }
 
   /* ---------- Android 네이티브 무선 미러링 설정 열기 ---------- */
   function openWirelessMirroringSettings(method, silentToast) {
@@ -117,6 +138,81 @@
       }
     } catch (e) {}
     return false;
+  }
+
+  /* ---------- v4.2: PC — 로컬 PC 서버로 무선 디스플레이 창(Win+K) 자동 실행 요청 ---------- */
+  function postOpenWirelessDisplay(base) {
+    return fetch(base + 'api/open-wireless-display', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'win+k' })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function openWirelessDisplayOnPC() {
+    var bases = [];
+    try {
+      if (/^https?:$/i.test(location.protocol)) bases.push(location.origin + '/');
+      if (bases.indexOf('http://127.0.0.1:8080/') < 0) bases.push('http://127.0.0.1:8080/');
+    } catch (e) { bases.push('http://127.0.0.1:8080/'); }
+    var idx = 0;
+    function next() {
+      if (idx >= bases.length) {
+        window.__lastWirelessOpen = { ok: false, error: 'no_server' };
+        toast('PC 서버에 연결하지 못했어요. 키보드에서 [Win] 키와 [K] 키를 함께 눌러 주세요.');
+        say('윈도우 키와 K 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.', true);
+        return Promise.resolve(window.__lastWirelessOpen);
+      }
+      var base = bases[idx++];
+      return postOpenWirelessDisplay(base).then(function (res) {
+        window.__lastWirelessOpen = res;
+        var msg = (res && res.message) ? res.message : '무선 디스플레이 연결 창(Win+K)을 열었어요. 목록에서 TV를 골라 주세요.';
+        toast(msg);
+        say('무선 디스플레이 창을 열었어요. 목록에서 우리 집 TV를 골라 주세요.', true);
+        return res;
+      }).catch(function () { return next(); });
+    }
+    return next();
+  }
+
+  /* ---------- v4.2: 단계 카드의 [설정 열기] 동작 — 플랫폼별 분기 ---------- */
+  function tryAndroidCastIntent() {
+    /* Android Chrome 실기기에서만 설정 인텐트 시도 (검증용 데스크톱 브라우저에서는 시도하지 않음) */
+    try {
+      var ud = navigator.userAgentData;
+      if (!ud || !/Android/i.test(String(ud.platform || ''))) return false;
+      var a = document.createElement('a');
+      a.href = 'intent:#Intent;action=android.settings.CAST_SETTINGS;end';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { if (a.parentNode) a.parentNode.removeChild(a); } catch (e) {} }, 600);
+      return true;
+    } catch (e) { return false; }
+  }
+  function handleCastAction() {
+    var plat = platform();
+    if (plat === 'android-app') {
+      if (!openWirelessMirroringSettings('wirelessMirroring')) {
+        toast('설정 화면을 열지 못했어요. 휴대폰 설정 > 연결 > 화면 공유를 열어 주세요.');
+        say('무선 화면 설정을 열지 못했어요. 휴대폰 설정에서 무선 디스플레이를 열어 주세요.', true);
+      }
+      return;
+    }
+    if (plat === 'android-web') {
+      tryAndroidCastIntent();
+      toast('화면 맨 위를 두 번 쓸어내려 Smart View 또는 화면 전송을 눌러 주세요.');
+      say('화면 맨 위를 두 번 쓸어내려 Smart View 또는 화면 전송을 누르면 우리 집 TV 목록이 바로 떠요.', true);
+      return;
+    }
+    if (plat === 'ios' || plat === 'ios-app') {
+      toast('제어센터에서 [화면 미러링]을 눌러 주세요.');
+      say('아이폰과 아이패드는 제어센터에서 화면 미러링을 누르면 TV 목록이 떠요.', true);
+      return;
+    }
+    openWirelessDisplayOnPC();
   }
 
   function toast(msg) {
@@ -386,7 +482,7 @@
   var ui = { modal: null, kind: '', step: 0, steps: [], opts: {}, timer: null };
 
   function hdmiSteps(opts) {
-    var pc = !isAndroidNative();
+    var pc = isPC();
     var arr = [
       { emoji: '🔌', title: 'HDMI 케이블로 연결해요', desc: '마음On 기기(태블릿·PC·안드로이드 박스)의 HDMI 단자와 TV의 HDMI 단자를 HDMI 케이블로 연결하세요.' },
       { emoji: '📺', title: 'TV 리모컨으로 입력을 바꿔요', desc: 'TV 리모컨의 [외부입력]·[SOURCE] 버튼을 눌러 방금 연결한 HDMI 번호(예: HDMI 1)를 골라 주세요.' },
@@ -398,17 +494,57 @@
   }
 
   function wirelessSteps(opts) {
-    var android = isAndroidNative();
-    var arr = [
-      { emoji: '📶', title: 'TV와 같은 Wi-Fi에 있어야 해요', desc: '무선 미러링은 TV와 마음On 기기가 같은 공유기(Wi-Fi)에 연결되어 있어야 화면이 보입니다.' },
-      android
-        ? { emoji: '📡', title: '무선 디스플레이 설정을 열어요', desc: '[무선 디스플레이 설정 열기] 버튼을 누르면 휴대폰의 화면 공유 설정이 바로 열립니다.', extra: [{ label: '📡 무선 디스플레이 설정 열기', act: 'cast', cls: '' }] }
-        : { emoji: '📡', title: 'Windows: Win + K를 눌러요', desc: '키보드에서 [Win] 키와 [K] 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.', extra: [{ label: '📡 무선 디스플레이 설정 안내 다시 듣기', act: 'cast', cls: '' }, { label: '🖥 TV 모니터 창으로 띄우기 (듀얼화면)', act: 'dual', cls: 'alt' }] },
-      { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: 'TV 이름(삼성·LG·안드로이드 TV 등)을 누르면 화면이 TV로 넘어갑니다.' },
-      { emoji: '🛠', title: 'TV 목록에 안 보이면', desc: 'TV 설정에서 [화면 공유]·[미러링]·[AirPlay] 메뉴를 켜고, 같은 Wi-Fi인지 다시 확인해 주세요.' },
-      { emoji: '✅', title: '연결되면 시작하기를 눌러요', desc: 'TV에 내 모습과 운동 화면이 크게 나와요. 이제 [시작하기]를 눌러 운동을 시작하세요.' }
+    var plat = platform();
+    var wifiStep = { emoji: '📶', title: 'TV와 같은 Wi-Fi에 있어야 해요', desc: '무선 미러링은 TV와 마음On 기기가 같은 공유기(Wi-Fi)에 연결되어 있어야 화면이 보입니다.' };
+    var pickDesc = 'TV 이름(삼성·LG·안드로이드 TV 등)을 누르면 화면이 TV로 넘어갑니다.';
+    var missStep = { emoji: '🛠', title: 'TV 목록에 안 보이면', desc: 'TV 설정에서 [화면 공유]·[미러링]·[AirPlay] 메뉴를 켜고, 같은 Wi-Fi인지 다시 확인해 주세요.' };
+    var doneStep = { emoji: '✅', title: '연결되면 시작하기를 눌러요', desc: 'TV에 내 모습과 운동 화면이 크게 나와요. 이제 [시작하기]를 눌러 운동을 시작하세요.' };
+
+    if (plat === 'android-app') {
+      /* Android 앱(APK): 큰 [📡 TV 미러링 목록 열기] 버튼을 2단계·3단계 모두 노출 → Display.wirelessMirroring() */
+      return [
+        wifiStep,
+        { emoji: '📡', title: 'TV 미러링 목록을 열어요', desc: '[📡 TV 미러링 목록 열기] 버튼을 누르면 휴대폰의 무선 디스플레이(TV) 목록이 바로 열립니다.', extra: [{ label: '📡 TV 미러링 목록 열기', act: 'cast', cls: 'big' }] },
+        { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: pickDesc, extra: [{ label: '📡 TV 미러링 목록 열기', act: 'cast', cls: 'big' }] },
+        missStep,
+        doneStep
+      ];
+    }
+
+    if (plat === 'android-web') {
+      /* Android 웹(PWA/브라우저): Win + K 절대 노출 금지 → 삼성 Smart View / 화면 전송 안내 + [📡 미러링 설정 열기 시도] */
+      var tryBtn = { label: '📡 미러링 설정 열기 시도', act: 'cast', cls: 'big' };
+      return [
+        wifiStep,
+        { emoji: '📱', title: 'Smart View(화면 전송)를 열어요', desc: '화면 맨 위를 두 번 쓸어내려 <b>Smart View</b> 또는 <b>화면 전송</b>을 누르면 우리 집 TV 미러링 목록이 바로 떠요.', extra: [tryBtn] },
+        { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: pickDesc, extra: [{ label: '📡 미러링 설정 열기 시도', act: 'cast', cls: 'big' }] },
+        missStep,
+        doneStep
+      ];
+    }
+
+    if (plat === 'ios' || plat === 'ios-app') {
+      return [
+        wifiStep,
+        { emoji: '📱', title: '제어센터에서 [화면 미러링]을 눌러요', desc: 'iPhone·iPad 화면 오른쪽 위에서 아래로 쓸어내려 제어센터를 열고 [화면 미러링]을 누르면 TV 목록이 뜹니다.' },
+        { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: pickDesc },
+        missStep,
+        doneStep
+      ];
+    }
+
+    /* PC (Windows): Win + K 안내 문구는 그대로 유지 +
+       가상키보드만 있는 시니어 테이블에서도 한 번에 누를 수 있는 큰 [📡 무선 디스플레이 창 바로 열기 (Win+K)] 버튼 추가 */
+    var winKBtn = { label: '📡 무선 디스플레이 창 바로 열기 (Win+K)', act: 'open-win-k', cls: 'big win-k' };
+    var dualBtn = { label: '🖥 TV 모니터 창으로 띄우기 (듀얼화면)', act: 'dual', cls: 'alt' };
+    return [
+      wifiStep,
+      { emoji: '📡', title: 'Windows: Win + K를 눌러요', desc: '키보드에서 [Win] 키와 [K] 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.<div class="dg-keys"><span class="dg-key">⊞ Win</span><span class="dg-plus">+</span><span class="dg-key">K</span></div>',
+        extra: [winKBtn, dualBtn, { label: '🔊 Win + K 안내 다시 듣기', act: 'cast', cls: '' }] },
+      { emoji: '🔗', title: '목록에서 우리 집 TV를 골라요', desc: pickDesc, extra: [{ label: '📡 무선 디스플레이 창 바로 열기 (Win+K)', act: 'open-win-k', cls: 'big win-k' }] },
+      missStep,
+      doneStep
     ];
-    return arr;
   }
 
   function injectModal() {
@@ -427,7 +563,9 @@
       else if (act === 'prev') gotoStep(ui.step - 1);
       else if (act === 'restart') gotoStep(0);
       else if (act === 'cast') {
-        if (!openWirelessMirroringSettings()) say('Windows에서는 윈도우 키와 K 키를 함께 누르면 무선 디스플레이 연결 창이 열립니다.', true);
+        handleCastAction();
+      } else if (act === 'open-win-k') {
+        openWirelessDisplayOnPC();
       } else if (act === 'dual') {
         var hid = ensureHostPeer();
         openDualWindow({ game: ui.opts.game, room: ui.opts.room, name: ui.opts.name, hostId: hid });
@@ -610,6 +748,16 @@
     hostState: function () { return { id: host.id, ready: host.ready, connections: host.conns.length, error: host.lastError }; },
     openWirelessMirroringSettings: openWirelessMirroringSettings,
     hasNativeDisplay: hasNativeDisplay,
+    /* v4.2: 플랫폼 감지 · PC Win+K 자동 실행 · 단계 카드(검증용) 노출 */
+    platform: platform,
+    isCapacitorApp: isCapacitorApp,
+    isAndroidWeb: isAndroidWeb,
+    isIOS: isIOS,
+    isPC: isPC,
+    openWirelessDisplayOnPC: openWirelessDisplayOnPC,
+    handleCastAction: handleCastAction,
+    _wirelessSteps: function () { return wirelessSteps({}); },
+    _hdmiSteps: function () { return hdmiSteps({}); },
     TV_SKIP_KEY: TV_SKIP_KEY,
     TV_TEXT: TV_TEXT,
     tvHintSkippedToday: tvHintSkippedToday,
