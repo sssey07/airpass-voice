@@ -26,13 +26,23 @@
 }
 .cam-v41 .cam-stage::after { display: none; }
 
-/* 왼쪽 — 세로형 카메라 뷰 (원본 웹캠 스트림은 그대로, CSS object-fit:cover 로 3:4 중앙 크롭) */
+/* 왼쪽 43% — 왼쪽 열(cam-camcol) 전체가 왼쪽 판이고, 그 안에 3:4 세로형 카메라 프레임(cam-portrait)을
+   중앙 배치 (원본 웹캠 스트림은 그대로, CSS object-fit:cover 로 3:4 중앙 크롭) */
 .cam-v41 .cam-camcol {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  border-radius: 0.95rem;
+  background: radial-gradient(circle at 50% 40%, #16233d 0%, #0b1220 75%);
+  touch-action: none;
+}
+.cam-v41 .cam-portrait {
   position: relative;
   height: 100%;
   aspect-ratio: 3 / 4;
   max-width: 100%;
-  justify-self: center;
   border-radius: 0.95rem;
   overflow: hidden;
   background: #0b1220;
@@ -40,27 +50,27 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.45);
   touch-action: none;
 }
-.cam-v41 .cam-camcol.is-success { border-color: #22c55e; }
-.cam-v41 .cam-camcol.is-success::after {
+.cam-v41 .cam-portrait.is-success { border-color: #22c55e; }
+.cam-v41 .cam-portrait.is-success::after {
   content: '';
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 6; opacity: 0;
   box-shadow: inset 0 0 0 9px rgba(74, 222, 128, 0.95), inset 0 0 70px 20px rgba(74, 222, 128, 0.55);
   animation: cgRingFlash 0.62s ease-out;
 }
 .cam-v41 .cam-camcol .cam-video { object-position: center center; }
-.cam-v41 .cam-camcol .cam-banner {
+.cam-v41 .cam-portrait .cam-banner {
   max-width: 86%;
   top: 0.45rem;
   padding: 0.16rem 0.6rem;
   gap: 0.35rem;
 }
-.cam-v41 .cam-camcol .cam-banner-txt b { font-size: clamp(0.8rem, calc(var(--sh, 500px) * 0.034), 1.5rem); }
-.cam-v41 .cam-camcol .cam-banner-ico { font-size: clamp(1rem, calc(var(--sh, 500px) * 0.05), 2.2rem); }
-.cam-v41 .cam-camcol .cam-msg { bottom: 0.45rem; max-width: 94%; font-size: clamp(0.85rem, 2.1vh, 1.45rem); z-index: 8; }
-.cam-v41 .cam-camcol .cam-countdown { z-index: 20; font-size: clamp(4rem, 24vh, 17rem); }
-.cam-v41 .cam-camcol .cam-pose-card { z-index: 15; }
-.cam-v41 .cam-camcol .cam-quad { z-index: 7; bottom: 0.4rem; left: 0.4rem; }
-.cam-v41 .cam-camcol .cam-tv-hint { top: 2.5rem; font-size: clamp(0.72rem, 1.6vh, 1rem); padding: 0.2rem 0.55rem; z-index: 26; }
+.cam-v41 .cam-portrait .cam-banner-txt b { font-size: clamp(0.8rem, calc(var(--sh, 500px) * 0.034), 1.5rem); }
+.cam-v41 .cam-portrait .cam-banner-ico { font-size: clamp(1rem, calc(var(--sh, 500px) * 0.05), 2.2rem); }
+.cam-v41 .cam-portrait .cam-msg { bottom: 0.45rem; max-width: 94%; font-size: clamp(0.85rem, 2.1vh, 1.45rem); z-index: 8; }
+.cam-v41 .cam-portrait .cam-countdown { z-index: 20; font-size: clamp(4rem, 24vh, 17rem); }
+.cam-v41 .cam-portrait .cam-pose-card { z-index: 15; }
+.cam-v41 .cam-portrait .cam-quad { z-index: 7; bottom: 0.4rem; left: 0.4rem; }
+.cam-v41 .cam-portrait .cam-tv-hint { top: 2.5rem; font-size: clamp(0.72rem, 1.6vh, 1rem); padding: 0.2rem 0.55rem; z-index: 26; }
 
 /* 오른쪽 — 큰 설명 · 동작 시범 · 점수판 · 일치율 게이지 · 버튼 */
 .cam-v41 .cam-infocol {
@@ -324,12 +334,13 @@
   .cam-v41 { padding: 0.25rem 0.4rem 0.4rem; gap: 0.25rem; }
   .cam-v41 .cam-hint { font-size: 0.82rem; padding: 0.1rem 0.5rem; }
   .cam-v41 .cam-stage { grid-template-columns: minmax(0, 43%) minmax(0, 1fr); gap: 0.3rem; padding: 0.22rem; border-radius: 0.7rem; }
-  .cam-v41 .cam-camcol { height: 100%; width: 100%; aspect-ratio: auto; justify-self: stretch; border-radius: 0.6rem; border-width: 2px; }
-  .cam-v41 .cam-camcol .cam-banner { top: 0.2rem; padding: 0.06rem 0.35rem; border-width: 2px; max-width: 92%; }
-  .cam-v41 .cam-camcol .cam-banner-txt b { font-size: 0.68rem; }
-  .cam-v41 .cam-camcol .cam-banner-ico { font-size: 0.8rem; }
-  .cam-v41 .cam-camcol .cam-msg { font-size: 0.7rem; bottom: 0.2rem; padding: 0.1rem 0.4rem; }
-  .cam-v41 .cam-camcol .cam-countdown { font-size: 4.4rem; }
+  .cam-v41 .cam-camcol { height: 100%; width: 100%; border-radius: 0.6rem; }
+  .cam-v41 .cam-portrait { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0.6rem; border-width: 2px; }
+  .cam-v41 .cam-portrait .cam-banner { top: 0.2rem; padding: 0.06rem 0.35rem; border-width: 2px; max-width: 92%; }
+  .cam-v41 .cam-portrait .cam-banner-txt b { font-size: 0.68rem; }
+  .cam-v41 .cam-portrait .cam-banner-ico { font-size: 0.8rem; }
+  .cam-v41 .cam-portrait .cam-msg { font-size: 0.7rem; bottom: 0.2rem; padding: 0.1rem 0.4rem; }
+  .cam-v41 .cam-portrait .cam-countdown { font-size: 4.4rem; }
   .cam-v41 .cam-infocol { gap: 0.14rem; padding: 0; justify-content: space-between; }
   .cam-v41 .cam-display-bar { gap: 0.14rem; }
   .cam-v41 .cam-disp-btn { font-size: 0.6rem; padding: 0.06rem 0.32rem; border-width: 1.5px; box-shadow: 0 1px 0 rgba(0,0,0,0.15); }

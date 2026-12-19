@@ -1268,6 +1268,7 @@
       '<div class="cam-hint">' + meta.hint + '<span class="cam-grade-tag ' + grade.toLowerCase() + '">🎮 카메라 AR 게임</span></div>',
       '<div class="cam-stage" id="camStage">',
       '  <div class="cam-camcol" id="camCamCol">',
+      '   <div class="cam-portrait" id="camPortrait">',
       '    <video id="camVideo" class="cam-video" autoplay playsinline muted></video>',
       '    <canvas id="camCanvas" class="cam-overlay"></canvas>',
       '    <div id="camBanner" class="cam-banner cam-banner-mini">',
@@ -1314,9 +1315,10 @@
       '          <span class="prep-check" data-k="face">😀 얼굴</span><span class="prep-check" data-k="shL">💪 왼어깨</span><span class="prep-check" data-k="shR">💪 오른어깨</span><span class="prep-check" data-k="wL">✋ 왼손</span><span class="prep-check" data-k="wR">✋ 오른손</span>',
       '        </div>',
       '        <div class="cam-prep-state" id="camPrepState">📷 실루엣에 몸을 맞춰 주세요…</div>',
-      '        <button type="button" id="camPrepSkip" class="cam-prep-skip">⏭ 바로 시작</button>',
+      '      <button type="button" id="camPrepSkip" class="cam-prep-skip">⏭ 바로 시작</button>',
       '      </div>',
       '    </div>',
+      '   </div>',
       '  </div>',
       '  <div class="cam-infocol" id="camInfoCol">',
       '    <div class="cam-display-bar" id="camDisplayBar">',
@@ -1357,7 +1359,8 @@
 
     var refs = {
       stage: wrap.querySelector('#camStage'),
-      camCol: wrap.querySelector('#camCamCol'),
+      camCol: wrap.querySelector('#camPortrait'),
+      camColWrap: wrap.querySelector('#camCamCol'),
       infoCol: wrap.querySelector('#camInfoCol'),
       video: wrap.querySelector('#camVideo'),
       canvas: wrap.querySelector('#camCanvas'),
@@ -1486,7 +1489,7 @@
        v4.1: 우상 설명·동작 시범 · 실시간 일치율 · 🪷 자세 준비(prep)
        ============================================================ */
     var prepActive = false, prepReady = false, prepOkSince = 0, prepTimer = null, prepStartedAt = 0;
-    var matchUiPct = 0, matchUiHit = false, lastInfoKey = '', lastMirrorUiAt = 0;
+    var matchUiPct = 0, matchUiHit = false, matchHitReal = false, matchHitLatch = 0, lastInfoKey = '', lastMirrorUiAt = 0;
 
     function bigEmojiDemo(emoji, arrow, cls) {
       return '<div class="cam-demo-card ' + (cls || '') + '"><div class="cam-demo-emoji">' + emoji + '</div>' + (arrow ? '<div class="cam-demo-arrow">' + arrow + '</div>' : '') + '</div>';
@@ -1539,12 +1542,15 @@
       if (refs.matchGoal) refs.matchGoal.textContent = '목표 ' + target + '%';
       if (refs.matchGoalLine) refs.matchGoalLine.style.left = Math.min(100, Math.max(0, target)) + '%';
       var hit = (target <= 0) ? (p >= 0) : (p >= target);
-      if (hit !== matchUiHit) {
-        matchUiHit = hit;
-        if (refs.matchBox) refs.matchBox.classList.toggle('is-hit', hit);
+      matchHitReal = hit;
+      if (hit) matchHitLatch = nowMs() + 950;   /* 목표 도달 순간 초록 반짝임을 잠시 유지 */
+      var showHit = hit || nowMs() < matchHitLatch;
+      if (showHit !== matchUiHit) {
+        matchUiHit = showHit;
+        if (refs.matchBox) refs.matchBox.classList.toggle('is-hit', showHit);
       }
       if (refs.matchTxt) {
-        refs.matchTxt.textContent = hit ? ('✅ 성공! 목표 ' + target + '% 달성') : (p > 0 ? '조금 더! 현재 ' + p + '% · 목표 ' + target + '%' : '자세를 화면 속 시범처럼 맞춰 주세요');
+        refs.matchTxt.textContent = showHit ? ('✅ 성공! 목표 ' + target + '% 달성') : (p > 0 ? '조금 더! 현재 ' + p + '% · 목표 ' + target + '%' : '자세를 화면 속 시범처럼 맞춰 주세요');
       }
     }
     function prepJointCheck() {
@@ -1953,7 +1959,7 @@
           LIVE.upperOnly = !!(lastPoseFeat && lastPoseFeat.upperOnly);
           LIVE.accuracyPct = accuracyPct();
           LIVE.poseSource = MP_SOURCE;
-          LIVE.matchPct = matchUiPct; LIVE.matchTarget = accuracyPct(); LIVE.matchHit = matchUiHit;
+          LIVE.matchPct = matchUiPct; LIVE.matchTarget = accuracyPct(); LIVE.matchHit = matchHitReal; LIVE.matchHitUi = matchUiHit;
           LIVE.infoName = refs.actName ? refs.actName.textContent : '';
           LIVE.infoInstr = refs.actInstr ? refs.actInstr.textContent : '';
           if (window.DisplayGuide && window.DisplayGuide.hostState && now - lastMirrorPush > 200) {
