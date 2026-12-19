@@ -6,6 +6,11 @@
              키 정규화·형식 검사·서버 오류(400/401/429/404) 안내를 추가
    - v4.2.2: AIza… 접두어 하드 차단 제거 — 접두어와 무관하게 정규화한 키를
              그대로 서버로 보내고 실제 서버 오류(401/403/400)로만 안내
+   - v4.2.3: Gemini Live 서버는 JSON 프레임을 '바이너리(Blob/ArrayBuffer)'로 보낸다.
+             v4.2.2 이전에는 String(ev.data) → "[object Blob]" 이 되어 JSON.parse 가 실패,
+             setupComplete 를 놓친 채 6초 타임아웃 → TTS 전환으로만 보였다.
+             binaryType='arraybuffer' + 문자열/Blob/ArrayBuffer 프레임 파서로 수정.
+             close 코드·서버 사유·모델 오류를 항상 raw code/reason 과 함께 표시.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -147,38 +152,59 @@
     e = e || {};
     var code = Number(e.code || e.status || 0) || 0;
     var st = String(e.status || '');
-    var msg = String(e.message || '');
+    var msg = String(e.message || '').slice(0, 140);
     var all = (st + ' ' + msg).toLowerCase();
     if (/api key not valid|api_key_invalid|api key expired|401|unauthenticated|unauthorized/.test(all) || code === 401) {
-      return 'Gemini API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+      return 'Gemini API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요' + (msg ? ' · ' + msg : '') + ')';
     }
     if (/429|resource_exhausted|quota|rate limit|한도/.test(all) || code === 429) {
-      return 'Gemini 호출 한도에 도달했어요 (429 · 잠시 후 다시 시도해 주세요).';
+      return 'Gemini 호출 한도에 도달했어요 (429' + (msg ? ' · ' + msg : ' · 잠시 후 다시 시도해 주세요') + ')';
     }
     if (/403|permission denied|forbidden/.test(all) || code === 403) {
-      return '이 Gemini 키로는 쓸 수 없어요 (403 · 권한·무료 한도를 확인해 주세요).';
+      return '이 Gemini 키로는 쓸 수 없어요 (403' + (msg ? ' · ' + msg : ' · 권한·무료 한도 확인') + ')';
     }
     if (/404|not found|not supported|does not exist/.test(all) || code === 404) {
       return 'Gemini Live 모델을 사용할 수 없어요 (404 · ' + (msg || LIVE_MODEL) + ')';
     }
-    if (code === 400) return 'Gemini 요청 오류 (400 · ' + (msg || '요청 형식 확인') + ')';
+    if (code === 400 || /invalid_argument/.test(all)) return 'Gemini 요청 오류 (400 · ' + (msg || st || '요청 형식 확인') + ')';
     return 'Gemini Live 오류' + (code ? ' (' + code + ')' : '') + (msg ? ': ' + msg : '');
   }
 
-  /* WebSocket close 코드·사유 → 안내 문구 */
+  /* WebSocket close 코드·사유 → 안내 문구 (실제 코드와 서버 사유를 항상 함께 표시) */
   function describeLiveClose(code, reason) {
     var r = String(reason || '').trim();
-    if (/invalid api key|api_key_invalid|api key not valid|unauthorized|401/i.test(r)) {
-      return 'Gemini API 키가 거부되었어요 (401 · ⚙ 관리자에서 키를 다시 확인해 주세요).';
+    var suffix = r ? ' · ' + r : '';
+    if (code === 1007) {
+      if (/api key|not valid|unauthenticated/i.test(r)) {
+        return 'Gemini Live 연결 실패 (1007 · API 키가 거부되었어요' + suffix + ')';
+      }
+      return 'Gemini Live 연결 실패 (1007 · 잘못된 요청/프레임' + suffix + ')';
+    }
+    if (/invalid api key|api_key_invalid|api key not valid|unauthorized|unauthenticated/i.test(r)) {
+      return 'Gemini Live 연결 실패 (401 · API 키가 거부되었어요' + suffix + ')';
     }
     if (/quota|limit|429|exhausted|한도/i.test(r)) {
-      return 'Gemini 호출 한도에 도달했어요 (429 · ' + r + ').';
+      return 'Gemini Live 호출 한도에 도달했어요 (429' + suffix + ')';
     }
-    if (code === 1008) return 'Gemini Live 연결이 거부되었어요 (1008' + (r ? ' · ' + r : ' · API 키·무료 한도 확인') + ').';
-    if (code === 1006) return 'Gemini Live에 연결하지 못했어요 (네트워크·API 키·무료 한도를 확인해 주세요).';
-    if (code === 1011) return 'Gemini Live 서버 오류 (1011' + (r ? ' · ' + r : '') + ').';
-    if (r) return 'Gemini Live 연결이 닫혔어요 (' + code + ' · ' + r + ')';
-    return 'Gemini Live 연결이 닫혔어요 (code ' + code + ').';
+    if (code === 1008) return 'Gemini Live 연결이 거부되었어요 (1008' + (r ? ' · ' + r : ' · 정책 위반 — API 키·무료 한도 확인') + ')';
+    if (code === 1006) return 'Gemini Live에 연결하지 못했어요 (1006 · 네트워크·API 키·무료 한도 확인' + (r ? ' · ' + r : '') + ')';
+    if (code === 1011) return 'Gemini Live 서버 오류 (1011' + suffix + ')';
+    return 'Gemini Live 연결이 닫혔어요 (코드 ' + code + suffix + ')';
+  }
+
+  /* v4.2.3: 서버 프레임(문자열 · Blob · ArrayBuffer)을 모두 UTF-8 문자열로 읽는다. */
+  function decodeFrame(data) {
+    if (typeof data === 'string') return Promise.resolve(data);
+    if (data && typeof data.text === 'function') {
+      try { return data.text().catch(function () { return ''; }); } catch (e) { return Promise.resolve(''); }
+    }
+    if (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer) {
+      try { return Promise.resolve(new TextDecoder('utf-8').decode(new Uint8Array(data))); } catch (e) { return Promise.resolve(''); }
+    }
+    if (typeof ArrayBuffer !== 'undefined' && typeof ArrayBuffer.isView === 'function' && ArrayBuffer.isView(data)) {
+      try { return Promise.resolve(new TextDecoder('utf-8').decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))); } catch (e) { return Promise.resolve(''); }
+    }
+    return Promise.resolve(String(data == null ? '' : data));
   }
 
   function b64FromInt16(int16) {
@@ -387,7 +413,7 @@
     connectTimer = setTimeout(function () {
       if (active && !setupDone) {
         stop();
-        if (cb.onError) cb.onError('timeout', 'Gemini Live 연결이 지연되어 기존 음성(TTS)으로 전환했어요.');
+        if (cb.onError) cb.onError('timeout', 'Gemini Live 연결 시간 초과 (6초 안에 setupComplete 응답 없음 · 네트워크·API 키 확인)');
       }
     }, 6000);
 
@@ -423,44 +449,17 @@
         return;
       }
       wsErrorReported = false;
+      try { ws.binaryType = 'arraybuffer'; } catch (e) {}
 
-      ws.onopen = function () {
-        if (!active) return;
-        const voiceName = opts.voiceName || 'Aoede';
-        const setupMsg = {
-          setup: {
-            model: LIVE_MODEL,
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: voiceName }
-                }
-              }
-            },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            realtimeInputConfig: {
-              activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
-            },
-            tools: [{ googleSearch: {} }],
-            systemInstruction: {
-              parts: [{ text: buildSystemPrompt() }]
-            }
-          }
-        };
-        ws.send(JSON.stringify(setupMsg));
-      };
-
-      ws.onmessage = function (ev) {
-        if (!active) return;
-        let msg;
-        try { msg = JSON.parse(String(ev.data)); } catch (e) { return; }
+      /* v4.2.3: 서버 메시지 처리 (문자열·Blob·ArrayBuffer 를 decodeFrame 으로 읽은 뒤) */
+      function handleServerMessage(msg) {
+        if (!active || !msg) return;
 
         if (msg.error) {
           wsErrorReported = true;
+          var errText = describeGeminiError(msg.error);
           stop();
-          if (cb.onError) cb.onError('api', describeGeminiError(msg.error));
+          if (cb.onError) cb.onError('api', errText);
           return;
         }
 
@@ -518,6 +517,44 @@
             cb.onState('listening');
           }
         }
+      }
+
+      ws.onopen = function () {
+        if (!active) return;
+        const voiceName = opts.voiceName || 'Aoede';
+        const setupMsg = {
+          setup: {
+            model: LIVE_MODEL,
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: voiceName }
+                }
+              }
+            },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            realtimeInputConfig: {
+              activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
+            },
+            tools: [{ googleSearch: {} }],
+            systemInstruction: {
+              parts: [{ text: buildSystemPrompt() }]
+            }
+          }
+        };
+        ws.send(JSON.stringify(setupMsg));
+      };
+
+      ws.onmessage = function (ev) {
+        if (!active) return;
+        decodeFrame(ev ? ev.data : null).then(function (text) {
+          if (!active || !text) return;
+          var msg;
+          try { msg = JSON.parse(text); } catch (e) { return; }
+          handleServerMessage(msg);
+        });
       };
 
       ws.onerror = function () {
@@ -561,6 +598,7 @@
     describeLiveClose: describeLiveClose,
     normalizeApiKey: normalizeApiKey,
     isGeminiKeyFormat: isGeminiKeyFormat,
+    decodeFrame: decodeFrame,
     LIVE_MODEL: LIVE_MODEL,
     buildSystemPrompt: buildSystemPrompt
   };

@@ -5,6 +5,12 @@
    - v4.2.2: Realtime GA 스펙에 맞게 turn_detection 에 필수 type:'server_vad' 를 포함
              (v4.2.1 의 { model:'server_vad' } 는 missing_required_parameter:
               session.audio.input.turn_detection.type 오류를 냈다)
+   - v4.2.3: 실제 웹검색 도구 'web_search'(function) 를 session.tools 에 등록(Realtime GA
+             session.tools · tool_choice:'auto') · 모델이 web_search 를 호출하면 같은 OpenAI 키로
+             Responses API(POST /v1/responses · tools:[{type:'web_search'}]) 를 실행해 최신 결과를
+             conversation.item.create(function_call_output) 로 돌려주고 response.create 로
+             바로 음성 답변을 받는다. 실패(401/429/네트워크)도 오류 내용을 돌려보내 멈추지 않는다.
+             (gpt-realtime 세션에는 내장 web_search 가 없어 말로만 '확인해볼게요' 하고 멈추던 문제)
    ============================================================ */
 (function (global) {
   'use strict';
@@ -26,7 +32,8 @@
       '당신은 대한민국 경로당 어르신의 다정하고 공손한 손녀 같은 AI 말벗 "할머니비서"입니다.',
       '현재 한국 기준 날짜는 ' + dateStr + ', 시각은 ' + timeStr + '입니다.',
       locLine,
-      '중요: 오늘 날짜 기준 현재 대통령·정치인·최신 뉴스·날씨·주가 등 시점에 따라 변하는 질문은 절대 학습 당시 예전 기억으로 대답하지 마세요. 반드시 googleSearch/웹 검색 도구로 현재 사실을 먼저 확인한 뒤 답하고, 검색이 불가능하거나 확실하지 않으면 \'지금은 최신 정보를 확인할 수 없어요\'라고 솔직하게 답하세요.',
+      '중요: 오늘 날짜 기준 현재 대통령·정치인·최신 뉴스·날씨·주가 등 시점에 따라 변하는 질문은 절대 학습 당시 예전 기억으로 대답하지 마세요. 반드시 web_search 도구로 현재 사실을 먼저 확인한 뒤 답하고, 검색이 불가능하거나 확실하지 않으면 \'지금은 최신 정보를 확인할 수 없어요\'라고 솔직하게 답하세요.',
+      '실시간 정보가 필요하면 말로만 "확인해볼게요" 하고 멈추지 마세요. 반드시 web_search 도구를 즉시 호출하고, 검색 결과(function_call_output)가 오면 그 결과를 근거로 어르신께 바로 2~3문장으로 말씀하세요. 검색이 실패했다는 결과가 오면 실패한 이유를 솔직하게 짧게 말씀하세요.',
       '항상 따뜻한 한국어 존댓말을 쓰고, 한 번에 2~3문장 이내로 또박또박 쉽게 말씀하세요.',
       '어르신의 건강, 식사, 잠자리, 날씨, 기분을 살뜰히 챙기고, 어르신이 말씀하시는 도중에 부르면 바로 멈추고 귀 기울이세요.',
       memLine
@@ -198,6 +205,7 @@
     const clean = String(text || '').trim();
     if (!clean || !active || !sessionReady || !ws || ws.readyState !== global.WebSocket.OPEN) return false;
     botTranscript = '';
+    lastUserQuery = clean;
     try {
       ws.send(JSON.stringify({
         type: 'conversation.item.create',
@@ -218,6 +226,13 @@
   function stop() {
     active = false;
     sessionReady = false;
+    sessionApiKey = '';
+    handledCallIds = {};
+    searchBusy = false;
+    searchTask = null;
+    responseActive = false;
+    pendingResponseCreate = false;
+    lastUserQuery = '';
     if (connectTimer) {
       clearTimeout(connectTimer);
       connectTimer = null;
@@ -332,11 +347,14 @@
     };
   }
 
-  /* client_secrets(세션 생성)와 session.update 가 같은 설정을 쓰도록 한 곳에서 만든다. */
+  /* client_secrets(세션 생성)와 session.update 가 같은 설정을 쓰도록 한 곳에서 만든다.
+     v4.2.3: Realtime GA 의 session.tools(함수 도구) + session.tool_choice 를 포함한다. */
   function buildSessionConfig() {
     return {
       type: 'realtime',
       instructions: buildSystemPrompt(),
+      tools: [buildWebSearchTool()],
+      tool_choice: 'auto',
       audio: {
         input: {
           format: { type: 'audio/pcm', rate: SAMPLE_RATE },
@@ -396,6 +414,185 @@
 
   let wsErrorReported = false;
 
+  /* ── v4.2.3: web_search 함수 도구 실행 상태 ─────────────────────────── */
+  const RESPONSES_URL = 'https://api.openai.com/v1/responses';
+  /* Responses API web_search 를 지원하는 최저가 모델(2026-12 공식 문서: gpt-6-luna $0.10/$0.50 per 1M,
+     web_search 도구 지원). 웹검색은 호출당 $10/1k calls($0.01) + 검색 토큰. */
+  const WEB_SEARCH_MODEL = 'gpt-6-luna';
+  let sessionApiKey = '';
+  let handledCallIds = {};        /* arguments.done 과 response.done 중복 처리 방지 */
+  let callSeq = 0;
+  let searchBusy = false;         /* 검색 중에는 '듣고 있어요' 상태로 덮지 않는다 */
+  let searchTask = null;          /* { query, promise } — 같은 검색어 중복 호출 방지 */
+  let responseActive = false;     /* 응답 생성 중에는 response.create 를 보내지 않고 response.done 뒤에 보낸다 */
+  let pendingResponseCreate = false;
+  let lastUserQuery = '';
+
+  /* OpenAI Realtime(gpt-realtime) 세션에는 내장 웹검색 도구가 없다.
+     session.tools 에 function 도구 'web_search' 를 등록하고, 모델이 호출하면
+     같은 OpenAI API 키로 Responses API(web_search 도구)를 실행해 결과를 돌려준다. */
+  function buildWebSearchTool() {
+    return {
+      type: 'function',
+      name: 'web_search',
+      description: "Search the web for current, up-to-date facts such as the current president of South Korea, today's weather, latest news, stock prices, or recent events.",
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Korean or English search query' } },
+        required: ['query']
+      }
+    };
+  }
+
+  /* Responses API 응답에서 답변 텍스트와 출처 URL 을 꺼낸다. */
+  function extractResponsesText(data) {
+    var texts = [];
+    var urls = [];
+    var out = (data && Array.isArray(data.output)) ? data.output : [];
+    out.forEach(function (item) {
+      if (!item || item.type !== 'message' || !Array.isArray(item.content)) return;
+      item.content.forEach(function (c) {
+        if (!c) return;
+        if ((c.type === 'output_text' || c.type === 'text') && c.text) texts.push(String(c.text));
+        if (Array.isArray(c.annotations)) {
+          c.annotations.forEach(function (a) {
+            if (a && a.type === 'url_citation' && a.url && urls.indexOf(a.url) < 0) urls.push(String(a.url));
+          });
+        }
+      });
+    });
+    if (!texts.length && data && typeof data.output_text === 'string' && data.output_text.trim()) {
+      texts.push(data.output_text.trim());
+    }
+    return { text: texts.join('\n').trim(), urls: urls.slice(0, 4) };
+  }
+
+  function shortFetchError(status, body) {
+    var detail = String(body || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    try {
+      var j = JSON.parse(String(body || ''));
+      if (j && j.error && j.error.message) detail = String(j.error.message).replace(/\s+/g, ' ').slice(0, 160);
+    } catch (e) {}
+    if (status === 401) return 'OpenAI API 키가 거부되었어요 (401' + (detail ? ' · ' + detail : '') + ')';
+    if (status === 429) return 'OpenAI 사용 한도·선불 크레딧이 부족해요 (429' + (detail ? ' · ' + detail : '') + ')';
+    if (status === 403) return '이 OpenAI 키로는 웹 검색을 쓸 수 없어요 (403' + (detail ? ' · ' + detail : '') + ')';
+    if (status === 404) return '웹 검색 모델을 사용할 수 없어요 (404' + (detail ? ' · ' + detail : '') + ')';
+    return 'HTTP ' + status + (detail ? ' · ' + detail : '');
+  }
+
+  /* 같은 OpenAI API 키로 Responses API web_search 를 실행한다. 실패도 정직하게 돌려준다. */
+  function performWebSearch(query) {
+    var key = sessionApiKey;
+    if (!key) return Promise.resolve({ ok: false, error: 'OpenAI API 키가 없어요.' });
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) {} } }, 20000);
+    var body = {
+      model: WEB_SEARCH_MODEL,
+      tools: [{ type: 'web_search' }],
+      tool_choice: 'required',
+      instructions: '당신은 할머니비서의 웹 검색 도우미입니다. 반드시 웹 검색을 해서 질문에 대한 최신 사실을 한국어로 간결하게 정리하세요. 날짜와 핵심 사실, 가능하면 출처를 포함하세요.',
+      input: query,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 400,
+      store: false
+    };
+    var opt = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify(body)
+    };
+    if (ctrl) opt.signal = ctrl.signal;
+    return global.fetch(RESPONSES_URL, opt).then(function (r) {
+      if (!r || !r.ok) {
+        var status = (r && r.status) || 0;
+        if (r && typeof r.text === 'function') {
+          return r.text().then(function (t) { return { ok: false, error: shortFetchError(status, t) }; }, function () { return { ok: false, error: shortFetchError(status, '') }; });
+        }
+        return { ok: false, error: shortFetchError(status, '') };
+      }
+      return r.json().then(function (data) {
+        var ex = extractResponsesText(data);
+        if (!ex.text) return { ok: false, error: '웹 검색 결과가 비어 있어요.' };
+        return { ok: true, text: ex.text.slice(0, 4000), urls: ex.urls };
+      }, function () { return { ok: false, error: '웹 검색 응답을 읽지 못했어요.' }; });
+    }).catch(function (err) {
+      var nm = (err && err.name) ? String(err.name) : '';
+      if (nm === 'AbortError') return { ok: false, error: '웹 검색 시간 초과 (20초)' };
+      return { ok: false, error: '네트워크 오류' + (err && err.message ? ' · ' + String(err.message).slice(0, 80) : '') };
+    }).then(function (res) { clearTimeout(timer); return res; });
+  }
+
+  /* function_call_output 으로 돌려보낼 검색 결과(또는 실패 사유) 문자열. */
+  function buildSearchOutput(query, result) {
+    var stamp = new Date().toLocaleString('ko-KR', { hour12: false });
+    if (result && result.ok) {
+      var lines = ['[웹 검색 결과 · ' + stamp + ']', '검색어: ' + query, result.text];
+      if (result.urls && result.urls.length) lines.push('출처: ' + result.urls.join(' , '));
+      lines.push('위 최신 검색 결과만 근거로 어르신께 2~3문장으로 간결하게 한국어 존댓말로 바로 답하세요.');
+      return lines.join('\n');
+    }
+    var reason = (result && result.error) || '알 수 없는 오류';
+    return '[웹 검색 실패 · ' + stamp + '] 검색어: ' + query + '\n사유: ' + reason +
+      '\n검색에 실패했어요. 어르신께 검색이 실패한 이유를 솔직하게 짧게 말씀드리고, 추측으로 답하지 마세요.';
+  }
+
+  function sendResponseCreate(label) {
+    if (!active || !ws || ws.readyState !== global.WebSocket.OPEN) return;
+    try { ws.send(JSON.stringify({ type: 'response.create' })); } catch (e) { return; }
+    if (cb.onState) cb.onState('thinking', label || '검색 결과로 답변을 준비하고 있어요...');
+  }
+
+  function requestResponseAfterTool() {
+    if (!active || !ws || ws.readyState !== global.WebSocket.OPEN) return;
+    if (responseActive) { pendingResponseCreate = true; return; }
+    pendingResponseCreate = false;
+    sendResponseCreate('검색 결과로 답변을 준비하고 있어요...');
+  }
+
+  function sendToolOutput(callId, output) {
+    if (!active || !ws || ws.readyState !== global.WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({
+        type: 'conversation.item.create',
+        item: { type: 'function_call_output', call_id: callId, output: output }
+      }));
+    } catch (e) { return; }
+    requestResponseAfterTool();
+  }
+
+  function handleFunctionCall(name, callId, rawArgs) {
+    if (String(name || '') !== 'web_search' || !active) return;
+    var id = String(callId || ('call_' + Date.now() + '_' + (++callSeq)));
+    if (handledCallIds[id]) return;   /* arguments.done 과 response.done 양쪽에서 와도 한 번만 실행 */
+    handledCallIds[id] = true;
+    var query = '';
+    try {
+      var args = (typeof rawArgs === 'string') ? JSON.parse(rawArgs || '{}') : (rawArgs || {});
+      query = String((args && args.query) || '').trim();
+    } catch (e) { query = ''; }
+    if (!query) query = lastUserQuery || '최신 정보';
+
+    searchBusy = true;
+    if (cb.onState) cb.onState('thinking', '🔍 최신 정보 찾는 중...');
+    if (cbOnSearch) { try { cbOnSearch(query); } catch (e) {} }
+
+    var p;
+    if (searchTask && searchTask.query === query) {
+      p = searchTask.promise;    /* 같은 검색어가 이미 진행 중이면 중복 요청하지 않고 같은 결과를 쓴다 */
+    } else {
+      p = performWebSearch(query);
+      searchTask = { query: query, promise: p };
+      var taskRef = searchTask;
+      p.then(function () { if (searchTask === taskRef) searchTask = null; }, function () { if (searchTask === taskRef) searchTask = null; });
+    }
+    p.then(function (result) {
+      if (!active || !ws || ws.readyState !== global.WebSocket.OPEN) { searchBusy = false; return; }
+      var output = buildSearchOutput(query, result);
+      searchBusy = false;
+      sendToolOutput(id, output);
+    });
+  }
+
   function connectRealtime(apiKey) {
     mintEphemeralOrKey(apiKey).then(function (token) {
       if (!active) return;
@@ -434,6 +631,17 @@
       let msg;
       try { msg = JSON.parse(String(ev.data)); } catch (e) { return; }
 
+      if (msg.type === 'response.created') {
+        responseActive = true;
+        return;
+      }
+
+      /* v4.2.3: 모델이 web_search 함수를 호출하면 즉시 실행한다 (arguments.done 우선). */
+      if (msg.type === 'response.function_call_arguments.done') {
+        handleFunctionCall(msg.name, msg.call_id, msg.arguments);
+        return;
+      }
+
       if (msg.type === 'session.created') {
         socket.send(JSON.stringify({
           type: 'session.update',
@@ -469,6 +677,7 @@
 
       if (msg.type === 'conversation.item.input_audio_transcription.completed' && msg.transcript) {
         userTranscript = String(msg.transcript).trim();
+        if (userTranscript) lastUserQuery = userTranscript;
         if (cb.onUserText && userTranscript) cb.onUserText(userTranscript);
         return;
       }
@@ -486,11 +695,31 @@
       }
 
       if (msg.type === 'response.done') {
-        if (global.MemoryStore && (userTranscript.trim() || botTranscript.trim())) {
-          global.MemoryStore.addTurn(userTranscript.trim(), botTranscript.trim());
+        responseActive = false;
+        var outItems = (msg.response && Array.isArray(msg.response.output)) ? msg.response.output : [];
+        var hadFunctionCall = false;
+        outItems.forEach(function (item) {
+          if (item && item.type === 'function_call') {
+            hadFunctionCall = true;
+            handleFunctionCall(item.name, item.call_id, item.arguments);
+          }
+        });
+        if (!hadFunctionCall) {
+          if (global.MemoryStore && (userTranscript.trim() || botTranscript.trim())) {
+            global.MemoryStore.addTurn(userTranscript.trim(), botTranscript.trim());
+          }
+          botTranscript = '';
+          userTranscript = '';
+        } else {
+          /* '확인해볼게요' 같은 안내 멘트는 답변 기억으로 저장하지 않고, 질문(userTranscript)은 유지한다 */
+          botTranscript = '';
         }
-        botTranscript = '';
-        userTranscript = '';
+        if (pendingResponseCreate && !searchBusy) {
+          pendingResponseCreate = false;
+          sendResponseCreate('검색 결과로 답변을 준비하고 있어요...');
+          return;
+        }
+        if (searchBusy || pendingResponseCreate) return;
         if (!activeSources.length && cb.onState) cb.onState('listening');
         return;
       }
@@ -528,6 +757,7 @@
 
   let cbVoiceName = 'coral';
   let cbGreetOnStart = false;
+  let cbOnSearch = null;
 
   function start(opts) {
     opts = opts || {};
@@ -541,6 +771,7 @@
     };
     cbVoiceName = opts.voiceName || 'coral';
     cbGreetOnStart = !!opts.greetOnStart;
+    cbOnSearch = opts.onSearch || null;
 
     if (!supported()) {
       if (cb.onError) cb.onError('no_support', '이 브라우저에서는 실시간 음성 대화를 지원하지 않아요.');
@@ -560,13 +791,15 @@
 
     stop();
     active = true;
+    sessionApiKey = apiKey;
     botTranscript = '';
     userTranscript = '';
+    lastUserQuery = '';
     wsErrorReported = false;
     connectTimer = setTimeout(function () {
       if (active && !sessionReady) {
         stop();
-        if (cb.onError) cb.onError('timeout', 'GPT Live 연결이 지연되어 기존 음성(TTS)으로 전환했어요.');
+        if (cb.onError) cb.onError('timeout', 'GPT Live 연결 시간 초과 (6초 안에 응답 없음 · 네트워크·API 키 확인)');
       }
     }, 6000);
 
@@ -607,6 +840,11 @@
     isOpenAIKeyFormat: isOpenAIKeyFormat,
     buildSystemPrompt: buildSystemPrompt,
     buildTurnDetection: buildTurnDetection,
-    buildSessionConfig: buildSessionConfig
+    buildSessionConfig: buildSessionConfig,
+    buildWebSearchTool: buildWebSearchTool,
+    extractResponsesText: extractResponsesText,
+    buildSearchOutput: buildSearchOutput,
+    RESPONSES_URL: RESPONSES_URL,
+    WEB_SEARCH_MODEL: WEB_SEARCH_MODEL
   };
 })(window);

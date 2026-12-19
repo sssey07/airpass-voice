@@ -193,7 +193,11 @@
     setBubble('생각하고 있어요...', { sub: '“' + clean + '”', cls: 'thinking' });
 
     const startedAt = Date.now();
-    ChatBrain.ask(clean, VoiceEngine.getSettings()).then(function (res) {
+    /* v4.2.3: Live 실패로 TTS 로 전환된 세션이면 REST 대화도 전환된 provider(gemini/openai)로 보낸다.
+       (예전에는 settings.provider 가 gemini_live 로 남아 무조건 '키 없음'으로 끝났다) */
+    const askSettings = VoiceEngine.getSettings();
+    if (sessionFallbackProvider) askSettings.provider = sessionFallbackProvider;
+    ChatBrain.ask(clean, askSettings).then(function (res) {
       if (token !== answerToken) return;
       const wait = Math.max(0, 480 - (Date.now() - startedAt));
       setTimeout(function () {
@@ -243,18 +247,38 @@
     });
   }
 
-  function fallbackToTts(reasonText) {
+  /* v4.2.3: Live 오류 문구에서 원인 유형(한도/키·권한/모델)을 판별한다. */
+  function liveReasonFlags(msg) {
+    const m = String(msg || '');
+    const quota = /429|RESOURCE_EXHAUSTED|quota|rate.?limit|호출 한도|사용 한도|한도 초과|한도에 도달/i.test(m);
+    const auth = !quota && /(^|[^0-9])(401|403)([^0-9]|$)|API 키가 거부|키가 거부|권한|PERMISSION_DENIED|UNAUTHENTICATED|invalid_api_key|invalid api key/i.test(m);
+    const modelMissing = !quota && !auth && /(^|[^0-9])404([^0-9]|$)|모델을 사용할 수 없|모델 없음|not_found|not found/i.test(m);
+    return { quota: quota, auth: auth, modelMissing: modelMissing };
+  }
+
+  /* v4.2.3: TTS 로 전환할 때도 실제 실패 사유를 지우지 않고 말풍선과 토스트에 그대로 보여 준다. */
+  function fallbackToTts(reasonText, opts) {
+    opts = opts || {};
     const cur = VoiceEngine.getSettings();
     const curProv = sessionFallbackProvider || cur.provider;
     sessionFallbackProvider = curProv === 'openai_live' ? 'openai' : 'gemini';
     updateEngineBadge();
-    showToast(reasonText || '실시간 음성 한도에 도달해 기존 음성(TTS)으로 자동 전환했어요.', 5500);
-    setState('idle');
-    startVoice();
+    const text = reasonText || '실시간 음성 한도에 도달해 기존 음성(TTS)으로 자동 전환했어요.';
+    showToast(text, opts.toastMs || 9000);
+    setBubble(text);
+    setState('idle', opts.status || '실시간 음성 연결 실패 → 기존 음성(TTS)으로 전환');
+    /* 이 기기에서 브라우저 음성인식(STT)을 쓸 수 없으면 실패 사유 말풍선을 덮지 않고 글 입력을 연다. */
+    if (!VoiceEngine.sttSupported() || VoiceEngine.micBlocked()) {
+      showToast(text + ' 이 화면에서는 음성인식을 쓸 수 없어 글로 쓰시면 답해 드려요.', opts.toastMs || 9000);
+      openQuickAsk();
+      return;
+    }
+    startVoice({ keepBubble: true });
   }
 
   /* ── 음성 인식 시작 ──────────────────────────── */
-  function startVoice() {
+  function startVoice(opts) {
+    opts = opts || {};
     if (busy) return;
     const s = VoiceEngine.getSettings();
     const activeProvider = sessionFallbackProvider || s.provider;
@@ -280,8 +304,9 @@
             setBubble('네, 듣고 있어요. 편하게 말씀하세요.');
           }
         },
-        onState: function (st) {
-          setState(st);
+        onState: function (st, statusText) {
+          setState(st, statusText);
+          if (statusText && st === 'thinking') setBubble(statusText, { cls: 'thinking' });
         },
         onUserText: function (txt) {
           if (txt) setBubble(txt, { cls: 'say' });
@@ -290,19 +315,27 @@
           if (txt) setBubble(txt, userTxt ? { sub: '“' + userTxt + '”' } : {});
         },
         onError: function (code, msg) {
-          if (code === 'ws' || /quota|limit|429|exhausted|한도/i.test(msg || '')) {
-            fallbackToTts('Gemini Live 한도 또는 연결 문제로 기존 음성(TTS)으로 자동 전환했어요.');
+          const m = String(msg || '').trim() || '알 수 없는 오류';
+          if (code === 'ws' || code === 'timeout' || code === 'api') {
+            const f = liveReasonFlags(m);
+            if (f.quota) {
+              fallbackToTts('Gemini Live 연결 실패 [' + m + '] → Gemini TTS로 전환했어요. 같은 키의 무료 한도(429)라면 Gemini TTS도 막힐 수 있으니 잠시 후 또는 내일 다시 시도해 주세요.');
+              return;
+            }
+            if (f.auth || f.modelMissing) {
+              showToast('Gemini Live 연결 실패 [' + m + ']' + (f.auth ? ' — ⚙ 관리자에서 Gemini 키를 확인해 주세요.' : ''), 9000);
+              setBubble('Gemini Live 연결 실패 [' + m + ']' + (f.auth ? ' ⚙ 관리자에서 Gemini 키를 확인해 주세요.' : ''));
+              setState('idle', 'Gemini Live 연결 실패 — 원인을 확인해 주세요');
+              return;
+            }
+            fallbackToTts('Gemini Live 연결 실패 [' + m + '] → 기존 음성(TTS)으로 전환했어요.');
             return;
           }
-          showToast(msg || '음성 연결 오류', 5500);
-          setBubble(msg || '연결에 문제가 생겼어요. 다시 눌러 주세요.');
+          showToast(m, 9000);
+          setBubble(m);
           setState('idle');
         },
         onClose: function (code, reason) {
-          if (code === 1008 || code === 1011 || /quota|limit|429|exhausted/i.test(reason || '')) {
-            fallbackToTts('Gemini Live 한도에 도달해 기존 음성(TTS)으로 자동 전환했어요.');
-            return;
-          }
           if (state !== 'idle') setState('idle');
         }
       });
@@ -330,8 +363,9 @@
             setBubble('네, 듣고 있어요. 편하게 말씀하세요.');
           }
         },
-        onState: function (st) {
-          setState(st);
+        onState: function (st, statusText) {
+          setState(st, statusText);
+          if (statusText && st === 'thinking') setBubble(statusText, { cls: 'thinking' });
         },
         onUserText: function (txt) {
           if (txt) setBubble(txt, { cls: 'say' });
@@ -340,19 +374,27 @@
           if (txt) setBubble(txt, userTxt ? { sub: '“' + userTxt + '”' } : {});
         },
         onError: function (code, msg) {
-          if (code === 'ws' || /quota|limit|429|billing|insufficient|한도/i.test(msg || '')) {
-            fallbackToTts('GPT Live 한도 또는 잔액 문제로 기존 음성(TTS)으로 자동 전환했어요.');
+          const m = String(msg || '').trim() || '알 수 없는 오류';
+          if (code === 'ws' || code === 'timeout' || code === 'api') {
+            const f = liveReasonFlags(m);
+            if (f.quota || /billing|insufficient|크레딧|잔액|결제/i.test(m)) {
+              fallbackToTts('GPT Live 연결 실패 [' + m + '] → 기존 음성(TTS)으로 전환했어요. OpenAI 크레딧·결제 상태를 확인해 주세요.');
+              return;
+            }
+            if (f.auth || f.modelMissing) {
+              showToast('GPT Live 연결 실패 [' + m + ']' + (f.auth ? ' — ⚙ 관리자에서 OpenAI 키를 확인해 주세요.' : ''), 9000);
+              setBubble('GPT Live 연결 실패 [' + m + ']' + (f.auth ? ' ⚙ 관리자에서 OpenAI API 키를 확인해 주세요.' : ''));
+              setState('idle', 'GPT Live 연결 실패 — 원인을 확인해 주세요');
+              return;
+            }
+            fallbackToTts('GPT Live 연결 실패 [' + m + '] → 기존 음성(TTS)으로 전환했어요.');
             return;
           }
-          showToast(msg || 'GPT Live 연결 오류', 5500);
-          setBubble(msg || '연결에 문제가 생겼어요. 다시 눌러 주세요.');
+          showToast(m, 9000);
+          setBubble(m);
           setState('idle');
         },
         onClose: function (code, reason) {
-          if (code === 1008 || code === 1011 || /quota|limit|429|billing/i.test(reason || '')) {
-            fallbackToTts('GPT Live 한도에 도달해 기존 음성(TTS)으로 자동 전환했어요.');
-            return;
-          }
           if (state !== 'idle') setState('idle');
         }
       });
@@ -365,8 +407,8 @@
     }
     greeted = true;
     closeQuickAsk();
-    setState('listening');
-    setBubble('네, 듣고 있어요. 편하게 말씀하세요.', { cls: '' });
+    setState('listening', opts.keepBubble ? '기존 음성(TTS)으로 전환했어요 — 말씀하세요' : undefined);
+    if (!opts.keepBubble) setBubble('네, 듣고 있어요. 편하게 말씀하세요.', { cls: '' });
 
     const ok = VoiceEngine.startListening({
       onInterim: function (txt) {
