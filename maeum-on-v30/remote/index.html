@@ -963,7 +963,7 @@
 
       <div class="sec-box" id="secRoute">
         <div class="sec-title">
-          <span>⓪ 연결 방식 (안드로이드 USB-C IR 동글 우선)</span>
+          <span>⓪ 연결 방식 (동글 없이 Wi-Fi TV · Broadlink / USB-C IR 동글 / SmartThings)</span>
         </div>
         <div class="form-grid-2">
           <div class="field-box">
@@ -987,7 +987,6 @@
           </div>
         </div>
         <div id="bridgeStateMsg" class="modal-footer-msg" style="margin-top:6px;">아직 확인하지 않았습니다.</div>
-        <div id="bridgeAndroidHint" class="bridge-android-hint" hidden>안드로이드에서는 PC 브릿지(localhost:8765)를 자동으로 호출하지 않습니다. PC 브릿지를 쓰려면 위 주소를 직접 입력하고 [연결 테스트]를 눌러 주세요.</div>
       </div>
 
       <div class="sec-box" id="secUsbIr">
@@ -3022,7 +3021,7 @@
         if (autoOpt) autoOpt.textContent = "자동 (Wi-Fi TV → USB-C 동글 → PC 브릿지 → SmartThings → 미리보기)";
       }
       const hint = document.getElementById("bridgeAndroidHint");
-      if (hint) hint.hidden = false;
+      if (hint) hint.hidden = true;
     }
 
     function openSettings() {
