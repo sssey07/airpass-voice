@@ -1,8 +1,10 @@
 /* ============================================================
-   display-guide.js — 마음On v4.0.1 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터
+   display-guide.js — 마음On v4.1 📺 HDMI · 📡 무선 미러링 · 📱 QR 폰 보조 모니터 · 📴 미러링 끄기
    ------------------------------------------------------------
-   · 카메라 AR 게임 화면의 [📺 HDMI 연결 안내] [📡 무선 미러링] [📱 폰으로 보기(QR)]
+   · 카메라 AR 게임 화면의 [📺 HDMI 연결 안내] [📡 무선 미러링] [📱 폰으로 보기(QR)] [📴 미러링 끄기]
      버튼이 여는 단계별 큰 글씨 카드 + TTS 큐 한 단계씩 음성 안내
+   · v4.1 [📴 미러링 끄기] — QR(PeerJS) 즉시 종료 + PC 듀얼화면(TV 팝업 창) 닫기 +
+     Android 무선 미러링은 캐스트/무선 디스플레이 설정 화면을 열어 안내 + TTS
    · Android 네이티브 Display.wirelessMirroring() → 캐스트/무선 디스플레이 설정 Intent
    · PC: Win+K 무선 디스플레이 안내 + 듀얼화면(별도 팝업 창 window.open)
    · QR: brain/mirror.html + PeerJS(WebRTC) 상태·카메라 스트림 동기화
@@ -75,6 +77,9 @@
       '.dg-actions .next{background:#0d9488;color:#fff;box-shadow:0 5px 0 #0f766e;}',
       '.dg-actions .restart{background:#fef3c7;color:#92400e;}',
       '.dg-actions .close{background:#fee2e2;color:#b91c1c;}',
+      '.dg-actions .off{background:#dc2626;color:#fff;box-shadow:0 4px 0 #991b1b;}',
+      '.dg-actions .off.on{background:#ea580c;box-shadow:0 0 0 4px rgba(251,146,60,.45),0 4px 0 #9a3412;animation:dgOffPulse 1s ease-in-out infinite;}',
+      '@keyframes dgOffPulse{0%,100%{box-shadow:0 0 0 3px rgba(251,146,60,.4),0 4px 0 #9a3412}50%{box-shadow:0 0 0 9px rgba(251,146,60,.75),0 4px 0 #9a3412}}',
       '.dg-actions button:active{transform:translateY(2px);box-shadow:none;}',
       '.dg-actions button[disabled]{opacity:.35;cursor:default;}',
       '.dg-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;}',
@@ -96,16 +101,19 @@
   function isAndroidNative() { return hasNativeDisplay(); }
 
   /* ---------- Android 네이티브 무선 미러링 설정 열기 ---------- */
-  function openWirelessMirroringSettings() {
+  function openWirelessMirroringSettings(method, silentToast) {
     try {
       var cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Display;
-      if (cap && typeof cap.wirelessMirroring === 'function') {
-        cap.wirelessMirroring().then(function (res) {
-          try { if (res && res.launched) toast('무선 화면 설정을 열었어요. 목록에서 TV를 골라 주세요.'); } catch (e) {}
-        }).catch(function () {
-          toast('설정 화면을 열지 못했어요. 휴대폰 설정 > 연결 > 화면 공유를 열어 주세요.');
-        });
-        return true;
+      if (cap) {
+        var fn = (method && typeof cap[method] === 'function') ? cap[method] : (typeof cap.wirelessMirroring === 'function' ? cap.wirelessMirroring : null);
+        if (fn) {
+          Promise.resolve(fn.call(cap)).then(function (res) {
+            try { if (res && res.launched && !silentToast) toast('무선 화면 설정을 열었어요. 목록에서 TV를 골라 주세요.'); } catch (e) {}
+          }).catch(function () {
+            toast('설정 화면을 열지 못했어요. 휴대폰 설정 > 연결 > 화면 공유를 열어 주세요.');
+          });
+          return true;
+        }
       }
     } catch (e) {}
     return false;
@@ -123,15 +131,37 @@
      PeerJS 호스트 (QR 폰 보조 모니터로 실시간 상태·화면 전송)
      ============================================================ */
   var host = {
-    peer: null, id: '', ready: false, conns: [], statusCb: null, lastError: '',
+    peer: null, id: '', ready: false, conns: [], calls: [], statusCb: null, lastError: '',
     provider: null,        // () => state JSON
     streamProvider: null   // () => MediaStream (카메라)
   };
+  var dualWin = null;      // v4.1: PC 듀얼화면(TV 팝업 창) 참조 — [📴 미러링 끄기] 즉시 닫기용
+  var statusListeners = [];
+
+  function isDualOpen() {
+    try { return !!(dualWin && !dualWin.closed); } catch (e) { return false; }
+  }
+  function getMirrorStatus() {
+    var qr = host.conns.length > 0;
+    var dual = isDualOpen();
+    return { qr: qr, connections: host.conns.length, qrReady: !!host.peer && host.ready, dual: dual, android: hasNativeDisplay(), active: qr || dual };
+  }
+  function notifyStatus() {
+    var st = getMirrorStatus();
+    for (var i = 0; i < statusListeners.length; i++) {
+      try { statusListeners[i](st); } catch (e) {}
+    }
+  }
+  function onStatusChange(fn) {
+    if (typeof fn === 'function' && statusListeners.indexOf(fn) === -1) statusListeners.push(fn);
+    try { fn(getMirrorStatus()); } catch (e) {}
+  }
 
   function hostNotify() {
     if (typeof host.statusCb === 'function') {
       try { host.statusCb({ ready: host.ready, connections: host.conns.length, id: host.id, error: host.lastError }); } catch (e) {}
     }
+    notifyStatus();
   }
 
   function ensureHostPeer() {
@@ -151,7 +181,14 @@
           try {
             if (host.streamProvider) {
               var st = host.streamProvider();
-              if (st && host.peer) host.peer.call(conn.peer, st);
+              if (st && host.peer) {
+                var call = host.peer.call(conn.peer, st);
+                if (call) {
+                  host.calls.push(call);
+                  call.on('close', function () { host.calls = host.calls.filter(function (c) { return c !== call; }); });
+                  call.on('error', function () {});
+                }
+              }
             }
           } catch (e) {}
           hostNotify();
@@ -297,8 +334,52 @@
     try {
       win = window.open(url, 'maeumon_tv_dual', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top + ',menubar=no,toolbar=no,location=no,status=no,scrollbars=yes,resizable=yes');
     } catch (e) {}
+    if (win) { dualWin = win; notifyStatus(); }
     if (!win) toast('팝업 창이 차단되었어요. 브라우저 주소창의 [팝업 허용]을 눌러 주세요.');
     return win;
+  }
+
+  /* ---------- v4.1: 📴 미러링 끄기 ----------
+     1) QR 폰 보조 모니터: PeerJS 연결·미디어 콜 즉시 종료 + '폰 연결을 종료했어요' 안내
+     2) PC 듀얼화면(TV 팝업 창): window.open 으로 띄운 창 ref 를 .close() 로 즉시 닫기
+     3) Android 무선 미러링: OS 보안상 강제 해제 불가 → Display.wirelessMirroring() 설정 화면 열고 TTS 안내 */
+  function stopMirroring(opts) {
+    opts = opts || {};
+    var did = [];
+    var hadQrConn = host.conns.length > 0;
+    var hadQrPeer = !!host.peer;
+    /* 1) QR PeerJS 연결 종료 + 미디어 콜 정리 */
+    try { host.conns.forEach(function (c) { try { c.close(); } catch (e) {} }); } catch (e) {}
+    try { host.calls.forEach(function (call) { try { call.close(); } catch (e) {} }); } catch (e) {}
+    host.conns = []; host.calls = [];
+    try { if (host.peer) host.peer.destroy(); } catch (e) {}
+    host.peer = null; host.id = ''; host.ready = false; host.lastError = '';
+    if (hadQrConn || hadQrPeer) did.push('qr');
+    /* 2) PC 듀얼화면(TV 팝업 창) 닫기 */
+    if (isDualOpen()) {
+      try { dualWin.close(); } catch (e) {}
+      did.push('dual');
+    }
+    try { dualWin = null; } catch (e) {}
+    /* 3) Android 무선 미러링 설정 화면 열기 (앱이 강제로 끌 수 없음) */
+    var native = hasNativeDisplay();
+    if (native) {
+      did.push('android');
+      try { openWirelessMirroringSettings('mirroringOff', true); } catch (e) {}
+    }
+    hostNotify();
+    notifyStatus();
+
+    if (!opts.silent) {
+      if (did.indexOf('qr') >= 0) { toast('폰 연결을 종료했어요'); say('폰 연결을 종료했어요.', true); }
+      if (did.indexOf('dual') >= 0) { toast('TV 듀얼 화면을 닫았어요'); say('TV 화면을 닫았어요.', did.indexOf('qr') < 0); }
+      if (native) {
+        say('지금 열린 화면 공유 설정에서 연결된 TV를 눌러 연결을 끊어 주세요.', did.length === 1);
+        toast('화면 공유 설정이 열렸어요. TV 연결을 눌러 끄면 미러링이 꺼집니다.');
+      }
+      if (!did.length) { toast('켜져 있는 미러링이 없어요'); say('켜져 있는 미러링이 없어요.', true); }
+    }
+    return { qr: did.indexOf('qr') >= 0, dual: did.indexOf('dual') >= 0, android: native, actions: did };
   }
 
   /* ---------- 단계별 카드 ---------- */
@@ -350,6 +431,10 @@
       } else if (act === 'dual') {
         var hid = ensureHostPeer();
         openDualWindow({ game: ui.opts.game, room: ui.opts.room, name: ui.opts.name, hostId: hid });
+      } else if (act === 'mirror-off') {
+        stopMirroring();
+        if (ui.kind === 'qr') close();
+        else renderStep();
       }
     });
     document.body.appendChild(ui.modal);
@@ -381,6 +466,7 @@
           '<button type="button" class="prev" data-dg-act="prev"' + (ui.step <= 0 ? ' disabled' : '') + '>◀ 이전</button>' +
           '<button type="button" class="next" data-dg-act="next"' + (ui.step >= n - 1 ? ' disabled' : '') + '>다음 단계 ▶</button>' +
           '<button type="button" class="restart" data-dg-act="restart">🔄 처음부터</button>' +
+          '<button type="button" class="off" data-dg-act="mirror-off">📴 미러링 끄기</button>' +
           '<button type="button" class="close" data-dg-act="close">✕ 닫기</button>' +
         '</div>' +
       '</div>';
@@ -429,6 +515,12 @@
       var act = b.getAttribute('data-dg-act');
       if (act === 'close') close();
       else if (act === 'openHere') { try { window.open(b.getAttribute('data-url'), '_blank'); } catch (e) {} }
+      else if (act === 'mirror-off') {
+        var r = stopMirroring();
+        var st = document.getElementById('dgQrStatus');
+        if (st) { st.classList.remove('on'); st.textContent = '📴 폰 연결을 종료했어요.'; }
+        close();
+      }
       else if (act === 'copy') {
         try {
           var u = b.getAttribute('data-url');
@@ -454,6 +546,7 @@
         '<div class="dg-actions">' +
           '<button type="button" class="prev" data-dg-act="copy">📋 주소 복사</button>' +
           '<button type="button" class="restart" data-dg-act="openHere" id="dgQrOpenHere">📱 이 기기에서 열어보기</button>' +
+          '<button type="button" class="off" data-dg-act="mirror-off" id="dgQrOffBtn">📴 미러링 끄기 (폰 연결 종료)</button>' +
           '<button type="button" class="close" data-dg-act="close">✕ 닫기</button>' +
         '</div>' +
       '</div>';
@@ -461,9 +554,15 @@
     host.statusCb = function (st) {
       try {
         var el = document.getElementById('dgQrStatus');
+        var offB = document.getElementById('dgQrOffBtn');
         if (!el) return;
-        if (st.connections > 0) { el.classList.add('on'); el.textContent = '✅ 폰 ' + st.connections + '대 연결됨 — 실시간 자세·점수를 보내고 있어요'; }
-        else { el.classList.remove('on'); el.textContent = st.ready ? '📱 폰 연결 대기 중… 폰 카메라로 QR을 찍어 주세요.' : '📱 연결 준비 중… (인터넷 연결 확인)'; }
+        if (st.connections > 0) {
+          el.classList.add('on'); el.textContent = '✅ 폰 ' + st.connections + '대 연결됨 — 실시간 자세·점수를 보내고 있어요';
+          if (offB) offB.classList.add('on');
+        } else {
+          el.classList.remove('on'); el.textContent = st.ready ? '📱 폰 연결 대기 중… 폰 카메라로 QR을 찍어 주세요.' : '📱 연결 준비 중… (인터넷 연결 확인)';
+          if (offB) offB.classList.remove('on');
+        }
       } catch (e) {}
     };
     hostNotify();
@@ -499,6 +598,10 @@
     close: close,
     openQr: openQr,
     openDualWindow: openDualWindow,
+    stopMirroring: stopMirroring,
+    getMirrorStatus: getMirrorStatus,
+    onStatusChange: onStatusChange,
+    isDualOpen: isDualOpen,
     ensureHostPeer: ensureHostPeer,
     pushState: pushState,
     setLiveProvider: setLiveProvider,

@@ -154,6 +154,15 @@
     });
   }
 
+  /* v4.1: 호스트의 [📴 미러링 끄기] / 연결 종료 시 수신 중인 미디어 스트림 트랙 정리 */
+  function stopReceiver() {
+    try {
+      var s = video && video.srcObject;
+      if (s && s.getTracks) s.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      if (video) { video.srcObject = null; video.classList.add('m-hidden'); }
+    } catch (e) {}
+  }
+
   /* ---------- PeerJS 연결 ---------- */
   function connectHost() {
     if (!HOST || !window.Peer) { showStandaloneGuide(); return; }
@@ -173,7 +182,11 @@
         try { conn.send({ type: 'hello' }); } catch (e) {}
       });
       conn.on('data', function (d) { if (d && d.type === 'state') applyState(d); });
-      conn.on('close', function () { setConn('연결이 끊어졌습니다', 'err'); });
+      conn.on('close', function () {
+        setConn('📴 폰 연결을 종료했어요 — 테이블에서 연결이 끊어졌습니다', 'err');
+        stopReceiver();
+        ST.connected = false;
+      });
       conn.on('error', function () { setConn('연결 오류', 'err'); });
     });
     peer.on('call', function (call) {
@@ -186,6 +199,7 @@
             var p = video.play(); if (p && p.catch) p.catch(function () {});
           } catch (e) {}
         });
+        call.on('close', function () { stopReceiver(); });
       } catch (e) {}
     });
     setTimeout(function () { if (!ST.connected) showStandaloneGuide(); }, 3500);
@@ -197,6 +211,7 @@
   window.MirrorMonitor = {
     game: GAME, host: HOST, dual: DUAL,
     _applyState: applyState,
+    stopReceiver: stopReceiver,
     _state: function () { return { connected: ST.connected, lastCount: ST.lastCount, hasLm: !!ST.lm, last: ST.last }; }
   };
 })();

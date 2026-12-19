@@ -1,4 +1,11 @@
 /* ============================================================
+   shop.js v4.1 — 🏬 마음온 백화점 (에어패스 제품 전체 + 나라장터 조달가 매칭 · 문의하기 · 포인트 지갑 · 할인 백화점 · 히든 관리자 백도어)
+   - v4.1: 🏢 에어패스(AIRPASS) 공식 제품 전체(airpass-products.js)를 항상 맨 앞에 노출
+     · 나라장터 종합쇼핑몰 물품식별번호·계약단가가 확인된 제품 → priceType 'g2b' (나라장터 조달가)
+     · 확인되지 않은 제품 → priceType 'inquiry', price null → 📞 문의하기(구매/조달 문의 전화·이메일)
+     · 카테고리 탭: 전체(에어패스 우선) / 🏢 에어패스 제품 / 💊 건강·생활
+     · 관리자(PIN 1234) → 📞 문의 연락처 설정 (maeumon_shop_contact_phone / maeumon_shop_contact_email)
+   ------------------------------------------------------------
    shop.js v3.0 — 🏬 마음온 백화점 (포인트 지갑 · 할인 백화점 · 상품 상세 설명 이미지 · 히든 관리자 백도어)
    - 누적 포인트: 10 포인트 = 1원
    - 할인 혜택: 처음 3회 주문까지 최대 100% 할인, 4회차부터 최대 30% 할인
@@ -18,6 +25,8 @@
   var POINTS_KEY = (window.MaeumPoints && window.MaeumPoints.PKEY) || 'maeumon_special_points_v1';
   var PRODUCTS_KEY = (window.MaeumPoints && window.MaeumPoints.SAFE ? 'maeumon_shop_products_safe_v2' : 'maeumon_shop_products_v2');
   var BIZ_KEY = (window.MaeumPoints && window.MaeumPoints.SAFE ? 'maeumon_business_info_safe_v1' : 'maeumon_business_info_v1');
+  var CONTACT_PHONE_KEY = 'maeumon_shop_contact_phone';
+  var CONTACT_EMAIL_KEY = 'maeumon_shop_contact_email';
   var SAFE = (window.MAEUM_SAFE === true || window.MAEUM_EDITION === 'safe');
   var FULL_DISCOUNT_LIMIT = 3;
   var POINTS_PER_WON = 10;          /* 10 포인트 = 1원 */
@@ -55,6 +64,39 @@
     bizInfo = out;
     try { localStorage.removeItem(BIZ_KEY); } catch (e) {}
   }
+
+  /* v4.1: 구매/조달 문의 연락처 (localStorage: maeumon_shop_contact_phone / maeumon_shop_contact_email) */
+  function loadShopContact() {
+    var phone = '', email = '';
+    try { phone = localStorage.getItem(CONTACT_PHONE_KEY) || ''; email = localStorage.getItem(CONTACT_EMAIL_KEY) || ''; } catch (e) {}
+    return {
+      phone: String(phone || '').trim() || (bizInfo.tel || ''),
+      email: String(email || '').trim() || (bizInfo.email || '')
+    };
+  }
+  var shopContact = loadShopContact();
+  function saveShopContact(phone, email) {
+    phone = String(phone == null ? '' : phone).trim();
+    email = String(email == null ? '' : email).trim();
+    try {
+      localStorage.setItem(CONTACT_PHONE_KEY, phone);
+      localStorage.setItem(CONTACT_EMAIL_KEY, email);
+    } catch (e) { return false; }
+    shopContact = { phone: phone || (bizInfo.tel || ''), email: email };
+    return true;
+  }
+  function refreshShopContact() {
+    var phone = '', email = '';
+    try { phone = localStorage.getItem(CONTACT_PHONE_KEY) || ''; email = localStorage.getItem(CONTACT_EMAIL_KEY) || ''; } catch (e) {}
+    phone = String(phone || '').trim();
+    shopContact = {
+      phone: phone || (bizInfo.tel || ''),
+      email: String(email || '').trim()
+    };
+    return shopContact;
+  }
+  function telHref(phone) { return 'tel:' + String(phone || '').replace(/[^0-9+]/g, ''); }
+  function mailHref(email) { return 'mailto:' + String(email || '').trim(); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -102,6 +144,33 @@
   }
 
   /* v2.7: 기본 상품 = 이모비티 통합전용 컬렉션 제휴 상품 전체(364종) */
+  /* v4.1: 🏢 에어패스(AIRPASS) 공식 제품 전체 — 항상 목록 맨 앞에 노출 */
+  function isAirpass(p) { return !!(p && (p.source === 'airpass' || p.category === '에어패스')); }
+  function isAirpassInquiry(p) { return isAirpass(p) && p.priceType === 'inquiry'; }
+  function airpassDefaults() {
+    var src = window.AIRPASS_PRODUCTS || [];
+    if (!Array.isArray(src) || !src.length) return [];
+    return src.map(function (p, i) {
+      return {
+        id: p.id || ('ap' + String(i + 1).padStart(3, '0')),
+        name: p.name,
+        price: p.priceType === 'g2b' ? Math.max(0, Math.floor(Number(p.price) || 0)) : 0,
+        originalPrice: 0, discountRate: 0,
+        category: '에어패스', airpassCategory: p.airpassCategory || '',
+        desc: p.desc || p.spec || '',
+        image: p.image || '', emoji: p.emoji || '🏢', color: p.color || COLORS[i % COLORS.length],
+        soldOut: !!p.soldOut,
+        brand: p.brand || '에어패스', spec: p.spec || '', itemNo: p.g2bItemNo || '',
+        detailImage: p.detailImage || '', detailImages: (p.detailImages || []).slice(),
+        features: (p.features || []).slice(), content: (p.content || []).slice(),
+        source: 'airpass', priceType: p.priceType === 'g2b' ? 'g2b' : 'inquiry',
+        g2bItemNo: p.g2bItemNo || '', g2bTier: p.g2bTier || '', g2bModel: p.g2bModel || '',
+        g2bName: p.g2bName || '', g2bUnit: p.g2bUnit || '', g2bManufacturer: p.g2bManufacturer || '',
+        officialPriceText: p.officialPriceText || '', priceNote: p.priceNote || '', note: p.note || '',
+        officialUrl: p.officialUrl || ''
+      };
+    });
+  }
   function emovitiDefaults() {
     var src = window.EMOVITI_PRODUCTS || [];
     if (!Array.isArray(src) || !src.length) return null;
@@ -146,7 +215,9 @@
     });
   }
   function defaultProducts() {
+    var a = airpassDefaults();
     var e = emovitiDefaults();
+    if (a.length) return a.concat(e && e.length ? e : []);
     return e && e.length ? e : legacySamples();
   }
   function normalizeProduct(x, i) {
@@ -161,12 +232,33 @@
     if (x.desc == null) x.desc = '';
     if (x.image == null) x.image = '';
     if (x.detailImage == null) x.detailImage = '';
+    if (x.source === 'airpass' || x.category === '에어패스') {
+      x.source = 'airpass';
+      if (x.priceType !== 'g2b' && x.priceType !== 'inquiry') x.priceType = x.price > 0 ? 'g2b' : 'inquiry';
+      if (x.priceType === 'inquiry') x.price = 0;
+      if (!Array.isArray(x.detailImages)) x.detailImages = x.detailImage ? [x.detailImage] : [];
+      if (!Array.isArray(x.features)) x.features = [];
+      if (!Array.isArray(x.content)) x.content = [];
+    }
     return x;
   }
   function loadProducts() {
     var p = null;
     try { p = JSON.parse(localStorage.getItem(PRODUCTS_KEY) || 'null'); } catch (e) { p = null; }
     if (!Array.isArray(p) || !p.length) p = defaultProducts();
+    else {
+      /* v4.1 마이그레이션: 예전 저장 목록에 에어패스 제품이 없으면 맨 앞에 추가 */
+      var hasAir = p.some(function (x) { return x && (x.source === 'airpass' || x.category === '에어패스'); });
+      if (!hasAir) {
+        var air = airpassDefaults();
+        if (air.length) {
+          var airIds = {};
+          air.forEach(function (a) { airIds[a.id] = 1; });
+          p = air.concat(p.filter(function (x) { return x && !airIds[x.id]; }));
+          try { localStorage.setItem(PRODUCTS_KEY, JSON.stringify(p)); } catch (e) {}
+        }
+      }
+    }
     p.forEach(normalizeProduct);
     return p;
   }
@@ -424,6 +516,7 @@
 
   /* ---------------- 🏬 마음온 백화점 UI ---------------- */
   var view = 'shop';          /* shop | detail | orders | pin | admin */
+  var shopFilter = '';        /* v4.1: ''=전체(에어패스 우선) | '__airpass' | '__health' | 카테고리명 */
   var detailId = null;
   var detailDiscount = null;
   var lastOrder = null;
@@ -452,6 +545,8 @@
   function open(initialView) {
     var ov = ensureOverlay();
     view = initialView || 'shop';
+    shopFilter = '';
+    refreshShopContact();
     lastOrder = null;
     adminPinBuffer = ''; adminPinError = ''; tempImage = ''; adminEditId = null;
     render();
@@ -519,24 +614,48 @@
 
   function bizFooterHtml() {
     var b = bizInfo;
+    var ct = refreshShopContact();
+    var contactLine = '<b>' + esc(ct.phone || b.tel) + '</b>' + (ct.email ? ' · 이메일: <a class="biz-contact-link" href="' + esc(mailHref(ct.email)) + '">' + esc(ct.email) + '</a>' : '');
     return '<footer class="shop-biz-footer" id="shopBizFooter">' +
       '<div class="biz-line main"><b>' + esc(b.company) + '</b> · 대표 ' + esc(b.ceo) + ' · 사업자등록번호 ' + esc(b.regNo) + '</div>' +
       '<div class="biz-line">사업장 소재지: ' + esc(b.address) + '</div>' +
       '<div class="biz-line">통신판매업 신고번호: ' + esc(b.mailOrderNo || '신고 준비중') + ' · 고객센터: ' + esc(b.tel) + (b.email ? ' · 이메일: ' + esc(b.email) : '') + '</div>' +
+      '<div class="biz-line contact" id="shopContactLine">📞 구매·조달 문의: ' + contactLine + '</div>' +
       '</footer>';
   }
 
-  /* ----- 🏬 백화점 상품 목록 ----- */
+  /* ----- 🏬 백화점 상품 목록 (v4.1: 에어패스 제품 항상 맨 앞 · 카테고리 탭) ----- */
   function shopBodyHtml() {
-    var cats = [];
-    products.forEach(function (p) { if (cats.indexOf(p.category) === -1) cats.push(p.category); });
-    var h = '<div class="shop-content">';
-    h += '<div class="shop-cat-row"><button class="shop-chip active" data-action="cat" data-cat="">전체 (' + products.length + ')</button>';
-    cats.forEach(function (c) { h += '<button class="shop-chip" data-action="cat" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; });
-    h += '</div>';
-    h += '<div class="shop-grid" id="shopGrid">';
-    if (!products.length) h += '<div class="shop-empty">등록된 상품이 없습니다.<br>주소창 아래 ⚙ 아이콘으로 상품을 등록해 보세요.</div>';
+    var airCount = 0, healthCount = 0, cats = [];
     products.forEach(function (p) {
+      if (isAirpass(p)) airCount++;
+      else {
+        healthCount++;
+        if (cats.indexOf(p.category) === -1) cats.push(p.category);
+      }
+    });
+    /* 전체·에어패스 필터에서도 에어패스가 항상 먼저 */
+    var list = products.filter(function (p) {
+      if (shopFilter === '') return true;
+      if (shopFilter === '__airpass') return isAirpass(p);
+      if (shopFilter === '__health') return !isAirpass(p);
+      return !isAirpass(p) && p.category === shopFilter;
+    });
+    list = list.slice().sort(function (a, b) { return (isAirpass(b) ? 1 : 0) - (isAirpass(a) ? 1 : 0); });
+    var h = '<div class="shop-content">';
+    h += '<div class="shop-cat-row" id="shopCatRow">' +
+      '<button class="shop-chip' + (shopFilter === '' ? ' active' : '') + '" data-action="cat" data-cat="">전체 <small>(에어패스 우선 · ' + products.length + ')</small></button>' +
+      '<button class="shop-chip airpass-chip' + (shopFilter === '__airpass' ? ' active' : '') + '" data-action="cat" data-cat="__airpass">🏢 에어패스 제품 (' + airCount + ')</button>' +
+      '<button class="shop-chip health-chip' + (shopFilter === '__health' ? ' active' : '') + '" data-action="cat" data-cat="__health">💊 건강·생활 (' + healthCount + ')</button>';
+    cats.forEach(function (c) { h += '<button class="shop-chip' + (shopFilter === c ? ' active' : '') + '" data-action="cat" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; });
+    h += '</div>';
+    if (airCount) {
+      h += '<div class="shop-airpass-note">🏢 <b>에어패스(AIRPASS) 공식 제품 ' + airCount + '종</b>이 맨 먼저 보입니다 — 🇰🇷 <b>나라장터 조달가</b>가 확인된 제품은 가격을 바로 표시하고, 확인되지 않은 제품은 <b>📞 문의하기</b>로 안내합니다.</div>';
+    }
+    h += '<div class="shop-grid" id="shopGrid">';
+    if (!list.length) h += '<div class="shop-empty">등록된 상품이 없습니다.<br>주소창 아래 ⚙ 아이콘으로 상품을 등록해 보세요.</div>';
+    list.forEach(function (p) {
+      if (isAirpass(p)) { h += airpassCardHtml(p); return; }
       var c = calcDiscount(p.price);
       var canFull = p.price > 0 && c.maxWon >= p.price;
       var badge = p.soldOut ? '<span class="prod-badge soldout">품절</span>' : (canFull ? '<span class="prod-badge full">100% 할인 가능!</span>' : (c.maxWon > 0 ? '<span class="prod-badge point">' + fmt(c.maxWon) + '원 할인 가능</span>' : ''));
@@ -559,11 +678,122 @@
     return h;
   }
 
+  /* v4.1: 🏢 에어패스 제품 카드 (나라장터 조달가 / 문의하기) */
+  function airpassCardHtml(p) {
+    var g2b = p.priceType === 'g2b';
+    var badge = p.soldOut ? '<span class="prod-badge soldout">품절</span>'
+      : (g2b ? '<span class="prod-badge g2b">🇰🇷 나라장터 조달가</span>' : '<span class="prod-badge inquiry">📞 문의하기</span>');
+    var priceHtml = g2b
+      ? '<span class="prod-sale airpass-price">' + won(p.price) + '</span><span class="prod-price-note">나라장터 조달가</span>'
+      : '<span class="prod-sale inquiry-txt">📞 문의하기</span>';
+    var foot = g2b
+      ? '<span class="prod-p">물품번호 ' + esc(p.g2bItemNo || '-') + '</span><span class="prod-go">조달 상세 ▶</span>'
+      : '<span class="prod-p">수의계약 · 견적 문의</span><span class="prod-go">문의하기 ▶</span>';
+    return '<div class="prod-card airpass-card ' + (g2b ? 'g2b' : 'inquiry') + (p.soldOut ? ' soldout' : '') + '" data-action="open-detail" data-id="' + esc(p.id) + '" data-cat="에어패스" data-pricetype="' + esc(p.priceType) + '">' +
+      '<div class="prod-img">' + productImgHtml(p) + badge + '</div>' +
+      '<div class="prod-body">' +
+      '<div class="prod-name">' + esc(p.name) + '</div>' +
+      '<div class="prod-cat">🏢 에어패스 · ' + esc(p.airpassCategory || '제품') + '</div>' +
+      '<div class="prod-price">' + priceHtml + '</div>' +
+      '<div class="prod-desc">' + esc((p.features && p.features.length ? p.features.join(' · ') : p.desc) || '') + '</div>' +
+      '<div class="prod-foot">' + foot + '</div>' +
+      '</div></div>';
+  }
+
+  /* v4.1: 🏢 에어패스 제품 상세 — 나라장터 조달가 또는 📞 문의하기 + 문의 전화·이메일 크게 표시 */
+  function airContactBoxHtml(opts) {
+    opts = opts || {};
+    var ct = refreshShopContact();
+    var phone = ct.phone || '';
+    var email = ct.email || '';
+    var h = '<div class="air-contact-box' + (opts.inquiry ? ' inquiry' : '') + '" id="airContactBox">';
+    h += '<div class="acb-title">📞 구매·조달 문의</div>';
+    if (opts.inquiry) h += '<div class="acb-sub">이 제품은 조달청 종합쇼핑몰에 등록되지 않은 <b>수의계약·견적 문의</b> 제품입니다. 아래 번호·이메일로 편하게 문의해 주세요.</div>';
+    h += '<div class="acb-rows">';
+    if (phone) {
+      h += '<a class="acb-item phone" id="airContactPhone" href="' + esc(telHref(phone)) + '"><span class="acb-ico">📞</span><span class="acb-lab">문의 전화</span><b class="acb-val">' + esc(phone) + '</b></a>';
+    }
+    if (email) {
+      h += '<a class="acb-item email" id="airContactEmail" href="' + esc(mailHref(email)) + '"><span class="acb-ico">✉️</span><span class="acb-lab">문의 이메일</span><b class="acb-val">' + esc(email) + '</b></a>';
+    }
+    h += '</div>';
+    var telH = phone ? telHref(phone) : '';
+    var mailH = email ? mailHref(email) : '';
+    h += '<div class="acb-actions">';
+    if (telH) h += '<a class="shop-btn order air-inquiry-btn" id="airInquiryBtn" href="' + esc(telH) + '">📞 구매/조달 문의하기</a>';
+    if (mailH) h += '<a class="shop-btn primary air-mail-btn" id="airMailBtn" href="' + esc(mailH) + '">✉️ 이메일로 문의하기</a>';
+    if (!telH && !mailH) h += '<div class="acb-empty">문의 연락처가 아직 설정되지 않았습니다. (백화점 관리자 → 📞 문의 연락처 설정)</div>';
+    h += '</div></div>';
+    return h;
+  }
+
+  function airpassDetailHtml(p) {
+    var g2b = p.priceType === 'g2b';
+    var ct = refreshShopContact();
+    var h = '<div class="shop-content detail-view airpass-detail">';
+    h += '<div class="detail-back-row"><button class="shop-btn ghost" data-action="back-shop">← 🏬 백화점 상품 목록</button></div>';
+    h += '<div class="detail-card">' +
+      '<div class="detail-img">' + productImgHtml(p, 'big') + '</div>' +
+      '<div class="detail-info">' +
+      '<div class="detail-cat">🏢 에어패스 · ' + esc(p.airpassCategory || '제품') + ' · 브랜드 에어패스</div>' +
+      '<div class="detail-name">' + esc(p.name) + '</div>' +
+      '<div class="detail-desc">' + esc(p.desc || '') + '</div>' +
+      (g2b
+        ? '<div class="air-price-box g2b" id="airPriceBox">' +
+            '<div class="apb-badge">🇰🇷 나라장터 조달가</div>' +
+            '<div class="apb-price" id="airG2bPrice">' + won(p.price) + '</div>' +
+            '<div class="apb-meta">물품식별번호 <b id="airG2bItemNo">' + esc(p.g2bItemNo) + '</b>' + (p.g2bModel ? ' · 모델 <b>' + esc(p.g2bModel) + '</b>' : '') + (p.g2bUnit ? ' · 단위 ' + esc(p.g2bUnit) : '') + '</div>' +
+            '<div class="apb-meta">' + esc(p.g2bName || '') + '</div>' +
+            '<div class="apb-src">출처: 나라장터 종합쇼핑몰 계약단가 · 공급사 ' + esc(p.g2bManufacturer || '주식회사 에어패스') + ' · 에어패스 공식 제품페이지(airpass.co.kr)에서 수집</div>' +
+          '</div>'
+        : '<div class="air-price-box inquiry" id="airPriceBox">' +
+            '<div class="apb-badge">📞 문의하기</div>' +
+            '<div class="apb-price inquiry">구매·조달 문의</div>' +
+            '<div class="apb-src">' + esc(p.priceNote || '조달청 종합쇼핑몰 미등록(수의계약·견적 문의) 제품') + '</div>' +
+          '</div>') +
+      '</div></div>';
+    /* 구매·조달 문의 (전화·이메일 크게 + 버튼) */
+    h += airContactBoxHtml({ inquiry: !g2b });
+    /* 상세 설명 */
+    h += '<div class="detail-desc-section" id="detailDescSection">' +
+      '<div class="dds-head"><span class="dds-title">📋 제품 상세 설명</span><span class="dds-sub">' + esc(p.name) + '</span></div>' +
+      '<div class="dds-info">' +
+        '<div class="dds-info-row"><span>브랜드</span><b>에어패스</b></div>' +
+        '<div class="dds-info-row"><span>분류</span><b>에어패스 · ' + esc(p.airpassCategory || '제품') + '</b></div>' +
+        (p.g2bItemNo ? '<div class="dds-info-row"><span>나라장터 물품식별번호</span><b>' + esc(p.g2bItemNo) + '</b></div>' : '<div class="dds-info-row"><span>나라장터 등록</span><b>수의계약 · 견적 문의</b></div>') +
+        (p.spec ? '<div class="dds-info-row"><span>규격·구성</span><b>' + esc(p.spec) + '</b></div>' : '') +
+      '</div>';
+    if (p.features && p.features.length) {
+      h += '<div class="air-feat-box"><div class="afb-title">✨ 주요 특징</div><ul class="air-feat-list">';
+      p.features.forEach(function (f) { h += '<li>' + esc(f) + '</li>'; });
+      h += '</ul></div>';
+    }
+    if (p.content && p.content.length) {
+      h += '<div class="air-feat-box content"><div class="afb-title">🎮 콘텐츠·활용</div><ul class="air-feat-list">';
+      p.content.forEach(function (f) { h += '<li>' + esc(f) + '</li>'; });
+      h += '</ul></div>';
+    }
+    var imgs = (p.detailImages && p.detailImages.length) ? p.detailImages : (p.detailImage ? [p.detailImage] : []);
+    if (imgs.length) {
+      h += '<div class="air-detail-gallery" id="airDetailGallery">';
+      imgs.forEach(function (src, i) {
+        h += '<img class="dds-img air-detail-img" src="' + esc(src) + '" alt="' + esc(p.name) + ' 상세 이미지 ' + (i + 1) + '" loading="lazy" onerror="this.style.display=\'none\'" />';
+      });
+      h += '</div>';
+    }
+    h += '<div class="dds-text">' + esc(p.desc || '') +
+      '<br><span class="dds-src">상품 정보·이미지 출처: 에어패스 공식 홈페이지 (www.airpass.co.kr) · ' + esc(p.officialUrl || '') + '</span></div>' +
+      '</div>';
+    h += '</div>';
+    return h;
+  }
+
   /* ----- 상품 상세 / 상품 상세 설명 / 할인 주문 ----- */
   function detailBodyHtml() {
     var p = null;
     for (var i = 0; i < products.length; i++) if (products[i].id === detailId) { p = products[i]; break; }
     if (!p) return '<div class="shop-content"><div class="shop-empty">상품을 찾을 수 없습니다.</div></div>';
+    if (isAirpass(p)) return airpassDetailHtml(p);
     var c = calcDiscount(p.price);
     var maxWon = c.maxWon;
     var d = (detailDiscount == null || detailDiscount > maxWon) ? maxWon : Math.max(0, detailDiscount);
@@ -736,6 +966,7 @@
       '<button class="shop-chip' + (adminTab === 'bulk' ? ' active' : '') + '" data-action="admin-tab" data-tab="bulk">📥 일괄 등록 (CSV/JSON)</button>' +
       '<button class="shop-chip' + (adminTab === 'orders' ? ' active' : '') + '" data-action="admin-tab" data-tab="orders">🧾 주문·초기화</button>' +
       '<button class="shop-chip' + (adminTab === 'biz' ? ' active' : '') + '" data-action="admin-tab" data-tab="biz">🏢 통신판매 사업자 정보 설정</button>' +
+      '<button class="shop-chip' + (adminTab === 'contact' ? ' active' : '') + '" data-action="admin-tab" data-tab="contact">📞 문의 연락처 설정</button>' +
       '<button class="shop-chip' + (adminTab === 'settings' ? ' active' : '') + '" data-action="admin-tab" data-tab="settings">🔑 관리자 번호 변경</button>' +
       '</div>' +
       '<button class="shop-btn ghost" data-action="back-shop">← 🏬 마음온 백화점으로</button></div>';
@@ -745,6 +976,7 @@
     else if (adminTab === 'bulk') h += adminBulkHtml();
     else if (adminTab === 'orders') h += adminOrdersHtml();
     else if (adminTab === 'biz') h += adminBizHtml();
+    else if (adminTab === 'contact') h += adminContactHtml();
     else if (adminTab === 'settings') h += adminSettingsHtml();
     h += '</div>';
     return h;
@@ -827,7 +1059,7 @@
       '<button class="shop-btn small" data-action="reset-points">포인트 0으로 초기화</button>' +
       '<button class="shop-btn small" data-action="reset-used">할인 횟수 초기화 (3회로)</button>' +
       '<button class="shop-btn small" data-action="reset-orders">주문 내역 삭제</button>' +
-      '<button class="shop-btn small" data-action="restore-samples">이모비티 기본 상품 전체 복원</button>' +
+      '<button class="shop-btn small" data-action="restore-samples">에어패스+이모비티 기본 상품 전체 복원</button>' +
       '<button class="shop-btn small danger" data-action="reset-all">⚠ 전체 초기화</button>' +
       '</div>';
     h += '<div class="ao-order-list">';
@@ -870,6 +1102,22 @@
     h += '<div class="form-actions"><button class="shop-btn primary" data-action="save-biz">💾 통신판매 사업자 정보 저장</button>' +
       '<button class="shop-btn ghost" data-action="reset-biz">기본값(지 다이내믹스) 복원</button></div>';
     h += '<div class="pin-msg" id="bizMsg"></div></div>';
+    return h;
+  }
+
+  /* v4.1: 📞 문의 연락처 설정 — 모든 에어패스 문의하기 상품 상세·푸터에 즉시 반영 */
+  function adminContactHtml() {
+    var ct = refreshShopContact();
+    var h = '<div class="admin-card"><div class="ac-title">📞 문의 연락처 설정 <span class="ac-sub">모든 📞 문의하기 상품 상세 · 백화점 푸터에 즉시 반영</span></div>';
+    h += '<div class="bulk-help">에어패스 제품 중 <b>나라장터 조달가가 확인되지 않은 📞 문의하기 상품</b>의 상세 화면과 백화점 하단 푸터에 큰 글씨로 표시됩니다. 저장 즉시 모든 문의하기 상품에 반영됩니다. (<code>localStorage</code>: <code>' + CONTACT_PHONE_KEY + '</code> · <code>' + CONTACT_EMAIL_KEY + '</code>)</div>';
+    h += '<div class="form-grid">' +
+      '<label class="fld"><span>문의 전화번호 *</span><input id="contactPhone" type="tel" placeholder="예) 010-7353-7745" value="' + esc(ct.phone || '') + '" /></label>' +
+      '<label class="fld"><span>문의 이메일</span><input id="contactEmail" type="email" placeholder="예) help@airpass.co.kr" value="' + esc(ct.email || '') + '" /></label>' +
+      '</div>';
+    h += '<div class="biz-preview"><div class="bp-label">📞 문의하기 상품 상세 미리보기</div>' + airContactBoxHtml({ inquiry: true }) + '</div>';
+    h += '<div class="form-actions"><button class="shop-btn primary" data-action="save-contact">💾 문의 연락처 저장</button>' +
+      '<button class="shop-btn ghost" data-action="reset-contact">기본값(사업자 고객센터)으로</button></div>';
+    h += '<div class="pin-msg" id="contactMsg"></div></div>';
     return h;
   }
 
@@ -950,12 +1198,9 @@
     if (act === 'admin-pin') { view = 'pin'; adminPinBuffer = ''; adminPinError = ''; render(); return; }
     if (act === 'pin-key') { pinPress(el.getAttribute('data-key')); return; }
     if (act === 'cat') {
-      var cat = el.getAttribute('data-cat') || '';
-      var chips = document.querySelectorAll('.shop-cat-row .shop-chip');
-      chips.forEach(function (c) { c.classList.toggle('active', c === el); });
-      document.querySelectorAll('#shopGrid .prod-card').forEach(function (card) {
-        card.style.display = (!cat || card.getAttribute('data-cat') === cat) ? '' : 'none';
-      });
+      shopFilter = el.getAttribute('data-cat') || '';
+      render();
+      sfx('tap');
       return;
     }
     if (act === 'open-detail') {
@@ -1028,7 +1273,7 @@
     if (act === 'reset-points') { if (confirm('보유 포인트와 누적 획득 포인트를 0으로 초기화할까요?')) { state.points = 0; state.totalEarned = 0; saveState(); refreshHud(); toast('포인트를 초기화했습니다.'); render(); } return; }
     if (act === 'reset-used') { if (confirm('100% 할인 사용 횟수를 0으로 되돌릴까요? (다시 3회 100% 할인 혜택)')) { state.usedOrders = 0; saveState(); toast('할인 횟수를 초기화했습니다.'); render(); } return; }
     if (act === 'reset-orders') { if (confirm('주문 내역을 모두 삭제할까요?')) { state.orders = []; saveState(); toast('주문 내역을 삭제했습니다.'); render(); } return; }
-    if (act === 'restore-samples') { if (confirm('이모비티 기본 상품 ' + defaultProducts().length + '종으로 상품 목록을 되돌릴까요? 관리자가 등록·수정한 상품은 사라집니다.')) { products = defaultProducts(); saveProducts(); toast('이모비티 기본 상품 ' + products.length + '종으로 복원했습니다.'); render(); } return; }
+    if (act === 'restore-samples') { if (confirm('에어패스+이모비티 기본 상품 ' + defaultProducts().length + '종으로 상품 목록을 되돌릴까요? 관리자가 등록·수정한 상품은 사라집니다.')) { products = defaultProducts(); saveProducts(); shopFilter = ''; toast('에어패스+이모비티 기본 상품 ' + products.length + '종으로 복원했습니다.'); render(); } return; }
     if (act === 'reset-all') { if (confirm('포인트·주문·할인 횟수·상품을 모두 처음 상태로 되돌릴까요?')) { state = defaultState(); saveState(); products = defaultProducts(); saveProducts(); adminPinBuffer = ''; adminTab = 'add'; adminEditId = null; tempImage = ''; refreshHud(); toast('전체 초기화가 완료되었습니다.'); render(); } return; }
     if (act === 'save-biz') {
       var gv = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
@@ -1053,6 +1298,30 @@
         var bm2 = document.getElementById('bizMsg');
         if (bm2) { bm2.textContent = '✅ 기본값(지 다이내믹스)으로 복원되었습니다.'; bm2.className = 'pin-msg good'; }
         toast('기본 사업자 정보로 복원했습니다.');
+      }
+      return;
+    }
+    if (act === 'save-contact') {
+      var cp = document.getElementById('contactPhone'), ce = document.getElementById('contactEmail');
+      var phoneV = cp ? cp.value.trim() : '', emailV = ce ? ce.value.trim() : '';
+      var cmsg = document.getElementById('contactMsg');
+      if (!phoneV) { if (cmsg) { cmsg.textContent = '문의 전화번호를 입력해 주세요.'; cmsg.className = 'pin-msg bad'; } return; }
+      if (emailV && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailV)) { if (cmsg) { cmsg.textContent = '문의 이메일 형식을 확인해 주세요.'; cmsg.className = 'pin-msg bad'; } return; }
+      saveShopContact(phoneV, emailV);
+      refreshShopContact();
+      render();
+      var cm2 = document.getElementById('contactMsg');
+      if (cm2) { cm2.textContent = '✅ 문의 연락처가 저장되었습니다. 모든 문의하기 상품 상세와 푸터에 바로 반영됩니다.'; cm2.className = 'pin-msg good'; }
+      sfx('good'); toast('문의 연락처를 저장했습니다.');
+      return;
+    }
+    if (act === 'reset-contact') {
+      if (confirm('문의 연락처를 기본값(통신판매 사업자 고객센터)으로 되돌릴까요?')) {
+        try { localStorage.removeItem(CONTACT_PHONE_KEY); localStorage.removeItem(CONTACT_EMAIL_KEY); } catch (e) {}
+        refreshShopContact(); render();
+        var cm3 = document.getElementById('contactMsg');
+        if (cm3) { cm3.textContent = '✅ 기본 연락처로 되돌렸습니다.'; cm3.className = 'pin-msg good'; }
+        toast('기본 연락처로 되돌렸습니다.');
       }
       return;
     }
@@ -1094,6 +1363,7 @@
   /* 관리자 번호가 아직 기본값(1234)인지 알려 주는 디버그용 공개 (테스트용) */
   window.MaeumShop = {
     POINTS_KEY: POINTS_KEY, PRODUCTS_KEY: PRODUCTS_KEY, BIZ_KEY: BIZ_KEY,
+    CONTACT_PHONE_KEY: CONTACT_PHONE_KEY, CONTACT_EMAIL_KEY: CONTACT_EMAIL_KEY,
     SAFE: SAFE, EDITION: (window.MAEUM_EDITION || 'proto'),
     open: open, close: close, isOpen: isOpen,
     getPoints: getPoints, getUsedOrders: getUsedOrders, fullRemaining: fullRemaining,
@@ -1103,12 +1373,16 @@
     placeOrder: placeOrder, getOrders: getOrders,
     getProducts: function () { return products.slice(); },
     getDefaultProducts: defaultProducts,
+    getAirpassDefaults: airpassDefaults,
+    isAirpass: isAirpass,
+    getContact: function () { return refreshShopContact(); },
+    saveContact: saveShopContact,
     getBusinessInfo: function () { var o = {}; for (var k in bizInfo) o[k] = bizInfo[k]; return o; },
     saveBusinessInfo: saveBizInfo,
     resetBusinessInfo: resetBizInfo,
     addProduct: addProduct, updateProduct: updateProduct, removeProduct: removeProduct, bulkAdd: bulkAdd,
     refreshHud: refreshHud,
-    _debug: function () { return { state: JSON.parse(JSON.stringify(state)), view: view, adminTab: adminTab, productCount: products.length, biz: JSON.parse(JSON.stringify(bizInfo)), edition: window.MAEUM_EDITION || 'proto' }; }
+    _debug: function () { return { state: JSON.parse(JSON.stringify(state)), view: view, adminTab: adminTab, shopFilter: shopFilter, productCount: products.length, airpassCount: products.filter(isAirpass).length, contact: refreshShopContact(), biz: JSON.parse(JSON.stringify(bizInfo)), edition: window.MAEUM_EDITION || 'proto' }; }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshHud);
   else refreshHud();

@@ -125,6 +125,31 @@
   }
 
   /* ------------------------------------------------------------
+     v4.1: 카메라 세로 화면 위 목표 위치 아이콘 타깃
+     — 얼굴(😀) · 양어깨(💪) · 양손바닥(✋) 위치에 움직이는 목표 아이콘을 띄워
+       “어디로 올리고 / 벌리고 / 모아야 하는지”를 직관적으로 유도한다.
+     ------------------------------------------------------------ */
+  function targetLayerHtml() {
+    return '<div class="cg-targets" data-key="">' +
+      '<div class="cg-tg t-face"><span class="cg-tg-ico">😀</span><span class="cg-tg-lab">얼굴</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-shL"><span class="cg-tg-ico">💪</span><span class="cg-tg-lab">어깨</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-shR"><span class="cg-tg-ico">💪</span><span class="cg-tg-lab">어깨</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-palmL"><span class="cg-tg-ico">' + PALM_SVG + '</span><span class="cg-tg-lab">손바닥</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-palmR"><span class="cg-tg-ico">' + PALM_SVG + '</span><span class="cg-tg-lab">손바닥</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-leg"><span class="cg-tg-ico">🦵</span><span class="cg-tg-lab">무릅 위로</span><span class="cg-tg-arrow"></span></div>' +
+      '<div class="cg-tg t-foot"><span class="cg-tg-ico">🦶</span><span class="cg-tg-lab">발목 돌리기</span><span class="cg-tg-arrow"></span></div>' +
+      '</div>';
+  }
+  function updateTargets(root, key, matchPct, targetPct, poseOk) {
+    var tg = root.querySelector('.cg-targets');
+    if (!tg) return;
+    var k = key || '';
+    if (tg.getAttribute('data-key') !== k) tg.setAttribute('data-key', k);
+    var hit = !!poseOk || (typeof matchPct === 'number' && typeof targetPct === 'number' && matchPct >= targetPct);
+    tg.classList.toggle('is-hit', hit);
+  }
+
+  /* ------------------------------------------------------------
      공통 효과: 플로팅 팝업 + 별 파티클
      ------------------------------------------------------------ */
   function makeFx(root) {
@@ -295,6 +320,7 @@
      ============================================================ */
   function buildStretch(root, fx) {
     root.innerHTML = [
+      targetLayerHtml(),
       '<div class="cg-pose-ring">',
       '  <svg class="cg-ring" viewBox="0 0 120 120" aria-hidden="true">',
       '    <circle class="cg-ring-bg" cx="60" cy="60" r="52"></circle>',
@@ -358,6 +384,7 @@
         ringFg.style.strokeDashoffset = (C * (1 - p)).toFixed(1);
         if (view.secLeft != null) secEl.textContent = Math.max(0, Math.ceil(view.secLeft)) + '초';
         if (view.ok != null && view.idx != null) drawDots(view.idx, view.ok, total);
+        updateTargets(root, view.key || '', view.matchPct, view.targetPct, view.poseOk);
       },
       onCount: function (now) {
         fx.burst(50, 46, 18, ['✨', '★', '🌟']);
@@ -370,6 +397,7 @@
      ============================================================ */
   function buildRhythm(root, fx) {
     root.innerHTML = [
+      targetLayerHtml(),
       '<div class="cg-rhy-head">',
       '  <div class="cg-rhy-cmd"><span class="ico">👏</span><b>손뼉 치기!</b></div>',
       '  <div class="cg-rhy-bar"><i></i></div>',
@@ -445,6 +473,7 @@
             retrigger(comboEl, 'is-pop', 500);
           } else comboEl.innerHTML = '';
         }
+        updateTargets(root, view.key || '', view.matchPct, view.targetPct, view.hit);
       },
       onCount: function (now) {}
     };
@@ -613,6 +642,8 @@
   window.CameraGuides = {
     create: create,
     poseArt: poseArt,
-    _version: '3.3'
+    palmSvg: function () { return PALM_SVG; },
+    targetLayerHtml: targetLayerHtml,
+    _version: '4.1'
   };
 })();

@@ -1,0 +1,461 @@
+/* ============================================================
+   v41.css — 마음On 시니어케어 v4.1 「마음On 프로」
+   ------------------------------------------------------------
+   1) 좌우 2분할 카메라 AR 레이아웃 (왼쪽 세로형 3:4 카메라 · 오른쪽 큰 설명/시범/점수/일치율/버튼)
+   2) 시작 전 🪷 자세 맞추기 실루엣 가이드
+   3) 실시간 일치율 게이지 (0% → 목표 %, 80% 도달 시 초록 반짝 + 성공!)
+   4) 📴 미러링 끄기 버튼 (활성 시 빨강/주황 강조)
+   5) 카메라 세로 화면 위 목표 아이콘 타깃 (얼굴·어깨·손바닥)
+   6) 마음온 백화점 · 에어패스(AIRPASS) 제품 + 나라장터 조달가 + 📞 문의하기 + 관리자 문의 연락처
+   ============================================================ */
+
+/* ============================================================
+   1) 좌우 2분할 카메라 AR 레이아웃
+   ============================================================ */
+.cam-v41 .cam-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 43%) minmax(0, 1fr);
+  gap: 0.55rem;
+  padding: 0.45rem;
+  background: linear-gradient(180deg, #0b1220 0%, #101b30 100%);
+  border: 3px solid #cbd5e1;
+  border-radius: 1.1rem;
+  overflow: hidden;
+  isolation: isolate;
+  align-items: stretch;
+}
+.cam-v41 .cam-stage::after { display: none; }
+
+/* 왼쪽 — 세로형 카메라 뷰 (원본 웹캠 스트림은 그대로, CSS object-fit:cover 로 3:4 중앙 크롭) */
+.cam-v41 .cam-camcol {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 3 / 4;
+  max-width: 100%;
+  justify-self: center;
+  border-radius: 0.95rem;
+  overflow: hidden;
+  background: #0b1220;
+  border: 3px solid rgba(148, 163, 184, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+}
+.cam-v41 .cam-camcol.is-success { border-color: #22c55e; }
+.cam-v41 .cam-camcol.is-success::after {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 6; opacity: 0;
+  box-shadow: inset 0 0 0 9px rgba(74, 222, 128, 0.95), inset 0 0 70px 20px rgba(74, 222, 128, 0.55);
+  animation: cgRingFlash 0.62s ease-out;
+}
+.cam-v41 .cam-camcol .cam-video { object-position: center center; }
+.cam-v41 .cam-camcol .cam-banner {
+  max-width: 86%;
+  top: 0.45rem;
+  padding: 0.16rem 0.6rem;
+  gap: 0.35rem;
+}
+.cam-v41 .cam-camcol .cam-banner-txt b { font-size: clamp(0.8rem, calc(var(--sh, 500px) * 0.034), 1.5rem); }
+.cam-v41 .cam-camcol .cam-banner-ico { font-size: clamp(1rem, calc(var(--sh, 500px) * 0.05), 2.2rem); }
+.cam-v41 .cam-camcol .cam-msg { bottom: 0.45rem; max-width: 94%; font-size: clamp(0.85rem, 2.1vh, 1.45rem); z-index: 8; }
+.cam-v41 .cam-camcol .cam-countdown { z-index: 20; font-size: clamp(4rem, 24vh, 17rem); }
+.cam-v41 .cam-camcol .cam-pose-card { z-index: 15; }
+.cam-v41 .cam-camcol .cam-quad { z-index: 7; bottom: 0.4rem; left: 0.4rem; }
+.cam-v41 .cam-camcol .cam-tv-hint { top: 2.5rem; font-size: clamp(0.72rem, 1.6vh, 1rem); padding: 0.2rem 0.55rem; z-index: 26; }
+
+/* 오른쪽 — 큰 설명 · 동작 시범 · 점수판 · 일치율 게이지 · 버튼 */
+.cam-v41 .cam-infocol {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.25rem, 1vh, 0.7rem);
+  padding: 0.15rem 0.15rem 0.1rem 0;
+  color: #fff;
+  overflow: hidden;
+}
+.cam-v41 .cam-display-bar { margin: 0; justify-content: flex-start; gap: 0.35rem; flex-shrink: 0; }
+.cam-v41 .cam-disp-btn { font-size: clamp(0.75rem, 1.7vh, 1.05rem); padding: 0.24rem 0.72rem; }
+.cam-v41 .cam-disp-btn.off {
+  border-color: #dc2626; background: #fef2f2; color: #b91c1c; box-shadow: 0 2px 0 #fecaca;
+}
+.cam-v41 .cam-disp-btn.off:hover { background: #fee2e2; }
+.cam-v41 .cam-disp-btn.off.is-active {
+  border-color: #ea580c; background: linear-gradient(135deg, #dc2626, #ea580c); color: #fff;
+  box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.55), 0 3px 0 #9a3412;
+  animation: v41OffPulse 1s ease-in-out infinite;
+}
+@keyframes v41OffPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.45), 0 3px 0 #9a3412; }
+  50% { box-shadow: 0 0 0 8px rgba(251, 146, 60, 0.78), 0 3px 0 #9a3412; }
+}
+
+.cam-v41 .cam-act {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 0.55rem;
+  background: rgba(15, 23, 42, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 1rem;
+  padding: 0.2rem 0.7rem;
+  min-width: 0;
+}
+.cam-v41 .cam-act-ico { font-size: clamp(1.7rem, 5vh, 3.6rem); line-height: 1; flex-shrink: 0; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
+.cam-v41 .cam-act-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.cam-v41 .cam-act-txt b {
+  font-size: clamp(1.35rem, 3.9vh, 3.1rem); font-weight: 900; color: #fff; letter-spacing: -0.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cam-v41 .cam-act-txt em {
+  font-style: normal; font-size: clamp(0.9rem, 2.2vh, 1.75rem); font-weight: 800; color: #fde047;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.cam-v41 .cam-demo {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(34, 211, 238, 0.16), rgba(15, 23, 42, 0.55) 70%);
+  border: 2px solid rgba(34, 211, 238, 0.35);
+  border-radius: 1rem;
+  overflow: hidden;
+  position: relative;
+}
+.cam-v41 .cam-demo-art { position: relative; height: 94%; aspect-ratio: 120 / 140; color: #fde047; filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.45)); animation: cgBob 1.2s ease-in-out infinite; }
+.cam-v41 .cam-demo-art .cg-pose-back { stroke: #fff; stroke-width: 13; }
+.cam-v41 .cam-demo-art .cg-pose-front { stroke: #fde047; stroke-width: 6; }
+.cam-v41 .cam-demo-art .cg-pose-front .cg-pose-mo { stroke: #fff; stroke-width: 5; stroke-dasharray: 10 8; animation: cgDash 1s linear infinite; }
+.cam-v41 .cam-demo-art[data-pose="armsUp"] { animation: cgBob 0.9s ease-in-out infinite; }
+.cam-v41 .cam-demo-art[data-pose="armsSide"] { animation: cgBob 1.05s ease-in-out infinite; }
+.cam-v41 .cam-demo-art[data-pose="bend"] { animation: cgSway 1.5s ease-in-out infinite; }
+.cam-v41 .cam-demo-card { display: flex; align-items: center; justify-content: center; gap: clamp(0.4rem, 2vw, 1.6rem); }
+.cam-v41 .cam-demo-card .cam-demo-emoji { font-size: clamp(2.4rem, 10vh, 7rem); line-height: 1; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35)); }
+.cam-v41 .cam-demo-card .cam-demo-arrow { font-size: clamp(1.6rem, 6vh, 4.2rem); animation: cgBounceUp 0.9s ease-in-out infinite; }
+.cam-v41 .cam-demo-card.sitstand .cam-demo-emoji:last-child { animation: cgBob 1.2s ease-in-out infinite; }
+.cam-v41 .cam-demo-card.march .cam-demo-emoji:first-child { animation: cgBob 0.7s ease-in-out infinite; }
+.cam-v41 .cam-demo-card.side .cam-demo-emoji:first-child { animation: cgSideL 1.2s ease-in-out infinite; }
+.cam-v41 .cam-demo-card.side .cam-demo-emoji:last-child { animation: cgSideR 1.2s ease-in-out infinite; }
+.cam-v41 .cam-demo-card.jump .cam-demo-emoji { animation: cgJump 1s ease-in-out infinite; }
+@keyframes cgSideL { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-22%); } }
+@keyframes cgSideR { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(22%); } }
+@keyframes cgJump { 0%, 100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-26%) scale(1.08); } 70% { transform: translateY(0) scale(0.96); } }
+.cam-v41 .cam-demo-clap { display: flex; align-items: center; justify-content: center; gap: 0.4rem; height: 88%; }
+.cam-v41 .cam-demo-clap .cdc-hand { height: 72%; aspect-ratio: 100 / 124; color: #fde047; display: block; }
+.cam-v41 .cam-demo-clap .cdc-hand.l { animation: cgClapL 0.6s ease-in-out infinite; }
+.cam-v41 .cam-demo-clap .cdc-hand.r { animation: cgClapR 0.6s ease-in-out infinite; }
+.cam-v41 .cam-demo-clap .cdc-clap { font-size: clamp(2rem, 7vh, 4.6rem); animation: cgPulse 0.6s ease-in-out infinite; }
+
+.cam-v41 .cam-score-row {
+  flex-shrink: 0;
+  display: flex; align-items: stretch; gap: 0.55rem;
+}
+.cam-v41 .cam-countbox {
+  flex: 1 1 auto;
+  display: flex; align-items: baseline; justify-content: center; gap: 0.3rem;
+  background: rgba(15, 23, 42, 0.72); border: 3px solid rgba(255, 255, 255, 0.35);
+  border-radius: 1rem; padding: 0 0.8rem 0.1rem;
+}
+.cam-v41 .cam-count { font-size: clamp(3.2rem, 13vh, 11rem); line-height: 1; font-weight: 900; color: #fff; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); font-family: "Arial Black", sans-serif; }
+.cam-v41 .cam-unit { font-size: clamp(1rem, 3.4vh, 2.6rem); font-weight: 900; color: #fde047; }
+.cam-v41 .cam-timebox {
+  flex: 0 0 auto; min-width: clamp(5rem, 13vw, 12rem);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem;
+  background: rgba(15, 23, 42, 0.72); border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 1rem; padding: 0.2rem 0.6rem;
+}
+.cam-v41 .cam-time { font-size: clamp(1.1rem, 4vh, 3rem); font-weight: 900; color: #fff; }
+.cam-v41 .cam-timebox .cam-gauge { width: 100%; height: 0.6rem; background: rgba(255, 255, 255, 0.25); border-radius: 999px; overflow: hidden; }
+.cam-v41 .cam-timebox .cam-gauge i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #22c55e, #fde047); border-radius: 999px; transition: width 0.12s linear; }
+
+/* 실시간 일치율 게이지 */
+.cam-v41 .cam-match {
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 1rem;
+  padding: 0.25rem 0.7rem 0.3rem;
+}
+.cam-v41 .cam-match-head { display: flex; align-items: baseline; gap: 0.5rem; font-weight: 900; font-size: clamp(0.9rem, 2.1vh, 1.55rem); color: #e2e8f0; }
+.cam-v41 .cam-match-head b { font-size: clamp(1.35rem, 4vh, 2.9rem); color: #67e8f9; font-family: "Arial Black", sans-serif; }
+.cam-v41 .cam-match-goal { margin-left: auto; color: #fde047; font-size: clamp(0.82rem, 1.9vh, 1.3rem); }
+.cam-v41 .cam-match-bar { position: relative; height: clamp(0.6rem, 1.7vh, 1.15rem); background: rgba(255, 255, 255, 0.18); border-radius: 999px; margin-top: 0.18rem; overflow: visible; }
+.cam-v41 .cam-match-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #22d3ee); border-radius: 999px; transition: width 0.14s linear; }
+.cam-v41 .cam-match-bar em { position: absolute; top: -3px; bottom: -3px; width: 3px; background: #fde047; border-radius: 2px; left: 80%; box-shadow: 0 0 8px rgba(253, 224, 71, 0.9); }
+.cam-v41 .cam-match-txt { margin-top: 0.12rem; font-size: clamp(0.78rem, 1.8vh, 1.2rem); font-weight: 800; color: #cbd5e1; }
+.cam-v41 .cam-match.is-hit { border-color: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35), 0 0 26px rgba(34, 197, 94, 0.55); animation: v41MatchFlash 0.7s ease-out; }
+.cam-v41 .cam-match.is-hit .cam-match-bar i { background: linear-gradient(90deg, #22c55e, #86efac); }
+.cam-v41 .cam-match.is-hit .cam-match-head b { color: #4ade80; }
+.cam-v41 .cam-match.is-hit .cam-match-txt { color: #86efac; }
+@keyframes v41MatchFlash {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.9), 0 0 0 rgba(34, 197, 94, 0.0); }
+  35% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0.35), 0 0 36px rgba(34, 197, 94, 0.85); }
+  100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35), 0 0 26px rgba(34, 197, 94, 0.55); }
+}
+
+.cam-v41 .cam-status-row { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.cam-v41 .cam-engine-badge { font-size: clamp(0.72rem, 1.7vh, 1.05rem); padding: 0.1rem 0.65rem; }
+.cam-v41 .cam-state-badge { font-size: clamp(0.78rem, 1.9vh, 1.15rem); padding: 0.08rem 0.7rem; }
+.cam-v41 .cam-status-row .cam-acc-badge {
+  position: static; transform: none; margin-left: auto;
+  font-size: clamp(0.72rem, 1.7vh, 1rem); padding: 0.08rem 0.65rem;
+  background: rgba(8, 47, 73, 0.9); color: #a5f3fc; border: 1.5px solid rgba(34, 211, 238, 0.75);
+  border-radius: 999px; font-weight: 900; white-space: nowrap;
+}
+
+/* ============================================================
+   2) 시작 전 🪷 자세 맞추기 — 실루엣 가이드
+   ============================================================ */
+.cam-prep {
+  position: absolute; inset: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 15, 32, 0.58);
+  padding: 0.3rem;
+}
+.cam-prep.hidden { display: none !important; }
+.cam-prep-box {
+  width: 96%; max-height: 98%;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.18rem;
+  padding: 0.3rem 0.45rem 0.4rem;
+  background: rgba(15, 23, 42, 0.78);
+  border: 3px dashed rgba(251, 191, 36, 0.9);
+  border-radius: 1rem;
+  color: #fff;
+}
+.cam-prep.is-ready .cam-prep-box { border-color: #22c55e; border-style: solid; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.3), 0 0 40px rgba(34, 197, 94, 0.6); }
+.cam-prep-silo { height: clamp(120px, 34vh, 340px); aspect-ratio: 220 / 420; color: #e2e8f0; display: flex; align-items: center; justify-content: center; }
+.prep-svg { width: 100%; height: 100%; overflow: visible; }
+.prep-sil { color: #e2e8f0; stroke: currentColor; stroke-dasharray: 10 8; opacity: 0.9; animation: prepDash 6s linear infinite; }
+@keyframes prepDash { to { stroke-dashoffset: -180; } }
+.prep-targets .prep-target { fill: rgba(251, 191, 36, 0.12); stroke: #fbbf24; stroke-width: 3.5; stroke-dasharray: 6 6; animation: prepPulse 1.1s ease-in-out infinite; }
+.prep-targets .prep-target:nth-child(2), .prep-targets .prep-target:nth-child(3) { animation-delay: 0.15s; }
+.prep-targets .prep-target:nth-child(4), .prep-targets .prep-target:nth-child(5) { animation-delay: 0.3s; }
+@keyframes prepPulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.prep-ticons text { opacity: 0.92; }
+.cam-prep.is-ready .prep-sil { color: #22c55e; stroke: #22c55e; stroke-dasharray: none; filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.9)); }
+.cam-prep.is-ready .prep-target { stroke: #22c55e; fill: rgba(34, 197, 94, 0.22); }
+.cam-prep-title { font-size: clamp(1.05rem, 2.8vh, 2rem); font-weight: 900; color: #fde047; }
+.cam-prep.is-ready .cam-prep-title { color: #86efac; }
+.cam-prep-desc { font-size: clamp(0.82rem, 2vh, 1.35rem); font-weight: 800; color: #e2e8f0; line-height: 1.3; word-break: keep-all; }
+.cam-prep-desc b { color: #fde047; }
+.cam-prep-checks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.22rem; }
+.prep-check {
+  font-size: clamp(0.68rem, 1.6vh, 1rem); font-weight: 900; color: #94a3b8;
+  background: rgba(255, 255, 255, 0.08); border: 1.5px solid rgba(148, 163, 184, 0.5);
+  border-radius: 999px; padding: 0.05rem 0.45rem; transition: all 0.15s ease;
+}
+.prep-check.on { color: #052e16; background: #4ade80; border-color: #86efac; box-shadow: 0 0 10px rgba(74, 222, 128, 0.7); }
+.cam-prep-state { font-size: clamp(0.76rem, 1.8vh, 1.15rem); font-weight: 800; color: #fde68a; min-height: 1.2em; word-break: keep-all; }
+.cam-prep-state b { color: #fff; }
+.cam-prep.is-ready .cam-prep-state { color: #86efac; }
+.cam-prep-skip {
+  margin-top: 0.1rem; border: 0; cursor: pointer;
+  font-size: clamp(0.85rem, 2vh, 1.3rem); font-weight: 900;
+  background: #f59e0b; color: #1e293b; border-radius: 999px; padding: 0.25rem 1rem;
+  box-shadow: 0 3px 0 #b45309;
+}
+.cam-prep-skip:active { transform: translateY(2px); box-shadow: none; }
+
+/* ============================================================
+   3) 카메라 세로 화면 위 목표 아이콘 타깃 (얼굴·어깨·손바닥)
+   ============================================================ */
+.cg-targets { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.cg-tg { position: absolute; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 0.05em; color: #fde047; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5)); }
+.cg-tg-ico {
+  display: flex; align-items: center; justify-content: center;
+  width: clamp(34px, calc(var(--sh, 500px) * 0.115), 110px); height: clamp(34px, calc(var(--sh, 500px) * 0.115), 110px);
+  font-size: clamp(1.4rem, calc(var(--sh, 500px) * 0.08), 3.4rem); line-height: 1;
+  background: rgba(15, 23, 42, 0.62); border: 3px dashed #fbbf24; border-radius: 50%;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+  animation: cgTgPulse 1.05s ease-in-out infinite;
+}
+.cg-tg-ico svg { width: 68%; height: 68%; }
+.cg-tg-lab {
+  font-size: clamp(0.62rem, calc(var(--sh, 500px) * 0.03), 1.15rem); font-weight: 900; color: #fff;
+  background: rgba(15, 23, 42, 0.78); border-radius: 999px; padding: 0.05em 0.55em; white-space: nowrap;
+}
+.cg-tg-arrow { font-size: clamp(1rem, calc(var(--sh, 500px) * 0.07), 2.8rem); font-weight: 900; color: #fff; line-height: 1; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); }
+.cg-tg-arrow:empty { display: none; }
+@keyframes cgTgPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.cg-targets.is-hit .cg-tg-ico { border-color: #22c55e; border-style: solid; background: rgba(22, 163, 74, 0.55); box-shadow: 0 0 22px rgba(34, 197, 94, 0.9); }
+.cg-targets.is-hit .cg-tg-lab { background: #15803d; }
+
+/* 동작별 목표 위치 */
+.cg-targets[data-key="armsUp"] .t-palmL { display: flex; left: 12%; top: 13%; animation: cgTgUp 0.9s ease-in-out infinite; }
+.cg-targets[data-key="armsUp"] .t-palmR { display: flex; right: 12%; top: 13%; animation: cgTgUp 0.9s ease-in-out infinite 0.15s; }
+.cg-targets[data-key="armsUp"] .t-palmL .cg-tg-arrow::before,
+.cg-targets[data-key="armsUp"] .t-palmR .cg-tg-arrow::before { content: '↑'; }
+.cg-targets[data-key="armsSide"] .t-palmL { display: flex; left: 1%; top: 40%; animation: cgTgLeft 0.9s ease-in-out infinite; }
+.cg-targets[data-key="armsSide"] .t-palmR { display: flex; right: 1%; top: 40%; animation: cgTgRight 0.9s ease-in-out infinite; }
+.cg-targets[data-key="armsSide"] .t-palmL .cg-tg-arrow::before { content: '←'; }
+.cg-targets[data-key="armsSide"] .t-palmR .cg-tg-arrow::before { content: '→'; }
+.cg-targets[data-key="armsSide"] .t-shL { display: flex; left: 16%; top: 18%; }
+.cg-targets[data-key="armsSide"] .t-shR { display: flex; right: 16%; top: 18%; }
+.cg-targets[data-key="headTurn"] .t-face { display: flex; left: 50%; top: 14%; transform: translateX(-50%); animation: cgTgSway 1.3s ease-in-out infinite; }
+.cg-targets[data-key="headTurn"] .t-face .cg-tg-arrow::before { content: '↔'; }
+.cg-targets[data-key="shoulderRoll"] .t-shL { display: flex; left: 12%; top: 28%; animation: cgTgRollL 1.1s ease-in-out infinite; }
+.cg-targets[data-key="shoulderRoll"] .t-shR { display: flex; right: 12%; top: 28%; animation: cgTgRollR 1.1s ease-in-out infinite; }
+.cg-targets[data-key="shoulderRoll"] .t-shL .cg-tg-arrow::before { content: '↻'; }
+.cg-targets[data-key="shoulderRoll"] .t-shR .cg-tg-arrow::before { content: '↺'; }
+.cg-targets[data-key="bend"] .t-face { display: flex; left: 50%; top: 60%; transform: translateX(-50%); animation: cgTgDown 1s ease-in-out infinite; }
+.cg-targets[data-key="bend"] .t-face .cg-tg-arrow::before { content: '⬇'; }
+.cg-targets[data-key="legRaise"] .t-leg { display: flex; left: 22%; top: 48%; animation: cgTgUp 0.9s ease-in-out infinite; }
+.cg-targets[data-key="legRaise"] .t-leg .cg-tg-arrow::before { content: '↑'; }
+.cg-targets[data-key="ankleRoll"] .t-foot { display: flex; left: 50%; top: 76%; transform: translateX(-50%); animation: cgTgSway 1s ease-in-out infinite; }
+.cg-targets[data-key="breathe"] .t-face { display: flex; left: 50%; top: 15%; transform: translateX(-50%); }
+.cg-targets[data-key="breathe"] .t-face .cg-tg-ico { animation: cgBreath 2.4s ease-in-out infinite; }
+.cg-targets[data-key="clap"] .t-palmL { display: flex; left: 8%; top: 34%; animation: cgClapL 0.6s ease-in-out infinite; }
+.cg-targets[data-key="clap"] .t-palmR { display: flex; right: 8%; top: 34%; animation: cgClapR 0.6s ease-in-out infinite; }
+.cg-targets[data-key="clap"] .t-palmL .cg-tg-arrow::before { content: '→'; }
+.cg-targets[data-key="clap"] .t-palmR .cg-tg-arrow::before { content: '←'; }
+.cg-targets[data-key="rhythm"] .t-shL { display: flex; left: 8%; top: 24%; animation: cgTgUp 0.8s ease-in-out infinite; }
+.cg-targets[data-key="rhythm"] .t-shR { display: flex; right: 8%; top: 24%; animation: cgTgUp 0.8s ease-in-out infinite 0.2s; }
+.cg-targets[data-key="rhythm"] .t-palmL { display: flex; left: 6%; top: 46%; animation: cgTgUp 0.8s ease-in-out infinite 0.1s; }
+.cg-targets[data-key="rhythm"] .t-palmR { display: flex; right: 6%; top: 46%; animation: cgTgUp 0.8s ease-in-out infinite 0.3s; }
+@keyframes cgTgUp { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10%); } }
+@keyframes cgTgDown { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(10%); } }
+@keyframes cgTgLeft { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-12%); } }
+@keyframes cgTgRight { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(12%); } }
+@keyframes cgTgSway { 0%, 100% { transform: translateX(-50%) rotate(-4deg); } 50% { transform: translateX(-50%) rotate(4deg); } }
+@keyframes cgTgRollL { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes cgTgRollR { 0%, 100% { transform: rotate(8deg); } 50% { transform: rotate(-8deg); } }
+
+/* ============================================================
+   4) 폰 가로(844×390) 등 낮은 화면 — 좌우 2분할 유지 + 컴팩트
+   ============================================================ */
+@media (max-height: 480px) {
+  .cam-v41 { padding: 0.25rem 0.4rem 0.4rem; gap: 0.25rem; }
+  .cam-v41 .cam-hint { font-size: 0.82rem; padding: 0.1rem 0.5rem; }
+  .cam-v41 .cam-stage { grid-template-columns: minmax(0, 43%) minmax(0, 1fr); gap: 0.3rem; padding: 0.22rem; border-radius: 0.7rem; }
+  .cam-v41 .cam-camcol { height: 100%; width: 100%; aspect-ratio: auto; justify-self: stretch; border-radius: 0.6rem; border-width: 2px; }
+  .cam-v41 .cam-camcol .cam-banner { top: 0.2rem; padding: 0.06rem 0.35rem; border-width: 2px; max-width: 92%; }
+  .cam-v41 .cam-camcol .cam-banner-txt b { font-size: 0.68rem; }
+  .cam-v41 .cam-camcol .cam-banner-ico { font-size: 0.8rem; }
+  .cam-v41 .cam-camcol .cam-msg { font-size: 0.7rem; bottom: 0.2rem; padding: 0.1rem 0.4rem; }
+  .cam-v41 .cam-camcol .cam-countdown { font-size: 4.4rem; }
+  .cam-v41 .cam-infocol { gap: 0.14rem; padding: 0; justify-content: space-between; }
+  .cam-v41 .cam-display-bar { gap: 0.14rem; }
+  .cam-v41 .cam-disp-btn { font-size: 0.6rem; padding: 0.06rem 0.32rem; border-width: 1.5px; box-shadow: 0 1px 0 rgba(0,0,0,0.15); }
+  .cam-v41 .cam-act { padding: 0.05rem 0.35rem; border-radius: 0.55rem; gap: 0.25rem; border-width: 1.5px; }
+  .cam-v41 .cam-act-ico { font-size: 1.05rem; }
+  .cam-v41 .cam-act-txt b { font-size: 0.92rem; }
+  .cam-v41 .cam-act-txt em { font-size: 0.62rem; }
+  .cam-v41 .cam-demo { display: flex; flex: 1 1 auto; max-height: 76px; min-height: 30px; border-width: 1px; border-radius: 0.5rem; }
+  .cam-v41 .cam-demo-card .cam-demo-emoji { font-size: 1.5rem; }
+  .cam-v41 .cam-demo-card .cam-demo-arrow { font-size: 1rem; }
+  .cam-v41 .cam-score-row { gap: 0.22rem; }
+  .cam-v41 .cam-countbox { padding: 0 0.35rem; border-width: 2px; border-radius: 0.55rem; }
+  .cam-v41 .cam-count { font-size: 2.05rem; }
+  .cam-v41 .cam-unit { font-size: 0.72rem; }
+  .cam-v41 .cam-timebox { min-width: 3.6rem; padding: 0.05rem 0.3rem; border-width: 1.5px; border-radius: 0.55rem; gap: 0.08rem; }
+  .cam-v41 .cam-time { font-size: 0.86rem; }
+  .cam-v41 .cam-timebox .cam-gauge { height: 0.3rem; }
+  .cam-v41 .cam-match { padding: 0.1rem 0.35rem 0.12rem; border-radius: 0.55rem; border-width: 1.5px; }
+  .cam-v41 .cam-match-head { font-size: 0.62rem; gap: 0.25rem; }
+  .cam-v41 .cam-match-head b { font-size: 0.95rem; }
+  .cam-v41 .cam-match-goal { font-size: 0.58rem; }
+  .cam-v41 .cam-match-bar { height: 0.34rem; margin-top: 0.06rem; }
+  .cam-v41 .cam-match-txt { font-size: 0.58rem; margin-top: 0.04rem; }
+  .cam-v41 .cam-status-row { gap: 0.15rem; }
+  .cam-v41 .cam-engine-badge { font-size: 0.55rem; padding: 0.03rem 0.32rem; border-width: 1px; }
+  .cam-v41 .cam-state-badge { font-size: 0.58rem; padding: 0.02rem 0.35rem; }
+  .cam-v41 .cam-status-row .cam-acc-badge { font-size: 0.55rem; padding: 0.02rem 0.32rem; border-width: 1px; }
+  .cam-v41 .cam-bar { gap: 0.25rem; }
+  .cam-v41 .cam-bar .big-pad { min-height: 2.3rem; font-size: 1.05rem; }
+  .cam-v41 .cam-device-sel { min-height: 2.3rem; font-size: 0.72rem; }
+  .cam-prep-box { gap: 0.08rem; padding: 0.15rem 0.3rem 0.2rem; }
+  .cam-prep-silo { height: 96px; }
+  .cam-prep-title { font-size: 0.86rem; }
+  .cam-prep-desc { font-size: 0.66rem; }
+  .prep-check { font-size: 0.55rem; padding: 0.02rem 0.3rem; }
+  .cam-prep-state { font-size: 0.62rem; }
+  .cam-prep-skip { font-size: 0.7rem; padding: 0.12rem 0.6rem; }
+  .cg-tg-ico { width: 28px; height: 28px; font-size: 1rem; border-width: 2px; }
+  .cg-tg-lab { font-size: 0.5rem; }
+  .cg-tg-arrow { font-size: 0.9rem; }
+}
+
+/* ============================================================
+   5) 마음온 백화점 — 에어패스 제품 · 나라장터 조달가 · 📞 문의하기
+   ============================================================ */
+.shop-chip.airpass-chip { border-color: #0e7490; color: #0e7490; background: #ecfeff; font-weight: 900; }
+.shop-chip.airpass-chip.active { background: #0e7490; border-color: #0e7490; color: #fff; }
+.shop-chip.health-chip { border-color: #15803d; color: #15803d; background: #f0fdf4; font-weight: 900; }
+.shop-chip.health-chip.active { background: #15803d; border-color: #15803d; color: #fff; }
+.shop-airpass-note {
+  font-size: 0.86rem; font-weight: 800; color: #0f172a; line-height: 1.35;
+  background: linear-gradient(90deg, #ecfeff, #f0fdf4); border: 2px solid #67e8f9;
+  border-radius: 0.7rem; padding: 0.28rem 0.65rem; margin-bottom: 0.45rem;
+}
+.shop-airpass-note b { color: #0e7490; }
+
+.prod-card.airpass-card { border-color: #38bdf8; }
+.prod-card.airpass-card.inquiry { border-color: #fdba74; }
+.prod-card.airpass-card:hover { border-color: #0e7490; }
+.prod-card.airpass-card .prod-cat { color: #0e7490; font-weight: 900; }
+.prod-card.airpass-card .prod-img { background: #f8fafc; }
+.prod-card.airpass-card .prod-img img { object-fit: contain; padding: 0.2rem; }
+.prod-badge.g2b { background: #0e7490; }
+.prod-badge.inquiry { background: #ea580c; }
+.prod-price .prod-sale.airpass-price { color: #0e7490; }
+.prod-price .prod-price-note { font-size: 0.68rem; font-weight: 900; color: #0e7490; margin-left: 0.3rem; }
+.prod-price .prod-sale.inquiry-txt { color: #ea580c; font-size: 1rem; }
+.prod-card.airpass-card .prod-p { color: #0e7490; font-weight: 800; }
+.prod-card.airpass-card.inquiry .prod-p { color: #c2410c; }
+.prod-card.airpass-card .prod-go { background: #0e7490; }
+.prod-card.airpass-card.inquiry .prod-go { background: #ea580c; }
+
+.air-price-box { border-radius: 0.9rem; padding: 0.4rem 0.7rem; margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.12rem; }
+.air-price-box.g2b { background: linear-gradient(135deg, #ecfeff, #f0fdfa); border: 2px solid #0e7490; }
+.air-price-box.inquiry { background: linear-gradient(135deg, #fff7ed, #fffbeb); border: 2px solid #ea580c; }
+.apb-badge { align-self: flex-start; font-size: 0.82rem; font-weight: 900; color: #fff; background: #0e7490; border-radius: 999px; padding: 0.05rem 0.65rem; }
+.air-price-box.inquiry .apb-badge { background: #ea580c; }
+.apb-price { font-size: clamp(1.5rem, 4vh, 2.6rem); font-weight: 900; color: #0e7490; font-family: "Arial Black", "Malgun Gothic", sans-serif; letter-spacing: -1px; }
+.apb-price.inquiry { color: #c2410c; font-size: clamp(1.2rem, 3vh, 2rem); }
+.apb-meta { font-size: 0.86rem; font-weight: 800; color: #334155; }
+.apb-meta b { color: #0f766e; }
+.apb-src { font-size: 0.74rem; font-weight: 700; color: #64748b; }
+
+.air-contact-box {
+  background: #fff; border: 3px solid #f59e0b; border-radius: 1rem; padding: 0.5rem 0.8rem 0.6rem;
+  display: flex; flex-direction: column; gap: 0.3rem;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.15);
+}
+.air-contact-box.inquiry { border-color: #ea580c; box-shadow: 0 4px 16px rgba(234, 88, 12, 0.2); }
+.acb-title { font-size: 1.2rem; font-weight: 900; color: #b45309; }
+.air-contact-box.inquiry .acb-title { color: #c2410c; }
+.acb-sub { font-size: 0.9rem; font-weight: 700; color: #475569; }
+.acb-sub b { color: #c2410c; }
+.acb-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.4rem; }
+.acb-item {
+  display: flex; align-items: center; gap: 0.45rem; text-decoration: none;
+  background: #fffbeb; border: 2px solid #fde68a; border-radius: 0.8rem; padding: 0.3rem 0.6rem;
+  color: #1e293b; min-width: 0;
+}
+.acb-item.email { background: #eff6ff; border-color: #bfdbfe; }
+.acb-ico { font-size: 1.6rem; line-height: 1; }
+.acb-lab { font-size: 0.82rem; font-weight: 800; color: #64748b; white-space: nowrap; }
+.acb-val { font-size: clamp(1.15rem, 2.8vh, 1.8rem); font-weight: 900; color: #b45309; letter-spacing: -0.3px; word-break: break-all; }
+.acb-item.email .acb-val { color: #1d4ed8; }
+.acb-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.acb-actions .shop-btn.order.air-inquiry-btn {
+  flex: 1 1 240px; width: auto; text-decoration: none; text-align: center; display: block;
+  background: linear-gradient(135deg, #f97316, #ea580c); border-color: #c2410c; box-shadow: 0 4px 0 #9a3412;
+  font-size: clamp(1.1rem, 2.5vh, 1.5rem);
+}
+.acb-actions .shop-btn.primary.air-mail-btn {
+  flex: 1 1 200px; text-decoration: none; text-align: center; display: block;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #1e40af; color: #fff;
+  font-size: clamp(1rem, 2.2vh, 1.3rem); padding: 0.4rem 1rem;
+}
+.acb-empty { font-size: 0.9rem; font-weight: 800; color: #b91c1c; }
+
+.air-feat-box { background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 0.9rem; padding: 0.4rem 0.7rem; margin-top: 0.4rem; }
+.afb-title { font-size: 1rem; font-weight: 900; color: #0e7490; margin-bottom: 0.15rem; }
+.air-feat-list { margin: 0; padding-left: 1.2rem; font-size: 0.92rem; font-weight: 700; color: #334155; line-height: 1.5; }
+.air-detail-gallery { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.4rem; }
+.air-detail-img { width: 100%; max-width: 980px; height: auto; border-radius: 0.8rem; border: 2px solid #e2e8f0; display: block; margin: 0 auto; }
+.shop-biz-footer .biz-line.contact { color: #7c2d12; font-weight: 800; }
+.shop-biz-footer .biz-line.contact b { color: #b45309; }
+.biz-contact-link { color: #1d4ed8; font-weight: 800; text-decoration: none; }
+
+/* 관리자 문의 연락처 미리보기 */
+.biz-preview .air-contact-box { box-shadow: none; }
+#contactMsg, #bizMsg { font-weight: 900; }
