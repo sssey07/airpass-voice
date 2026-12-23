@@ -1,0 +1,20 @@
+{
+  "name": "시니어테이블 가족 테스트",
+  "short_name": "가족 테스트",
+  "description": "할머니비서 가족 앱 테스트 페이지 — 어르신 화면(5단계 흐름)과 가족 앱 화면을 함께 체험합니다. (샘플 데이터 · 기기 안 시뮬레이션)",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6eedd",
+  "theme_color": "#3d5a45",
+  "categories": ["lifestyle", "health", "communication"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

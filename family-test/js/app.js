@@ -1,0 +1,1505 @@
+/* ==========================================================================
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.0
+   공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
+
+   흐름
+     1단계  어르신 첫 선택 화면 — [할머니비서와 대화하기] / [등록된 가족에게 말로 전하기]
+     2단계  전용 음성 입력 — SpeechRecognition 실시간 글자 변환 + MediaRecorder 녹음 (미지원·거절 시 텍스트 폴백)
+     3단계  수신 가족 선택 — 다중 선택 + [모두에게] 토글 + [확인하고 보내기]
+     완료   전송 완료 화면 + 읽음("딸이 확인했어요") + 큰 글씨 답장 카드 · [읽어 주기]
+     4단계  가족 앱 — 안부 타임라인(글+녹음 재생), 푸시 배너/알림, 답장, 오늘 건강, 약·일정
+
+   저장: localStorage (+ 탭 간 BroadcastChannel / storage 동기화)
+   외부 서버 없음: 모든 데이터는 가상의 샘플이며 기기 안에서만 동작합니다.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var LS_KEY = 'senior-family-test-v1';
+  var CH_NAME = 'senior-family-test';
+  var TAB_ID = Math.random().toString(36).slice(2, 10);
+  var CHAT_URL = 'https://sssey07.github.io/airpass-voice/';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  var data = null;
+  var bc = null;
+  var state = { view: 'both', tab: 'chat', unread: 0, native: false, elderStep: 'home', selected: [] };
+  var pending = { text: '', audio: null, durMs: 0 };
+  var voice = {
+    phase: 'idle', gen: 0, rec: null, mr: null, stream: null, chunks: [],
+    timer: null, maxTimer: null, t0: 0, durMs: 0, blob: null, audioUrl: null
+  };
+  var lastSentId = null;
+  var editDraft = null;
+  var pushTimer = null;
+  var sToastTimer = null;
+  var readTimer = null;
+  var chatLoadTimer = null;
+
+  /* ------------------------------------------------------------------ 유틸 */
+  function uid(prefix) { return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function fmtTime(ts) {
+    var d = new Date(ts), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+    var ap = h < 12 ? '오전' : '오후', hh = h % 12; if (hh === 0) hh = 12;
+    return ap + ' ' + hh + ':' + m;
+  }
+  function fmtClockShort(ts) {
+    var d = new Date(ts), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + m;
+  }
+  function fmtDateLong(d) { return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WD[d.getDay()] + '요일'; }
+  function hmToKorean(hm) {
+    var p = String(hm || '09:00').split(':');
+    var H = parseInt(p[0], 10) || 0, M = String(parseInt(p[1], 10) || 0).padStart(2, '0');
+    var ap = H < 12 ? '오전' : '오후', h = H % 12; if (h === 0) h = 12;
+    return ap + ' ' + h + ':' + M;
+  }
+  function fmtHospDate(dateStr) {
+    var p = String(dateStr || '2026-12-26').split('-');
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10), d = parseInt(p[2], 10);
+    var dt = new Date(y, m - 1, d);
+    return m + '월 ' + d + '일 (' + WD[dt.getDay()] + ')';
+  }
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.round((ms || 0) / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function sortKey(item) { return item.date ? (item.date + ' ' + (item.time || '00:00')) : ('0000-00-00 ' + (item.time || '00:00')); }
+  function byWhen(a, b) { return sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0; }
+  function josa(rel, withBatchim, withoutBatchim) {
+    var s = String(rel || '가족'), ch = s.charCodeAt(s.length - 1);
+    if (ch < 0xAC00 || ch > 0xD7A3) return withoutBatchim;
+    return ((ch - 0xAC00) % 28) > 0 ? withBatchim : withoutBatchim;
+  }
+  function isMobile() { return window.innerWidth < 900; }
+
+  /* ------------------------------------------------------------- 데이터 시드 */
+  function seedData() {
+    var now = Date.now();
+    return {
+      families: [
+        { id: 'fam-daughter', rel: '딸', name: '김지민' },
+        { id: 'fam-son', rel: '아들', name: '김철수' },
+        { id: 'fam-dil', rel: '며느리', name: '박영희' }
+      ],
+      messages: [
+        { id: 'msg-seed-1', from: 'elder', text: '아침 약 잘 먹었어', at: now - 52 * 60000, targets: ['fam-daughter', 'fam-son', 'fam-dil'], audio: null, durMs: 0, readBy: ['fam-daughter', 'fam-son'] },
+        { id: 'msg-seed-2', from: 'family', authorId: 'fam-daughter', text: '네 어머니, 오늘 날씨가 춥대요. 따뜻하게 입으세요.', at: now - 44 * 60000 },
+        { id: 'msg-seed-3', from: 'elder', text: '어제 보내준 국은 아주 맛있었어', at: now - 16 * 60000, targets: ['fam-daughter'], audio: null, durMs: 0, readBy: ['fam-daughter'] }
+      ],
+      meds: [
+        { id: 'med-seed-1', title: '아침 혈압약', time: '08:00', detail: '식사 후 한 알', active: true, done: true },
+        { id: 'med-seed-2', title: '점심 당뇨약', time: '12:30', detail: '식사 전 한 알', active: true, done: false },
+        { id: 'med-seed-3', title: '저녁 혈압약', time: '19:00', detail: '식사 후 한 알', active: true, done: false }
+      ],
+      hospitals: [
+        { id: 'hosp-seed-1', title: '정형외과 정기검진', date: '2026-12-26', time: '10:30', detail: '김포우리병원 2층', active: true },
+        { id: 'hosp-seed-2', title: '치과 스케일링', date: '2027-01-08', time: '14:00', detail: '연세미소치과', active: false }
+      ],
+      settings: { autoRead: false, viewerId: 'fam-daughter' }
+    };
+  }
+
+  function loadFromStorage() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.families) || !parsed.families.length) return false;
+      if (!Array.isArray(parsed.messages) || !Array.isArray(parsed.meds) || !Array.isArray(parsed.hospitals)) return false;
+      parsed.settings = parsed.settings || {};
+      if (typeof parsed.settings.autoRead !== 'boolean') parsed.settings.autoRead = false;
+      parsed.families.forEach(function (f) { if (!f.id) f.id = uid('fam'); });
+      if (!parsed.settings.viewerId || !parsed.families.some(function (f) { return f.id === parsed.settings.viewerId; })) {
+        parsed.settings.viewerId = parsed.families[0].id;
+      }
+      parsed.messages.forEach(function (m) {
+        if (!Array.isArray(m.targets)) m.targets = [];
+        if (!Array.isArray(m.readBy)) m.readBy = [];
+        if (m.from === 'elder' && m.audio) {
+          m.readBy = m.readBy.filter(function (id) { return parsed.families.some(function (f) { return f.id === id; }); });
+        }
+      });
+      data = parsed;
+      return true;
+    } catch (e) { return false; }
+  }
+  function persist() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); return true; }
+    catch (e) {
+      // 저장 공간이 부족하면 가장 오래된 녹음부터 비우고 다시 시도합니다.
+      for (var i = 0; i < data.messages.length; i++) {
+        if (data.messages[i].audio) {
+          data.messages[i].audio = null;
+          try { localStorage.setItem(LS_KEY, JSON.stringify(data)); return true; } catch (e2) { /* 계속 */ }
+        }
+      }
+      return false;
+    }
+  }
+  function loadOrSeed() {
+    if (!loadFromStorage()) { data = seedData(); persist(); }
+  }
+  function broadcast(payload) {
+    if (!bc) return;
+    try { payload.src = TAB_ID; bc.postMessage(payload); } catch (e) {}
+  }
+
+  /* ------------------------------------------------------------- 가족 조회 */
+  function getFamily(id) {
+    for (var i = 0; i < data.families.length; i++) if (data.families[i].id === id) return data.families[i];
+    return null;
+  }
+  function famLabel(f) {
+    if (!f) return '가족';
+    var rel = f.rel || '가족', name = f.name || '';
+    return name ? (rel + ' (' + name + ')') : rel;
+  }
+  function getViewer() {
+    var id = data.settings && data.settings.viewerId;
+    return getFamily(id) || data.families[0] || null;
+  }
+  function latestFamilyMessage() {
+    for (var i = data.messages.length - 1; i >= 0; i--) if (data.messages[i].from === 'family') return data.messages[i];
+    return null;
+  }
+  function findMsg(id) {
+    for (var i = 0; i < data.messages.length; i++) if (data.messages[i].id === id) return data.messages[i];
+    return null;
+  }
+
+  /* ==========================================================================
+     어르신 화면 렌더
+     ========================================================================== */
+  function fillReplyCard(which) {
+    var ids = which === 'sent'
+      ? { av: 'eReplyAvSent', label: 'eReplyLabelSent', text: 'eReplyTextSent', btn: 'eReadBtnSent', card: 'eReplyCardSent' }
+      : { av: 'eReplyAv', label: 'eReplyLabel', text: 'eReplyText', btn: 'eReadBtn', card: 'eReplyCard' };
+    var av = $('#' + ids.av), label = $('#' + ids.label), text = $('#' + ids.text), btn = $('#' + ids.btn), card = $('#' + ids.card);
+    if (!av || !label || !text || !btn) return;
+    var msg = latestFamilyMessage();
+    text.classList.remove('len-md', 'len-lg', 'len-xl', 'empty');
+    if (msg) {
+      var f = msg.authorId ? getFamily(msg.authorId) : null;
+      var ff = f || { rel: '가족', name: '' };
+      av.textContent = ff.rel || '가족';
+      label.innerHTML = esc(famLabel(ff)) + '의 답장 <em>' + esc(fmtTime(msg.at)) + '</em>';
+      var len = msg.text.length;
+      if (len > 64) text.classList.add('len-xl');
+      else if (len > 40) text.classList.add('len-lg');
+      else if (len > 22) text.classList.add('len-md');
+      text.textContent = msg.text;
+      btn.disabled = false;
+      var sp = btn.querySelector('span');
+      if (sp) sp.textContent = '읽어 주기';
+    } else {
+      av.textContent = '가족';
+      label.innerHTML = '가족의 답장';
+      text.classList.add('empty');
+      text.textContent = which === 'sent' ? '답장이 오면 여기에 크게 보여 드려요.' : '아직 답장이 없어요. 답장이 오면 여기에 크게 보여 드려요.';
+      btn.disabled = true;
+    }
+    card.classList.remove('reading');
+    text.scrollTop = 0;
+  }
+
+  function renderReplyCards() {
+    fillReplyCard('home');
+    fillReplyCard('sent');
+  }
+
+  function renderMini() {
+    var meds = data.meds.filter(function (m) { return m.active; }).sort(byWhen);
+    var med = null;
+    for (var i = 0; i < meds.length; i++) if (!meds[i].done) { med = meds[i]; break; }
+    if (!med && meds.length) med = meds[0];
+    $('#eMiniMed').textContent = med ? med.title : '표시할 약이 없어요';
+    $('#eMiniMedTime').textContent = med ? (hmToKorean(med.time) + (med.detail ? ' · ' + med.detail : '')) : '약·일정에서 추가해 주세요';
+    var hosps = data.hospitals.filter(function (h) { return h.active; }).sort(byWhen);
+    var h = hosps[0] || null;
+    $('#eMiniHosp').textContent = h ? h.title : '예정된 일정이 없어요';
+    $('#eMiniHospWhen').textContent = h ? (fmtHospDate(h.date) + ' ' + hmToKorean(h.time)) : '약·일정에서 추가해 주세요';
+  }
+
+  function renderElder() {
+    renderReplyCards();
+    renderMini();
+    var ar = $('#autoReadToggle');
+    if (ar) ar.checked = !!(data.settings && data.settings.autoRead);
+    if (state.elderStep === 'select') renderSelect();
+    if (state.elderStep === 'sent') renderSent();
+  }
+
+  /* ---------------------------------------------------------- 3단계 가족 선택 */
+  function renderSelect() {
+    $('#selPreviewText').textContent = pending.text || '';
+    var hasAudio = !!pending.audio;
+    $('#selAudioWrap').hidden = !hasAudio;
+    if (hasAudio) {
+      $('#selAudioLabel').textContent = '녹음 ' + fmtDur(pending.durMs);
+      var a = $('#selPreviewAudio');
+      if (a.getAttribute('src') !== pending.audio) a.src = pending.audio;
+    }
+    var ids = data.families.map(function (f) { return f.id; });
+    state.selected = state.selected.filter(function (id) { return ids.indexOf(id) >= 0; });
+    $('#familyList').innerHTML = data.families.map(function (f) {
+      var on = state.selected.indexOf(f.id) >= 0;
+      return '<button type="button" class="fam-item' + (on ? ' on' : '') + '" data-fam-id="' + esc(f.id) + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(famLabel(f)) + '">' +
+        '<span class="fam-check"><svg class="ic"><use href="#i-check"/></svg></span>' +
+        '<span class="fam-av">' + esc(f.rel || '가족') + '</span>' +
+        '<span class="fam-name"><strong>' + esc(famLabel(f)) + '</strong><small>' + (on ? '선택됨' : '눌러서 선택') + '</small></span>' +
+        '</button>';
+    }).join('');
+    var allOn = ids.length > 0 && ids.every(function (id) { return state.selected.indexOf(id) >= 0; });
+    var allBtn = $('#selAllBtn');
+    allBtn.classList.toggle('on', allOn);
+    allBtn.setAttribute('aria-pressed', allOn ? 'true' : 'false');
+    $('#selAllLabel').textContent = '모두에게';
+    $('#selConfirmBtn').disabled = state.selected.length === 0;
+  }
+
+  /* ------------------------------------------------------------ 전송 완료 화면 */
+  function renderSentRead(msg) {
+    var targets = msg.targets || [];
+    var readFams = [];
+    targets.forEach(function (id) {
+      if ((msg.readBy || []).indexOf(id) >= 0) {
+        var f = getFamily(id);
+        if (f) readFams.push(f);
+      }
+    });
+    var box = $('#sentRead'), main = $('#sentReadMain');
+    if (readFams.length) {
+      box.classList.add('any');
+      var rels = readFams.map(function (f) { return f.rel || '가족'; });
+      main.textContent = rels.join(', ') + josa(rels[rels.length - 1], '이', '가') + ' 확인했어요';
+    } else {
+      box.classList.remove('any');
+      main.textContent = '아직 확인 전이에요';
+    }
+    $('#sentReadChips').innerHTML = targets.map(function (id) {
+      var f = getFamily(id);
+      if (!f) return '';
+      var ok = (msg.readBy || []).indexOf(id) >= 0;
+      return '<span class="sr-chip' + (ok ? ' ok' : '') + '">' + esc(famLabel(f)) + (ok ? ' 확인했어요' : ' · 확인 전') + '</span>';
+    }).join('');
+  }
+
+  function renderSent() {
+    var msg = lastSentId ? findMsg(lastSentId) : null;
+    if (!msg) return;
+    var fams = (msg.targets || []).map(getFamily).filter(Boolean);
+    var who = fams.map(famLabel).join(', ');
+    $('#sentWho').textContent = (who ? who + '에게' : '가족에게') + ' 전해 드렸어요';
+    $('#sentText').textContent = msg.text;
+    var wrap = $('#sentAudioWrap');
+    if (msg.audio) {
+      wrap.hidden = false;
+      $('#sentAudioLabel').textContent = '녹음 ' + fmtDur(msg.durMs);
+      var a = $('#sentAudio');
+      if (a.getAttribute('src') !== msg.audio) a.src = msg.audio;
+    } else {
+      wrap.hidden = true;
+    }
+    renderSentRead(msg);
+  }
+
+  /* ------------------------------------------------------------- 단계 전환 */
+  function goStep(step) {
+    state.elderStep = step;
+    $('#app').dataset.step = step;
+    $$('.e-step').forEach(function (s) { s.classList.toggle('on', s.dataset.step === step); });
+    if (step === 'home') hideReplyAlert();
+    var active = $('.e-step.on');
+    if (active) active.scrollTop = 0;
+  }
+
+  /* ==========================================================================
+     가족 앱 렌더
+     ========================================================================== */
+  function bubbleHtml(m) {
+    if (m.from === 'elder') {
+      var targets = m.targets || [];
+      var viewer = getViewer();
+      var isAll = viewer && data.families.length > 0 && data.families.every(function (f) { return targets.indexOf(f.id) >= 0; });
+      var toHtml = '';
+      if (isAll) toHtml = '<span class="msg-to all">모두에게</span>';
+      else if (viewer) toHtml = '<span class="msg-to">' + esc(viewer.rel || '가족') + '에게</span>';
+      var audioHtml = '';
+      if (m.audio) {
+        audioHtml = '<div class="mb-audio">' +
+          '<button type="button" class="mb-play" data-audio-play="' + esc(m.id) + '" aria-label="녹음 재생"><svg class="ic"><use href="#i-play"/></svg></button>' +
+          '<div class="mb-audio-main"><span class="mb-audio-label">어머니 목소리 · ' + esc(fmtDur(m.durMs)) + '</span>' +
+          '<audio controls preload="metadata" data-audio="' + esc(m.id) + '" src="' + esc(m.audio) + '"></audio></div></div>';
+      }
+      return '<div class="msg elder" data-id="' + esc(m.id) + '">' +
+        '<div class="msg-meta"><span class="msg-av">어머니</span><span>' + fmtTime(m.at) + '</span>' + toHtml + '</div>' +
+        '<div class="msg-bubble"><div class="mb-text">' + esc(m.text) + '</div>' + audioHtml + '</div></div>';
+    }
+    var fa = m.authorId ? getFamily(m.authorId) : null;
+    var ff = fa || { rel: '가족', name: '' };
+    return '<div class="msg family" data-id="' + esc(m.id) + '">' +
+      '<div class="msg-meta"><span>' + fmtTime(m.at) + '</span><span>' + esc(famLabel(ff)) + '</span></div>' +
+      '<div class="msg-bubble">' + esc(m.text) + '</div></div>';
+  }
+
+  function renderTimeline() {
+    var viewer = getViewer();
+    if (!viewer) return;
+    var list = data.messages.filter(function (m) {
+      if (m.from === 'elder') return (m.targets || []).indexOf(viewer.id) >= 0;
+      return m.authorId === viewer.id;
+    });
+    var tl = $('#timeline');
+    if (!list.length) {
+      tl.innerHTML = '<div class="tl-empty">아직 도착한 안부가 없어요.<br>어르신이 말씀하시면 글이나 녹음이 여기로 바로 와요.</div>';
+    } else {
+      tl.innerHTML = list.map(bubbleHtml).join('');
+    }
+    tl.scrollTop = tl.scrollHeight;
+  }
+
+  function itemHtmlPhone(item, kind) {
+    var isMed = kind === 'med';
+    var when = isMed ? ('매일 ' + hmToKorean(item.time)) : (fmtHospDate(item.date) + ' ' + hmToKorean(item.time));
+    var sub = '<span class="it-when">' + esc(when) + '</span>' +
+      (item.detail ? '<span class="it-detail">' + esc(item.detail) + '</span>' : '');
+    var ic = isMed ? '<svg class="ic"><use href="#i-pill"/></svg>' : '<svg class="ic"><use href="#i-cal"/></svg>';
+    return '<li class="' + (item.active ? '' : 'off') + '" data-item-id="' + esc(item.id) + '">' +
+      '<span class="it-ic ' + kind + '">' + ic + '</span>' +
+      '<div class="it-main"><strong>' + esc(item.title) + '</strong>' + sub + '</div>' +
+      '<label class="sw lg" aria-label="어르신 화면에 표시"><input type="checkbox" data-kind="' + kind + '" data-id="' + esc(item.id) + '"' + (item.active ? ' checked' : '') + '><i></i></label>' +
+      '<button type="button" class="it-del" data-kind="' + kind + '" data-id="' + esc(item.id) + '" aria-label="삭제"><svg class="ic"><use href="#i-x"/></svg></button>' +
+      '</li>';
+  }
+
+  function renderPhoneMeds() {
+    var meds = data.meds.slice().sort(byWhen);
+    var hosps = data.hospitals.slice().sort(byWhen);
+    $('#medListPhone').innerHTML = meds.length
+      ? meds.map(function (m) { return itemHtmlPhone(m, 'med'); }).join('')
+      : '<li class="item-empty">등록된 약 알림이 없어요</li>';
+    $('#hospListPhone').innerHTML = hosps.length
+      ? hosps.map(function (h) { return itemHtmlPhone(h, 'hospital'); }).join('')
+      : '<li class="item-empty">등록된 병원 일정이 없어요</li>';
+  }
+
+  function renderViewerHeader() {
+    var v = getViewer();
+    if (!v) return;
+    $('#viewerAv').textContent = v.rel || '가족';
+    $('#viewerName').textContent = v.name || v.rel || '';
+  }
+
+  function renderBadges() {
+    var n = state.unread;
+    var bell = $('#bellBadge'), chat = $('#chatTabBadge');
+    [bell, chat].forEach(function (el) {
+      if (!el) return;
+      if (n > 0) { el.hidden = false; el.textContent = n > 9 ? '9+' : String(n); }
+      else { el.hidden = true; el.textContent = '0'; }
+    });
+  }
+
+  function renderAll() {
+    if (!data) return;
+    renderElder();
+    renderViewerHeader();
+    renderTimeline();
+    renderPhoneMeds();
+    renderBadges();
+  }
+
+  /* --------------------------------------------------------- 시계·날짜 표시 */
+  function updateClock() {
+    var now = Date.now(), d = new Date(now);
+    $('#eClockTime').textContent = fmtTime(now);
+    $('#eClockDate').textContent = fmtDateLong(d);
+    $('#pStatusTime').textContent = fmtClockShort(now);
+    $('#heroDate').textContent = fmtDateLong(d);
+    $('#healthDate').textContent = fmtDateLong(d);
+  }
+
+  /* --------------------------------------------------------------- 토스트 */
+  function toast(msg) {
+    var el = $('#sToast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(sToastTimer);
+    sToastTimer = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+  function pulse(el) {
+    if (!el) return;
+    el.classList.remove('pulse');
+    void el.offsetWidth;
+    el.classList.add('pulse');
+  }
+
+  /* ------------------------------------------------------------- TTS 읽어 주기 */
+  var ttsTimer = null;
+  function getNativeTts() {
+    try {
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FamilyTts) return window.Capacitor.Plugins.FamilyTts;
+    } catch (e) {}
+    return null;
+  }
+  function getNativeShell() {
+    try {
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FamilyShell) return window.Capacitor.Plugins.FamilyShell;
+    } catch (e) {}
+    return null;
+  }
+  function stopSpeakingAll() {
+    clearTimeout(ttsTimer);
+    ttsTimer = null;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    var nt = getNativeTts();
+    if (nt) { try { nt.stop(); } catch (e) {} }
+    $$('.e-reply.reading').forEach(function (c) {
+      c.classList.remove('reading');
+      var sp = c.querySelector('.e-read-btn span');
+      if (sp) sp.textContent = '읽어 주기';
+    });
+  }
+  function speakText(text, opts) {
+    opts = opts || {};
+    if (!text) return;
+    var finish = opts.onEnd || function () {};
+    clearTimeout(ttsTimer);
+    var done = false;
+    function end() { if (done) return; done = true; clearTimeout(ttsTimer); finish(); }
+    var safeMs = Math.min(15000, Math.max(2400, text.length * 170));
+    ttsTimer = setTimeout(end, safeMs);
+    var nt = getNativeTts();
+    try {
+      if (nt) {
+        Promise.resolve(nt.speak({ text: text, lang: 'ko-KR', rate: 0.92 })).catch(function () {});
+      } else if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
+        window.speechSynthesis.cancel();
+        var u = new window.SpeechSynthesisUtterance(text);
+        u.lang = 'ko-KR';
+        u.rate = 0.92;
+        u.pitch = 1.0;
+        var started = false;
+        u.onstart = function () { started = true; };
+        u.onend = end;
+        u.onerror = function () { if (started) end(); };
+        window.speechSynthesis.speak(u);
+      }
+    } catch (e) { /* 음성 미지원 환경은 타이머로만 표시 */ }
+  }
+  function announce(text) { speakText(text, {}); }
+
+  function speakReply(msg) {
+    if (!msg) return;
+    var cards = [$('#eReplyCard'), $('#eReplyCardSent')];
+    cards.forEach(function (c) {
+      if (!c) return;
+      c.classList.add('reading');
+      var sp = c.querySelector('.e-read-btn span');
+      if (sp) sp.textContent = '읽는 중…';
+    });
+    speakText(msg.text, {
+      onEnd: function () {
+        cards.forEach(function (c) {
+          if (!c) return;
+          c.classList.remove('reading');
+          var sp = c.querySelector('.e-read-btn span');
+          if (sp) sp.textContent = '읽어 주기';
+        });
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------- 인앱 푸시 */
+  function showPushToast(msg) {
+    var el = $('#pushToast');
+    $('#pushToastText').textContent = '어머니: ' + msg.text + (msg.audio ? ' · 녹음' : '');
+    $('#pushToastTime').textContent = '지금';
+    el.classList.add('show');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { el.classList.remove('show'); }, 9000);
+  }
+  function hidePushToast() {
+    clearTimeout(pushTimer);
+    $('#pushToast').classList.remove('show');
+  }
+  function tryNativeNotification(msg) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        var body = msg.text + (msg.audio ? ' (녹음 포함)' : '');
+        new Notification('어머니의 새 안부', { body: body, icon: 'icons/icon-192.png', tag: 'elder-' + msg.id });
+      }
+    } catch (e) { /* 일부 브라우저·웹뷰는 페이지 밖 알림을 막음 */ }
+  }
+  function updateNotifyBtn() {
+    var btn = $('#notifyBtn');
+    if (!btn) return;
+    var labelEl = btn.querySelector('span') || btn;
+    if (!('Notification' in window)) {
+      btn.disabled = true;
+      labelEl.textContent = '이 환경은 휴대폰 알림 미지원';
+      return;
+    }
+    var p = Notification.permission;
+    btn.disabled = false;
+    btn.classList.toggle('granted', p === 'granted');
+    if (p === 'granted') labelEl.textContent = '휴대폰 알림 켜짐';
+    else if (p === 'denied') labelEl.textContent = '브라우저 알림이 꺼져 있어요';
+    else labelEl.textContent = '휴대폰 알림 받기';
+  }
+  function requestNotifyPermission() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission !== 'default') { updateNotifyBtn(); return; }
+    try {
+      var res = Notification.requestPermission(function () { updateNotifyBtn(); });
+      if (res && typeof res.then === 'function') res.then(updateNotifyBtn, updateNotifyBtn);
+    } catch (e) { updateNotifyBtn(); }
+  }
+
+  /* ------------------------------------------------------------- 읽음 처리 */
+  function familyVisible() {
+    var v = state.view;
+    if (state.native) return v !== 'elder';
+    return v === 'family' || (v === 'both' && !isMobile());
+  }
+  function scheduleMarkRead(delay) {
+    clearTimeout(readTimer);
+    readTimer = setTimeout(markReadForViewer, delay == null ? 1200 : delay);
+  }
+  function markReadForViewer() {
+    if (!familyVisible() || state.tab !== 'chat') return;
+    var viewer = getViewer();
+    if (!viewer) return;
+    var changed = false;
+    data.messages.forEach(function (m) {
+      if (m.from !== 'elder') return;
+      if ((m.targets || []).indexOf(viewer.id) < 0) return;
+      m.readBy = m.readBy || [];
+      if (m.readBy.indexOf(viewer.id) < 0) { m.readBy.push(viewer.id); changed = true; }
+    });
+    if (changed) {
+      persist();
+      renderAll();
+      broadcast({ read: viewer.id });
+    }
+  }
+
+  /* ------------------------------------------------------ 새 안부·답장 도착 */
+  function onNewElderArrived(msg) {
+    showPushToast(msg);
+    tryNativeNotification(msg);
+    var viewer = getViewer();
+    var isForViewer = !!(viewer && (msg.targets || []).indexOf(viewer.id) >= 0);
+    var visibleNow = familyVisible() && state.tab === 'chat' && isForViewer;
+    if (visibleNow) {
+      scheduleMarkRead(1600);
+    } else {
+      state.unread += 1;
+      renderBadges();
+    }
+  }
+
+  var replyAlertMsgId = null;
+  function showReplyAlert(msg) {
+    replyAlertMsgId = msg.id;
+    var f = msg.authorId ? getFamily(msg.authorId) : null;
+    $('#eReplyAlertTitle').textContent = famLabel(f) + '의 답장이 왔어요';
+    $('#eReplyAlertText').textContent = msg.text;
+    $('#eReplyAlert').hidden = false;
+  }
+  function hideReplyAlert() {
+    replyAlertMsgId = null;
+    var el = $('#eReplyAlert');
+    if (el) el.hidden = true;
+  }
+  function onNewReplyArrived() {
+    var msg = latestFamilyMessage();
+    if (!msg) return;
+    pulse($('#eReplyCard'));
+    pulse($('#eReplyCardSent'));
+    var f = msg.authorId ? getFamily(msg.authorId) : null;
+    toast(famLabel(f) + '의 답장이 도착했어요');
+    if (data.settings && data.settings.autoRead) speakReply(msg);
+    // 전송 완료 화면은 큰 답장 카드를 함께 보여 주므로 배너를 띄우지 않습니다.
+    if (state.elderStep !== 'home' && state.elderStep !== 'sent') showReplyAlert(msg);
+  }
+
+  /* ---------------------------------------------------------- 메시지 주고받기 */
+  function doSend() {
+    if (!state.selected.length || !pending.text) return;
+    var msg = {
+      id: uid('msg'), from: 'elder', text: pending.text, at: Date.now(),
+      targets: state.selected.slice(), audio: pending.audio || null, durMs: pending.durMs || 0, readBy: []
+    };
+    data.messages.push(msg);
+    lastSentId = msg.id;
+    persist();
+    state.unread = 0;
+    renderAll();
+    goStep('sent');
+    renderSent();
+    announce('전송했습니다');
+    broadcast({ elder: msg.id });
+    onNewElderArrived(msg);
+  }
+
+  function sendReply(text) {
+    var t = String(text || '').trim();
+    if (!t) return false;
+    var viewer = getViewer();
+    if (!viewer) return false;
+    var m = { id: uid('msg'), from: 'family', authorId: viewer.id, text: t, at: Date.now() };
+    data.messages.push(m);
+    persist();
+    renderAll();
+    broadcast({ reply: m.id });
+    onNewReplyArrived();
+    return true;
+  }
+
+  /* ==========================================================================
+     음성 입력 (STT + MediaRecorder)
+     ========================================================================== */
+  function setVFallback(msg, focus) {
+    var el = $('#vFallback');
+    el.textContent = msg;
+    el.hidden = false;
+    if (focus) { try { $('#vText').focus(); } catch (e) {} }
+  }
+  function clearVFallback() { $('#vFallback').hidden = true; }
+
+  function updateSendBtn() { $('#vSendBtn').disabled = !(($('#vText').value || '').trim()); }
+
+  function updateVoiceUI() {
+    var p = voice.phase;
+    var live = (p === 'listening' || p === 'recording');
+    var btn = $('#vMicBtn');
+    btn.classList.toggle('on', live);
+    btn.setAttribute('aria-pressed', live ? 'true' : 'false');
+    $('#vMicLabel').textContent = live ? '듣고 있어요 · 멈추기' : '눌러서 말하기';
+    $('#vMicSub').textContent = live ? '말씀을 마치시면 다시 눌러 멈춰 주세요'
+      : (p === 'starting' ? '마이크를 준비하고 있어요…' : '마이크를 누르고 말씀하세요');
+    $('#vWave').hidden = !live;
+    $('#vLive').classList.toggle('listening', live);
+    var txt = ($('#vText').value || '').trim();
+    var liveText = $('#vLiveText');
+    if (live) liveText.textContent = txt ? ('“' + txt + '”') : '듣고 있어요… 말씀해 주세요';
+    else if (p === 'ready') liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
+    else liveText.textContent = txt ? ('“' + txt + '”') : '눌러서 말하기를 누르고 말씀하세요';
+
+    var row = $('#vRecRow'), dot = $('#vRecDot'), audio = $('#vRecAudio');
+    if (live || p === 'starting') {
+      row.hidden = false;
+      row.classList.add('recording');
+      dot.hidden = false;
+      $('#vRecLabel').textContent = p === 'starting' ? '마이크 준비 중…' : ('녹음 중 ' + fmtDur(Date.now() - voice.t0));
+      audio.hidden = true;
+    } else if (p === 'ready' && (voice.audioUrl || voice.blob)) {
+      row.hidden = false;
+      row.classList.remove('recording');
+      dot.hidden = true;
+      $('#vRecLabel').textContent = '녹음 완료 · ' + fmtDur(voice.durMs);
+      if (voice.audioUrl) {
+        audio.hidden = false;
+        if (audio.getAttribute('src') !== voice.audioUrl) audio.src = voice.audioUrl;
+      }
+    } else {
+      row.hidden = true;
+      row.classList.remove('recording');
+    }
+    updateSendBtn();
+  }
+
+  function releaseStream() {
+    if (voice.stream) {
+      try { voice.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      voice.stream = null;
+    }
+  }
+
+  function stopRecognition() {
+    if (voice.rec) {
+      try { voice.rec.onresult = null; voice.rec.onerror = null; voice.rec.onend = null; voice.rec.abort(); } catch (e) {}
+      voice.rec = null;
+    }
+  }
+
+  function startRecorder(stream) {
+    try {
+      var mime = '';
+      var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported) {
+        for (var i = 0; i < cands.length; i++) if (MediaRecorder.isTypeSupported(cands[i])) { mime = cands[i]; break; }
+      }
+      var mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      var gen = voice.gen;
+      voice.mr = mr;
+      voice.chunks = [];
+      mr.ondataavailable = function (e) { if (e.data && e.data.size > 0 && gen === voice.gen) voice.chunks.push(e.data); };
+      mr.onstop = function () {
+        clearInterval(voice.timer); clearTimeout(voice.maxTimer); voice.timer = null; voice.maxTimer = null;
+        if (gen !== voice.gen) { releaseStream(); return; }
+        var type = mr.mimeType || mime || 'audio/webm';
+        var blob = new Blob(voice.chunks, { type: type });
+        voice.blob = blob;
+        voice.durMs = Math.max(200, Date.now() - voice.t0);
+        releaseStream();
+        voice.mr = null;
+        if (blob.size > 0) {
+          var fr = new FileReader();
+          fr.onload = function () {
+            if (gen !== voice.gen) return;
+            voice.audioUrl = String(fr.result);
+            pending.audio = voice.audioUrl;
+            pending.durMs = voice.durMs;
+            if (state.elderStep === 'select') renderSelect();
+            if (state.elderStep === 'voice') updateVoiceUI();
+          };
+          fr.readAsDataURL(blob);
+        }
+        if (voice.phase === 'listening' || voice.phase === 'recording') voice.phase = 'ready';
+        if (state.elderStep === 'voice') updateVoiceUI();
+      };
+      mr.start();
+      return true;
+    } catch (e) { voice.mr = null; return false; }
+  }
+
+  function startSTT() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      setVFallback('이 기기에서는 음성 인식이 안 돼요. 말씀하신 뒤 버튼을 눌러 멈추고, 글자는 아래에 적어 주세요.', false);
+      return;
+    }
+    try {
+      var rec = new SR();
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      voice.rec = rec;
+      rec.onresult = function (ev) {
+        if (state.elderStep !== 'voice' || voice.rec !== rec) return;
+        var finalText = '', interim = '';
+        for (var i = 0; i < ev.results.length; i++) {
+          var r = ev.results[i];
+          if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+        }
+        var heard = (finalText || interim).trim();
+        if (heard) {
+          $('#vText').value = heard;
+          $('#vLiveText').textContent = '“' + heard + '”';
+          updateSendBtn();
+        }
+        if (finalText.trim()) {
+          $('#vText').value = finalText.trim();
+          stopVoice();
+        }
+      };
+      rec.onerror = function (ev) {
+        if (voice.rec !== rec) return;
+        var code = ev && ev.error;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setVFallback('마이크 권한이 없어요. 아래에 글로 적어 주세요.', true);
+        } else if (code === 'no-speech' || code === 'aborted') {
+          /* 무음 — 녹음은 계속 */
+        } else {
+          setVFallback('음성 인식이 잘 안 돼요. 말씀하신 뒤 버튼을 눌러 멈추고, 글자는 아래에 적어 주세요.', true);
+        }
+        voice.rec = null;
+      };
+      rec.onend = function () {
+        if (voice.rec === rec) voice.rec = null;
+        if (voice.phase === 'listening' && !voice.mr) {
+          voice.phase = 'ready';
+          if (state.elderStep === 'voice') updateVoiceUI();
+        }
+      };
+      rec.start();
+    } catch (e) {
+      setVFallback('음성 인식을 시작하지 못했어요. 아래에 글로 적어 주세요.', true);
+    }
+  }
+
+  function startVoice() {
+    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
+    voice.phase = 'starting';
+    voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.chunks = [];
+    pending.audio = null; pending.durMs = 0;
+    clearVFallback();
+    updateVoiceUI();
+
+    var canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    var canStt = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!canRec && !canStt) {
+      voice.phase = 'ready';
+      setVFallback('이 기기에서는 마이크를 쓸 수 없어요. 글로 적거나 빠른 예시를 눌러 주세요.', true);
+      updateVoiceUI();
+      return;
+    }
+    if (!canRec) {
+      voice.t0 = Date.now();
+      voice.phase = 'listening';
+      updateVoiceUI();
+      startSTT();
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (state.elderStep !== 'voice') { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} return; }
+      voice.stream = stream;
+      if (!startRecorder(stream)) {
+        releaseStream();
+        if (canStt) { voice.t0 = Date.now(); voice.phase = 'listening'; updateVoiceUI(); startSTT(); }
+        else { voice.phase = 'ready'; setVFallback('녹음을 시작하지 못했어요. 글로 적어 주세요.', true); updateVoiceUI(); }
+        return;
+      }
+      voice.t0 = Date.now();
+      voice.phase = 'listening';
+      voice.timer = setInterval(function () {
+        if (voice.phase === 'listening' || voice.phase === 'recording') {
+          $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
+        }
+      }, 250);
+      voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
+      updateVoiceUI();
+      startSTT();
+    }).catch(function (err) {
+      voice.phase = 'ready';
+      var name = err && err.name;
+      var msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError')
+        ? '마이크 권한이 없어요. 글로 적거나 빠른 예시를 눌러 주세요.'
+        : (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+          ? '마이크를 찾지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.'
+          : '마이크를 시작하지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.';
+      setVFallback(msg, true);
+      updateVoiceUI();
+    });
+  }
+
+  function stopVoice() {
+    stopRecognition();
+    clearTimeout(voice.maxTimer);
+    if (voice.mr && voice.mr.state !== 'inactive') {
+      try { voice.mr.stop(); } catch (e) {}
+      return;
+    }
+    clearInterval(voice.timer);
+    releaseStream();
+    if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') {
+      voice.phase = 'ready';
+      if (state.elderStep === 'voice') updateVoiceUI();
+    }
+  }
+
+  function resetVoiceState() {
+    voice.gen += 1;
+    stopVoice();
+    clearInterval(voice.timer); clearTimeout(voice.maxTimer);
+    voice.timer = null; voice.maxTimer = null;
+    releaseStream();
+    voice.phase = 'idle'; voice.mr = null; voice.rec = null;
+    voice.chunks = []; voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.t0 = 0;
+    pending = { text: '', audio: null, durMs: 0 };
+    clearVFallback();
+    var t = $('#vText'); if (t) t.value = '';
+    var row = $('#vRecRow'); if (row) { row.hidden = true; row.classList.remove('recording'); }
+    var a = $('#vRecAudio');
+    if (a) { a.hidden = true; a.removeAttribute('src'); try { a.load(); } catch (e) {} }
+    updateVoiceUI();
+  }
+
+  function startNewTalk() {
+    resetVoiceState();
+    state.selected = [];
+    $('#selPreviewAudio') && $('#selPreviewAudio').removeAttribute('src');
+    $('#sentAudio') && $('#sentAudio').removeAttribute('src');
+    goStep('voice');
+    updateVoiceUI();
+    announce('보내실 말씀을 편하게 해 주세요');
+  }
+
+  /* ------------------------------------------------------------------ 탭·뷰 */
+  function switchTab(tab) {
+    state.tab = tab;
+    $$('[data-tab-btn]').forEach(function (b) { b.classList.toggle('on', b.dataset.tabBtn === tab); });
+    $$('[data-panel]').forEach(function (p) {
+      var on = p.dataset.panel === tab;
+      p.hidden = !on;
+      p.classList.toggle('on', on);
+    });
+    if (tab === 'chat') {
+      state.unread = 0;
+      renderBadges();
+      var tl = $('#timeline');
+      if (tl) tl.scrollTop = tl.scrollHeight;
+      scheduleMarkRead(600);
+    }
+  }
+
+  function defaultView() {
+    if (state.native) return 'family';
+    return isMobile() ? 'elder' : 'both';
+  }
+
+  function setView(v) {
+    if (!state.native && isMobile() && v === 'both') v = 'elder';
+    if (state.native) v = (v === 'elder') ? 'elder' : 'family';
+    state.view = v;
+    $('#app').dataset.view = v;
+    $$('[data-view-btn]').forEach(function (b) {
+      var on = b.dataset.viewBtn === v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('[data-native-btn]').forEach(function (b) {
+      var on = b.dataset.nativeBtn === v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    layoutStage();
+    if (familyVisible() && state.tab === 'chat') scheduleMarkRead(700);
+  }
+
+  function layoutStage() {
+    var mobile = isMobile();
+    var native = state.native;
+    var stage = $('#stage');
+    var view = state.view;
+    var compact = mobile || native;
+    document.body.classList.toggle('elder-compact', compact);
+    var EW = compact ? 440 : 464, EH = compact ? 760 : 784;
+    var PW = 410, PH = 864;
+    var stageW = stage.clientWidth, stageH = stage.clientHeight;
+    var holder = $('#elderHolder'), scaler = $('#elderScaler');
+    var ph = $('#phoneHolder'), psc = $('#phoneScaler');
+    var es = 1, ps = 1;
+
+    if (native) {
+      if (view === 'elder') {
+        es = Math.min((stageW - 8) / EW, (stageH - 8) / EH, 1.35);
+        es = Math.max(0.3, es);
+      }
+    } else if (mobile) {
+      var availW = stageW - 12, availH = stageH - 26 - 12;
+      es = Math.max(0.3, Math.min(availW / EW, availH / EH));
+      ps = 1;
+    } else {
+      var capH = 34;
+      var sw = stageW - 48, sh = stageH - 16 - capH;
+      ps = Math.min(1, Math.max(0.5, sh / PH));
+      if (view === 'both') {
+        var phoneW = PW * ps;
+        es = Math.min((sw - phoneW - 48) / EW, sh / EH);
+        es = Math.max(0.5, Math.min(1.08, es));
+      } else if (view === 'elder') {
+        es = Math.max(0.5, Math.min(1.35, sw / EW, sh / EH));
+      } else {
+        ps = Math.min(1.3, Math.max(0.5, Math.min(sh / PH, (sw - 48) / PW)));
+      }
+    }
+
+    if (holder && scaler) {
+      holder.style.width = Math.round(EW * es) + 'px';
+      holder.style.height = Math.round(EH * es) + 'px';
+      scaler.style.setProperty('--es', es.toFixed(4));
+    }
+    if (ph && psc) {
+      if (!mobile && !native) {
+        ph.style.width = Math.round(PW * ps) + 'px';
+        ph.style.height = Math.round(PH * ps) + 'px';
+        psc.style.setProperty('--ps', ps.toFixed(4));
+      } else {
+        ph.style.width = '';
+        ph.style.height = '';
+      }
+    }
+  }
+
+  /* -------------------------------------------------------------- 추가 폼 */
+  var addKind = 'med';
+  function setAddKind(kind) {
+    addKind = kind;
+    $$('.seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.kind === kind); });
+    $('#afDateField').hidden = kind !== 'hospital';
+    $('#afTitleLabel').textContent = kind === 'med' ? '약 이름' : '일정 이름';
+    $('#afTitle').placeholder = kind === 'med' ? '예: 저녁 혈압약' : '예: 안과 정기검진';
+    $('#afTime').value = kind === 'med' ? '19:00' : '10:30';
+    $('#afDetail').placeholder = kind === 'med' ? '예: 식사 후 한 알' : '예: 김포우리병원 2층';
+  }
+
+  /* -------------------------------------------------------------- 모달들 */
+  function openChatModal() {
+    var modal = $('#chatModal');
+    var frame = $('#chatFrame');
+    var loading = $('#chatLoading');
+    var offline = $('#chatOffline');
+    modal.hidden = false;
+    loading.classList.remove('hide');
+    offline.hidden = true;
+    frame.src = CHAT_URL;
+    var done = false;
+    frame.onload = function () { if (done) return; done = true; clearTimeout(chatLoadTimer); loading.classList.add('hide'); };
+    clearTimeout(chatLoadTimer);
+    chatLoadTimer = setTimeout(function () {
+      if (!done) { loading.classList.add('hide'); offline.hidden = false; }
+    }, 9000);
+  }
+  function closeChatModal() {
+    clearTimeout(chatLoadTimer);
+    $('#chatModal').hidden = true;
+    try { $('#chatFrame').src = 'about:blank'; } catch (e) {}
+  }
+
+  function renderFamEdit() {
+    var list = $('#famEditList');
+    if (!editDraft.length) {
+      list.innerHTML = '<div class="fe-empty">가족이 없어요. [가족 추가]를 눌러 주세요.</div>';
+      return;
+    }
+    list.innerHTML = editDraft.map(function (f, i) {
+      return '<div class="fe-row" data-idx="' + i + '">' +
+        '<input class="fe-rel" type="text" maxlength="6" placeholder="관계" value="' + esc(f.rel) + '" aria-label="관계">' +
+        '<input class="fe-name" type="text" maxlength="10" placeholder="이름" value="' + esc(f.name) + '" aria-label="이름">' +
+        '<button type="button" class="fe-del" aria-label="삭제"><svg class="ic"><use href="#i-trash"/></svg></button>' +
+        '</div>';
+    }).join('');
+  }
+  function openFamilyEdit() {
+    editDraft = data.families.map(function (f) { return { id: f.id, rel: f.rel, name: f.name }; });
+    renderFamEdit();
+    $('#familyEditModal').hidden = false;
+  }
+  function closeFamilyEdit() {
+    $('#familyEditModal').hidden = true;
+    editDraft = null;
+  }
+  function saveFamilyEdit() {
+    if (!editDraft) return;
+    var clean = [];
+    editDraft.forEach(function (f) {
+      var rel = String(f.rel || '').trim();
+      var name = String(f.name || '').trim();
+      if (!rel && !name) return;
+      clean.push({ id: f.id || uid('fam'), rel: rel || '가족', name: name });
+    });
+    if (!clean.length) { toast('가족을 한 명 이상 남겨 주세요'); return; }
+    data.families = clean;
+    var ids = clean.map(function (f) { return f.id; });
+    if (!data.settings) data.settings = {};
+    if (ids.indexOf(data.settings.viewerId) < 0) data.settings.viewerId = ids[0];
+    data.messages.forEach(function (m) {
+      if (Array.isArray(m.targets)) m.targets = m.targets.filter(function (id) { return ids.indexOf(id) >= 0; });
+      if (Array.isArray(m.readBy)) m.readBy = m.readBy.filter(function (id) { return ids.indexOf(id) >= 0; });
+    });
+    persist();
+    renderAll();
+    broadcast({ family: true });
+    closeFamilyEdit();
+    toast('가족 목록을 저장했어요');
+    if (familyVisible() && state.tab === 'chat') scheduleMarkRead(500);
+  }
+
+  function openViewerModal() {
+    var cur = getViewer();
+    $('#viewerList').innerHTML = data.families.map(function (f) {
+      var on = cur && f.id === cur.id;
+      return '<button type="button" class="vw-item' + (on ? ' on' : '') + '" data-viewer-id="' + esc(f.id) + '">' +
+        '<span class="e-avatar">' + esc(f.rel || '가족') + '</span>' +
+        '<span><strong>' + esc(famLabel(f)) + '</strong></span>' +
+        '<span class="vw-check"><svg class="ic"><use href="#i-check"/></svg></span>' +
+        '</button>';
+    }).join('');
+    $('#viewerModal').hidden = false;
+  }
+  function closeViewerModal() { $('#viewerModal').hidden = true; }
+
+  function closeModals() {
+    closeChatModal();
+    closeFamilyEdit();
+    closeViewerModal();
+  }
+
+  /* ---------------------------------------------------------------- 초기화 */
+  function doReset() {
+    data = seedData();
+    state.unread = 0;
+    state.selected = [];
+    lastSentId = null;
+    hidePushToast();
+    hideReplyAlert();
+    stopSpeakingAll();
+    closeModals();
+    resetVoiceState();
+    voice.phase = 'idle';
+    updateVoiceUI();
+    persist();
+    goStep('home');
+    renderAll();
+    setView(defaultView());
+    switchTab('chat');
+    renderAll();
+    toast('처음 상태로 돌렸어요');
+    broadcast({ reset: true });
+  }
+
+  /* ---------------------------------------------------------------- 바인딩 */
+  function bindEvents() {
+    // 상단 뷰 전환 (테스트 페이지 / 앱 상단 메뉴)
+    $$('[data-view-btn]').forEach(function (b) {
+      b.addEventListener('click', function () { setView(b.dataset.viewBtn); });
+    });
+    $$('[data-native-btn]').forEach(function (b) {
+      b.addEventListener('click', function () { setView(b.dataset.nativeBtn); });
+    });
+    $('#resetBtn').addEventListener('click', doReset);
+    $('#resetBtnNative').addEventListener('click', doReset);
+
+    // 1단계 홈
+    $('#btnChat').addEventListener('click', openChatModal);
+    $('#btnTalk').addEventListener('click', startNewTalk);
+
+    // 답장 읽어 주기 (홈 · 전송 완료 · 알림 배너)
+    $('#eReadBtn').addEventListener('click', function () { var m = latestFamilyMessage(); if (m) speakReply(m); });
+    $('#eReadBtnSent').addEventListener('click', function () { var m = latestFamilyMessage(); if (m) speakReply(m); });
+    $('#eReplyAlertRead').addEventListener('click', function () {
+      var m = replyAlertMsgId ? findMsg(replyAlertMsgId) : latestFamilyMessage();
+      if (m) speakReply(m);
+    });
+    $('#eReplyAlertOpen').addEventListener('click', function () { hideReplyAlert(); goStep('home'); fillReplyCard('home'); });
+
+    // 자동 읽기
+    $('#autoReadToggle').addEventListener('change', function (e) {
+      data.settings = data.settings || {};
+      data.settings.autoRead = !!e.target.checked;
+      persist();
+      broadcast({ settings: true });
+      toast(e.target.checked ? '답장이 오면 바로 읽어 드릴게요' : '자동 읽기를 껐어요');
+    });
+
+    // 2단계 음성 입력
+    $('#voiceBack').addEventListener('click', function () {
+      stopVoice();
+      goStep('home');
+      updateVoiceUI();
+    });
+    $('#vMicBtn').addEventListener('click', function () {
+      if (voice.phase === 'listening' || voice.phase === 'recording') stopVoice();
+      else startVoice();
+    });
+    $('#vText').addEventListener('input', function () {
+      updateSendBtn();
+      var v = $('#vText').value.trim();
+      if (voice.phase !== 'listening' && voice.phase !== 'recording') {
+        $('#vLiveText').textContent = v ? ('“' + v + '”') : '눌러서 말하기를 누르고 말씀하세요';
+      }
+    });
+    $('#vExamples').addEventListener('click', function (e) {
+      var b = e.target.closest('.v-ex');
+      if (!b) return;
+      var t = b.dataset.phrase || '';
+      $('#vText').value = t;
+      $('#vLiveText').textContent = '“' + t + '”';
+      updateSendBtn();
+    });
+    $('#vSendBtn').addEventListener('click', function () {
+      var t = ($('#vText').value || '').trim();
+      if (!t) return;
+      pending.text = t;
+      stopVoice();
+      state.selected = [];
+      goStep('select');
+      renderSelect();
+      announce('누구에게 보내시겠어요?');
+    });
+
+    // 3단계 가족 선택
+    $('#selectBack').addEventListener('click', function () {
+      pending.text = ($('#vText').value || pending.text || '').trim();
+      goStep('voice');
+      $('#vText').value = pending.text;
+      updateVoiceUI();
+    });
+    $('#selEditMsg').addEventListener('click', function () {
+      goStep('voice');
+      $('#vText').value = pending.text;
+      updateVoiceUI();
+      try { $('#vText').focus(); } catch (e) {}
+    });
+    $('#familyList').addEventListener('click', function (e) {
+      var b = e.target.closest('.fam-item');
+      if (!b) return;
+      var id = b.dataset.famId;
+      var i = state.selected.indexOf(id);
+      if (i >= 0) state.selected.splice(i, 1); else state.selected.push(id);
+      renderSelect();
+    });
+    $('#selAllBtn').addEventListener('click', function () {
+      var ids = data.families.map(function (f) { return f.id; });
+      var allOn = ids.length > 0 && ids.every(function (id) { return state.selected.indexOf(id) >= 0; });
+      state.selected = allOn ? [] : ids.slice();
+      renderSelect();
+    });
+    $('#selConfirmBtn').addEventListener('click', doSend);
+    $('#famEditBtn').addEventListener('click', openFamilyEdit);
+
+    // 전송 완료
+    $('#sentAgainBtn').addEventListener('click', startNewTalk);
+    $('#sentHomeBtn').addEventListener('click', function () { hideReplyAlert(); goStep('home'); fillReplyCard('home'); });
+
+    // 가족 앱 탭·답장·알림
+    $$('[data-tab-btn]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        hidePushToast();
+        switchTab(b.dataset.tabBtn);
+        if (b.dataset.tabBtn === 'health') pulse($('.hm-card'));
+        else if (b.dataset.tabBtn === 'meds') { pulse($('.list-card')); }
+        else pulse($('#eReplyCard'));
+      });
+    });
+    $('#notifyBtn').addEventListener('click', requestNotifyPermission);
+    $('#bellBtn').addEventListener('click', function () {
+      if (state.tab !== 'chat') switchTab('chat');
+      hidePushToast();
+      scheduleMarkRead(300);
+    });
+    $('#pushToast').addEventListener('click', function () {
+      switchTab('chat');
+      hidePushToast();
+    });
+    $('#viewerBtn').addEventListener('click', openViewerModal);
+    $('#replyForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var inp = $('#replyInput');
+      if (sendReply(inp.value)) inp.value = '';
+    });
+    $('#quickReplies').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-reply]');
+      if (b) sendReply(b.dataset.reply);
+    });
+
+    // 타임라인 — 녹음 재생 버튼 / 오디오 동기화
+    var timeline = $('#timeline');
+    timeline.addEventListener('click', function (e) {
+      var b = e.target.closest('.mb-play');
+      if (!b) return;
+      var msgEl = b.closest('.msg');
+      var audio = msgEl ? msgEl.querySelector('audio') : null;
+      if (!audio) return;
+      if (audio.paused) {
+        $$('#timeline audio').forEach(function (a) { if (a !== audio) { try { a.pause(); } catch (err) {} } });
+        try { var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (err) {}
+      } else {
+        try { audio.pause(); } catch (err) {}
+      }
+    });
+    timeline.addEventListener('play', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      $$('#timeline audio').forEach(function (a) { if (a !== audio) { try { a.pause(); } catch (err) {} } });
+      var msgEl = audio.closest('.msg');
+      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
+      if (btn) btn.setAttribute('href', '#i-pause');
+    }, true);
+    timeline.addEventListener('pause', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      var msgEl = audio.closest('.msg');
+      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
+      if (btn) btn.setAttribute('href', '#i-play');
+    }, true);
+    timeline.addEventListener('ended', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      var msgEl = audio.closest('.msg');
+      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
+      if (btn) btn.setAttribute('href', '#i-play');
+    }, true);
+
+    // 약·일정 목록 — 토글·삭제
+    var pContent = $('#pContent');
+    pContent.addEventListener('change', function (e) {
+      var inp = e.target.closest('input[data-kind]');
+      if (!inp) return;
+      var arr = inp.dataset.kind === 'med' ? data.meds : data.hospitals;
+      var item = null;
+      for (var i = 0; i < arr.length; i++) if (arr[i].id === inp.dataset.id) { item = arr[i]; break; }
+      if (!item) return;
+      item.active = inp.checked;
+      persist();
+      renderAll();
+      broadcast({ table: true });
+      toast(inp.checked ? '어르신 화면에 다시 표시할게요' : '어르신 화면에서 잠시 숨겼어요');
+    });
+    pContent.addEventListener('click', function (e) {
+      var btn = e.target.closest('.it-del');
+      if (!btn) return;
+      var kind = btn.dataset.kind, id = btn.dataset.id;
+      if (kind === 'med') data.meds = data.meds.filter(function (x) { return x.id !== id; });
+      else data.hospitals = data.hospitals.filter(function (x) { return x.id !== id; });
+      persist();
+      renderAll();
+      broadcast({ table: true });
+      toast(kind === 'med' ? '약 알림을 지웠어요' : '병원 일정을 지웠어요');
+    });
+
+    // 알림 추가 폼
+    $$('.seg button').forEach(function (b) {
+      b.addEventListener('click', function () { setAddKind(b.dataset.kind); });
+    });
+    $('#addForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var titleEl = $('#afTitle');
+      var title = titleEl.value.trim();
+      if (!title) { try { titleEl.focus(); } catch (err) {} return; }
+      var time = $('#afTime').value || (addKind === 'med' ? '19:00' : '10:30');
+      var detail = $('#afDetail').value.trim();
+      if (addKind === 'med') {
+        data.meds.push({ id: uid('med'), title: title, time: time, detail: detail, active: true, done: false });
+        toast('약 알림을 추가했어요');
+      } else {
+        var date = $('#afDate').value || '2026-12-26';
+        data.hospitals.push({ id: uid('hosp'), title: title, date: date, time: time, detail: detail, active: true });
+        toast('병원 일정을 추가했어요');
+      }
+      persist();
+      $('#addForm').reset();
+      setAddKind(addKind);
+      renderAll();
+      broadcast({ table: true });
+    });
+
+    // 모달 — 할머니비서
+    $('#chatModalClose').addEventListener('click', closeChatModal);
+    $('#chatModal').addEventListener('click', function (e) { if (e.target === $('#chatModal')) closeChatModal(); });
+    $('#chatNewWindow').addEventListener('click', function (e) {
+      var shell = getNativeShell();
+      if (shell) { e.preventDefault(); try { shell.openExternal({ url: CHAT_URL }); } catch (err) {} }
+    });
+
+    // 모달 — 가족 편집
+    $('#famEditClose').addEventListener('click', closeFamilyEdit);
+    $('#famEditCancel').addEventListener('click', closeFamilyEdit);
+    $('#familyEditModal').addEventListener('click', function (e) { if (e.target === $('#familyEditModal')) closeFamilyEdit(); });
+    $('#famEditList').addEventListener('input', function (e) {
+      var row = e.target.closest('.fe-row');
+      if (!row || !editDraft) return;
+      var idx = parseInt(row.dataset.idx, 10);
+      if (!editDraft[idx]) return;
+      if (e.target.classList.contains('fe-rel')) editDraft[idx].rel = e.target.value;
+      else if (e.target.classList.contains('fe-name')) editDraft[idx].name = e.target.value;
+    });
+    $('#famEditList').addEventListener('click', function (e) {
+      var btn = e.target.closest('.fe-del');
+      if (!btn || !editDraft) return;
+      var row = btn.closest('.fe-row');
+      var idx = parseInt(row.dataset.idx, 10);
+      editDraft.splice(idx, 1);
+      renderFamEdit();
+    });
+    $('#famAddBtn').addEventListener('click', function () {
+      if (!editDraft) editDraft = [];
+      editDraft.push({ id: uid('fam'), rel: '', name: '' });
+      renderFamEdit();
+      var inputs = $$('#famEditList .fe-name');
+      if (inputs.length) { try { inputs[inputs.length - 1].focus(); } catch (e) {} }
+    });
+    $('#famEditSave').addEventListener('click', saveFamilyEdit);
+
+    // 모달 — 보는 가족
+    $('#viewerClose').addEventListener('click', closeViewerModal);
+    $('#viewerModal').addEventListener('click', function (e) { if (e.target === $('#viewerModal')) closeViewerModal(); });
+    $('#viewerList').addEventListener('click', function (e) {
+      var b = e.target.closest('.vw-item');
+      if (!b) return;
+      data.settings = data.settings || {};
+      data.settings.viewerId = b.dataset.viewerId;
+      persist();
+      renderAll();
+      broadcast({ settings: true });
+      closeViewerModal();
+      var v = getViewer();
+      toast(famLabel(v) + '의 폰으로 보고 있어요');
+      if (familyVisible() && state.tab === 'chat') scheduleMarkRead(600);
+    });
+
+    // 창 크기 변경
+    window.addEventListener('resize', function () {
+      if (!state.native && isMobile() && state.view === 'both') setView('elder');
+      else layoutStage();
+    });
+
+    // 다른 탭과 동기화
+    window.addEventListener('storage', function (e) {
+      if (e.key !== LS_KEY) return;
+      if (loadFromStorage()) renderAll();
+    });
+    if ('BroadcastChannel' in window) {
+      try {
+        bc = new BroadcastChannel(CH_NAME);
+        bc.onmessage = function (ev) {
+          var msg = ev.data || {};
+          if (msg.src === TAB_ID) return;
+          if (!loadFromStorage()) return;
+          renderAll();
+          if (msg.elder) { var m = findMsg(msg.elder); if (m) onNewElderArrived(m); }
+          else if (msg.reply) onNewReplyArrived();
+          else if (msg.reset) { stopSpeakingAll(); hidePushToast(); hideReplyAlert(); toast('다른 화면에서 처음 상태로 돌렸어요'); }
+        };
+      } catch (e) { bc = null; }
+    }
+  }
+
+  /* ------------------------------------------------------------ 서비스워커 */
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol === 'file:') return;
+    if (state.native) return;
+    var go = function () { try { navigator.serviceWorker.register('./sw.js').catch(function () {}); } catch (e) {} };
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go);
+  }
+
+  /* ------------------------------------------------------------------ 시작 */
+  function detectNative() {
+    if (/[?&]mode=native(&|$)/.test(location.search)) return true;
+    try {
+      if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function') return window.Capacitor.isNativePlatform();
+    } catch (e) {}
+    return false;
+  }
+
+  function init() {
+    state.native = detectNative();
+    if (state.native) {
+      document.body.classList.add('native');
+      $('#app').dataset.mode = 'native';
+    }
+    loadOrSeed();
+    bindEvents();
+    setAddKind('med');
+    updateClock();
+    goStep('home');
+    setView(defaultView());
+    switchTab('chat');
+    renderAll();
+    updateVoiceUI();
+    updateNotifyBtn();
+    setInterval(updateClock, 15000);
+    registerSW();
+    if (familyVisible() && state.tab === 'chat') scheduleMarkRead(900);
+    try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutStage); } catch (e) {}
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
