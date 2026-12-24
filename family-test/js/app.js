@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.3
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.4
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
    흐름
@@ -31,9 +31,13 @@
     phase: 'idle', gen: 0, rec: null, mr: null, stream: null, chunks: [],
     timer: null, maxTimer: null, t0: 0, durMs: 0, blob: null, audioUrl: null,
     mode: 'stt', sttUnsupported: false,
-    nativeStt: null, nativeHandles: [], nativeActive: false
+    recTried: false, recActive: false, recError: '', recFailed: false, recPending: false,
+    recStartTimer: null, discardRec: false, sttStarted: false, sttRetry: 0, retryNoRec: false, heardAny: false,
+    audioPending: false, audioReady: null, resolveAudioReady: null, audioWaitTimer: null, recT0: 0,
+    nativeStt: null, nativeHandles: [], nativeActive: false, nativeRecActive: false, nativeRecTried: false
   };
   var lastSentId = null;
+  var sentDelivery = { state: 'idle', reason: '' };
   var editDraft = null;
   var pushTimer = null;
   var sToastTimer = null;
@@ -105,14 +109,18 @@
   }
 
   /* ------------------------------------------------------------- 데이터 시드 */
+  function seedFamilies() {
+    return [
+      { id: 'fam-daughter', rel: '딸', name: '김지민' },
+      { id: 'fam-son', rel: '아들', name: '김철수' },
+      { id: 'fam-dil', rel: '며느리', name: '박영희' }
+    ];
+  }
+  function isSeedFamilyId(id) { return id === 'fam-daughter' || id === 'fam-son' || id === 'fam-dil'; }
   function seedData() {
     var now = Date.now();
     return {
-      families: [
-        { id: 'fam-daughter', rel: '딸', name: '김지민' },
-        { id: 'fam-son', rel: '아들', name: '김철수' },
-        { id: 'fam-dil', rel: '며느리', name: '박영희' }
-      ],
+      families: seedFamilies(),
       messages: [
         { id: 'msg-seed-1', from: 'elder', text: '아침 약 잘 먹었어', at: now - 52 * 60000, targets: ['fam-daughter', 'fam-son', 'fam-dil'], audio: null, durMs: 0, readBy: ['fam-daughter', 'fam-son'] },
         { id: 'msg-seed-2', from: 'family', authorId: 'fam-daughter', text: '네 어머니, 오늘 날씨가 춥대요. 따뜻하게 입으세요.', at: now - 44 * 60000 },
@@ -186,8 +194,10 @@
   var CLOUD_AUDIO_MAX_CHARS = 600 * 1024; // Data URL 문자열 길이 기준(약 600KB) — Firestore 문서 1MB 제한 안전선
   var cloud = {
     forcedOff: false, app: null, db: null, roomId: CLOUD_DEFAULT_ROOM,
-    status: 'local', ready: false, unsub: null, known: {}, pending: {}, seq: 0, error: ''
+    status: 'local', ready: false, unsub: null, known: {}, pending: {}, seq: 0, error: '',
+    membersUnsub: null, members: null, membersReady: false
   };
+  var PROFILE_ROLES = ['딸', '아들', '며느리', '사위', '배우자', '보호자', '관리자'];
   function cloudConfig() {
     try {
       var c = window.FAMILY_CLOUD_CONFIG;
@@ -235,16 +245,44 @@
     for (var i = 0; i < data.families.length; i++) if ((data.families[i].rel || data.families[i].name) === rel) return data.families[i].id;
     return null;
   }
+  function familyMatchesToken(f, t) {
+    if (!f || !t) return false;
+    return f.id === t || (f.rel && f.rel === t) || (f.name && f.name === t);
+  }
+  function familyIdFromSender(role, name) {
+    var i, f;
+    if (name) for (i = 0; i < data.families.length; i++) { f = data.families[i]; if (f.name === name && (!role || f.rel === role)) return f.id; }
+    if (role) for (i = 0; i < data.families.length; i++) { f = data.families[i]; if (f.rel === role) return f.id; }
+    if (name) for (i = 0; i < data.families.length; i++) { f = data.families[i]; if (f.name === name) return f.id; }
+    return null;
+  }
+  /* v0.1.4: 수신 대상은 회원 고유 ID 로 저장 — 호칭(딸→보호자)이 바뀌거나
+     같은 호칭이 여러 명이어도 필터에서 빠지지 않음. 예전 문서의 호칭 글자('딸','아들')도 계속 인식. */
   function cloudTargetsFromLocal(ids) {
-    var all = data.families.length > 0 && data.families.every(function (f) { return ids.indexOf(f.id) >= 0; });
+    // 가족이 여러 명이고 모두 골랐을 때만 'all' — 한 명뿐이면 그 회원 id 로 저장해야
+    // 나중에 등록된 다른 가족에게도 이전 안부가 새는 일이 없음
+    var all = data.families.length > 1 && data.families.every(function (f) { return ids.indexOf(f.id) >= 0; });
     if (all) return ['all'];
-    return ids.map(relOfFamilyId);
+    return ids.slice();
   }
   function localTargetsFromCloud(targets) {
     var arr = Array.isArray(targets) ? targets : [];
     if (arr.indexOf('all') >= 0) return data.families.map(function (f) { return f.id; });
     var out = [];
-    arr.forEach(function (rel) { var id = familyIdOfRel(rel); if (id && out.indexOf(id) < 0) out.push(id); });
+    arr.forEach(function (t) {
+      data.families.forEach(function (f) {
+        if (out.indexOf(f.id) < 0 && familyMatchesToken(f, t)) out.push(f.id);
+      });
+    });
+    return out;
+  }
+  function localReadIdsFromCloud(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (t) {
+      data.families.forEach(function (f) {
+        if (out.indexOf(f.id) < 0 && familyMatchesToken(f, t)) out.push(f.id);
+      });
+    });
     return out;
   }
   function cloudDocFromElder(msg) {
@@ -253,7 +291,8 @@
       id: msg.id, from: 'elder', senderName: '어머니', senderRole: 'elder',
       targets: cloudTargetsFromLocal(msg.targets || []),
       text: msg.text, audioDataUrl: audioOk ? msg.audio : '', durMs: audioOk ? (msg.durMs || 0) : 0,
-      createdAt: msg.at, readBy: (msg.readBy || []).map(relOfFamilyId), replyToId: null
+      createdAt: msg.at, readBy: (msg.readBy || []).slice(), replyToId: null,
+      hasAudio: !!audioOk, textLen: (msg.text || '').length
     };
   }
   function cloudDocFromReply(m) {
@@ -261,7 +300,7 @@
     var lastElder = null;
     for (var i = data.messages.length - 1; i >= 0; i--) if (data.messages[i].from === 'elder') { lastElder = data.messages[i]; break; }
     return {
-      id: m.id, from: 'family', senderName: (f && f.name) || '', senderRole: (f && f.rel) || '가족',
+      id: m.id, from: 'family', senderId: m.authorId || '', senderName: (f && f.name) || '', senderRole: (f && f.rel) || '가족',
       targets: [], text: m.text, audioDataUrl: '', durMs: 0,
       createdAt: m.at, readBy: [], replyToId: lastElder ? lastElder.id : null
     };
@@ -274,12 +313,11 @@
       l.senderName = d.senderName || '어머니';
       l.audio = d.audioDataUrl ? String(d.audioDataUrl) : null;
       l.durMs = Number(d.durMs) || 0;
-      (Array.isArray(d.readBy) ? d.readBy : []).forEach(function (rel) {
-        var fid = familyIdOfRel(rel);
-        if (fid && l.readBy.indexOf(fid) < 0) l.readBy.push(fid);
-      });
+      l.readBy = localReadIdsFromCloud(d.readBy);
+      l.rawTargets = Array.isArray(d.targets) ? d.targets.slice() : [];
+      l.rawReadBy = Array.isArray(d.readBy) ? d.readBy.slice() : [];
     } else {
-      l.authorId = familyIdOfRel(d.senderRole) || null;
+      l.authorId = familyIdFromSender(d.senderRole, d.senderName) || (d.senderId && getFamily(d.senderId) ? d.senderId : null);
       l.senderRole = d.senderRole || '';
       l.senderName = d.senderName || '';
       l.replyToId = d.replyToId || null;
@@ -289,11 +327,13 @@
   function cloudDisconnect() {
     cloud.seq += 1;
     if (cloud.unsub) { try { cloud.unsub(); } catch (e) {} cloud.unsub = null; }
+    if (cloud.membersUnsub) { try { cloud.membersUnsub(); } catch (e) {} cloud.membersUnsub = null; }
   }
   function cloudConnect() {
     cloudDisconnect();
     cloud.roomId = currentRoomId();
     cloud.ready = false; cloud.known = {}; cloud.pending = {}; cloud.error = '';
+    cloud.members = null; cloud.membersReady = false;
     if (!cloudAvailable()) { setCloudStatus('local'); return; }
     try {
       if (!cloud.app) {
@@ -314,6 +354,14 @@
         cloud.error = String((err && (err.code || err.message)) || err);
         cloud.ready = false;
         setCloudStatus('local');
+      });
+      /* v0.1.4: 가족 구성원 실시간 구독 — 가족 앱 '내 정보 · 가족 등록'과 어르신 테이블 '누구에게' 목록을 연결 */
+      cloud.membersUnsub = cloud.db.collection('families').doc(room).collection('members').onSnapshot(function (snap) {
+        if (seq !== cloud.seq) return;
+        cloudHandleMembers(snap, room);
+      }, function (err) {
+        if (seq !== cloud.seq) return;
+        cloud.membersReady = false;
       });
     } catch (e) { cloud.error = String((e && e.message) || e); setCloudStatus('local'); }
   }
@@ -354,17 +402,123 @@
     newElder.forEach(function (m) { onNewElderArrived(m); });
     if (newReplies > 0) onNewReplyArrived();
   }
+
+  /* ==========================================================================
+     가족 구성원 (families/{roomId}/members) — v0.1.4
+       · 가족 앱 '내 정보 · 가족 등록' / '가족 편집' 이 여기에 실시간으로 저장됨
+       · 어르신 테이블 '2단계 · 누구에게' 목록이 이 구독으로 즉시 갱신됨
+       · 클라우드 members 가 비어 있을 때만 기본 시드(딸/아들/며느리)를 보여 줌
+     ========================================================================== */
+  function cloudMemberToLocal(d, docId) {
+    d = d || {};
+    return {
+      id: docId || String(d.id || '') || uid('mem'),
+      rel: String(d.rel || d.role || ''), name: String(d.name || ''), phone: String(d.phone || ''),
+      registered: true, order: Number(d.order) || 0, at: Number(d.createdAt) || 0
+    };
+  }
+  function cloudMemberDoc(f, order) {
+    return {
+      id: f.id, rel: f.rel || '', name: f.name || '', phone: f.phone || '', active: true,
+      order: order, createdAt: f.at || Date.now(), updatedAt: Date.now()
+    };
+  }
+  function cloudHandleMembers(snap, room) {
+    if (room !== cloud.roomId) return;
+    var list = snap.docs.map(function (ds) { return cloudMemberToLocal(ds.data(), ds.id); });
+    list.sort(function (a, b) { return (a.order - b.order) || ((a.at || 0) - (b.at || 0)) || String(a.id).localeCompare(String(b.id)); });
+    cloud.members = list;
+    cloud.membersReady = true;
+    applyCloudMembers(list);
+  }
+  function applyCloudMembers(list) {
+    if (!data) return;
+    data.settings = data.settings || {};
+    if (list.length) {
+      data.families = list.map(function (m) { return { id: m.id, rel: m.rel, name: m.name, phone: m.phone, registered: true, order: m.order, at: m.at }; });
+    } else {
+      var cur = data.families || [];
+      var onlySeeds = !cur.length || cur.every(function (f) { return isSeedFamilyId(f.id) && !f.registered; });
+      if (onlySeeds) data.families = seedFamilies();
+    }
+    if (data.settings.myMemberId && !getFamily(data.settings.myMemberId)) data.settings.myMemberId = '';
+    if (!data.settings.viewerId || !getFamily(data.settings.viewerId)) {
+      data.settings.viewerId = data.settings.myMemberId || (data.families[0] && data.families[0].id) || '';
+    }
+    recomputeFamilyRefs();
+    persist();
+    renderAll();
+    if (state.elderStep === 'select') renderSelect();
+    updateProfileBanner();
+    var pm = $('#profileModal');
+    if (pm && !pm.hidden) renderProfileMembers();
+    if (cloud.status === 'online' && data.settings.pendingProfile && data.settings.myMemberId) syncMyProfileToCloud();
+  }
+  /* 가족 목록이 바뀌면(실시간 members 반영) 이미 받은 메시지의 수신 대상·읽음·답장 작성자도
+     같은 기준으로 다시 맞춤 — 메시지가 가족 목록보다 먼저 도착해도 필터에서 빠지지 않게 */
+  function recomputeFamilyRefs() {
+    (data.messages || []).forEach(function (m) {
+      if (m.from === 'elder') {
+        if (Array.isArray(m.rawTargets)) m.targets = localTargetsFromCloud(m.rawTargets);
+        if (Array.isArray(m.rawReadBy)) {
+          var rr = localReadIdsFromCloud(m.rawReadBy);
+          (m.readBy || []).forEach(function (id) { if (getFamily(id) && rr.indexOf(id) < 0) rr.push(id); });
+          m.readBy = rr;
+        }
+      } else if (m.senderRole || m.senderName || m.senderId) {
+        var aid = familyIdFromSender(m.senderRole, m.senderName) || (m.senderId && getFamily(m.senderId) ? m.senderId : null);
+        if (aid) m.authorId = aid;
+      }
+    });
+  }
+  function pushMemberToCloud(f, order) {
+    if (cloud.status !== 'online' || !cloud.db || !cloud.roomId) return Promise.resolve({ ok: false, offline: true, reason: '가족방에 연결되어 있지 않아요' });
+    try {
+      var ref = cloud.db.collection('families').doc(cloud.roomId).collection('members').doc(f.id);
+      var ord = (order == null) ? Math.max(0, data.families.indexOf(f)) : order;
+      return ref.set(cloudMemberDoc(f, ord)).then(function () { return { ok: true }; },
+        function (e) { cloud.error = String((e && e.message) || e); return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { cloud.error = String((e && e.message) || e); return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function deleteMemberFromCloud(id) {
+    if (cloud.status !== 'online' || !cloud.db || !cloud.roomId) return Promise.resolve({ ok: false, offline: true });
+    try {
+      return cloud.db.collection('families').doc(cloud.roomId).collection('members').doc(id).delete()
+        .then(function () { return { ok: true }; }, function (e) { return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function friendlyCloudError(e) {
+    var c = String((e && (e.code || e.message)) || e || '');
+    if (/permission-denied|PERMISSION_DENIED|insufficient/i.test(c)) return '가족방 권한이 없어요';
+    if (/unavailable|offline|network|Failed to get document|timeout/i.test(c)) return '인터넷 연결을 확인해 주세요';
+    if (/invalid-argument|INVALID_ARGUMENT/i.test(c)) return '보낼 내용 형식에 문제가 있어요';
+    if (/resource-exhausted|RESOURCE_EXHAUSTED/i.test(c)) return '오늘 보낼 수 있는 양을 넘었어요';
+    if (/deadline-exceeded/i.test(c)) return '응답이 늦어 실패했어요';
+    return c ? c.slice(0, 80) : '알 수 없는 오류';
+  }
+
+  /* 전송 결과를 Promise 로 돌려줌 — 성공/실패를 화면에 그대로 보여 주기 위해 */
   function cloudWriteElder(msg) {
-    if (cloud.status !== 'online' || !cloud.db) return false;
     var tooBig = !!(msg.audio && msg.audio.length > CLOUD_AUDIO_MAX_CHARS);
     if (tooBig) toast('녹음이 커서 글자만 가족에게 보내요');
     cloud.pending[msg.id] = msg;
     cloud.known[msg.id] = true;
+    if (cloud.status !== 'online' || !cloud.db) {
+      if (!cloudAvailable()) return Promise.resolve({ ok: false, offline: true, reason: '로컬 모드(오프라인)예요' });
+      return Promise.resolve({ ok: false, offline: true, reason: '가족방에 연결 중이에요' });
+    }
     try {
-      cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(msg.id).set(cloudDocFromElder(msg))
-        .catch(function (e) { cloud.error = String((e && e.message) || e); toast('가족방으로 보내지 못했어요. 잠시 후 다시 시도해 주세요'); });
-      return true;
-    } catch (e) { cloud.error = String((e && e.message) || e); return false; }
+      return cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(msg.id).set(cloudDocFromElder(msg))
+        .then(function () { delete cloud.pending[msg.id]; return { ok: true }; },
+          function (e) {
+            cloud.error = String((e && e.message) || e);
+            var reason = friendlyCloudError(e);
+            return { ok: false, reason: reason };
+          });
+    } catch (e) {
+      cloud.error = String((e && e.message) || e);
+      return Promise.resolve({ ok: false, reason: friendlyCloudError(e) });
+    }
   }
   function cloudWriteReply(m) {
     if (cloud.status !== 'online' || !cloud.db) return false;
@@ -372,18 +526,17 @@
     cloud.known[m.id] = true;
     try {
       cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(m.id).set(cloudDocFromReply(m))
-        .catch(function (e) { cloud.error = String((e && e.message) || e); toast('답장을 가족방으로 보내지 못했어요. 잠시 후 다시 시도해 주세요'); });
+        .catch(function (e) { cloud.error = String((e && e.message) || e); toast('답장을 가족방으로 보내지 못했어요 · ' + friendlyCloudError(e)); });
       return true;
     } catch (e) { cloud.error = String((e && e.message) || e); return false; }
   }
   function cloudPushReadBy(msg, viewerId) {
     if (cloud.status !== 'online' || !cloud.db) return;
     var f = getFamily(viewerId);
-    var rel = f ? (f.rel || f.name) : '';
-    if (!rel) return;
+    if (!f) return;
     try {
       cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(msg.id)
-        .update({ readBy: window.firebase.firestore.FieldValue.arrayUnion(rel) })
+        .update({ readBy: window.firebase.firestore.FieldValue.arrayUnion(f.id) })
         .catch(function () {});
     } catch (e) {}
   }
@@ -479,6 +632,7 @@
       var f = msg.authorId ? getFamily(msg.authorId) : null;
       var ff = f || { rel: msg.senderRole || '가족', name: msg.senderName || '' };
       av.textContent = ff.rel || '가족';
+      av.classList.toggle('long', String(ff.rel || '').length >= 3);
       label.innerHTML = esc(famLabel(ff)) + '의 답장 <em>' + esc(fmtTime(msg.at)) + '</em>';
       var len = msg.text.length;
       if (len > 64) text.classList.add('len-xl');
@@ -499,6 +653,35 @@
     text.scrollTop = 0;
   }
 
+  function avClass(rel) { return String(rel || '').length >= 3 ? ' long' : ''; }
+  /* 2단계 미리보기·전송 완료의 커스텀 단일 오디오 플레이어 (.sa-box) */
+  function resetBoxAudio(box) {
+    if (!box) return;
+    var cur = box.querySelector('.sa-cur'), fill = box.querySelector('.sa-fill'), bar = box.querySelector('.sa-bar'), icon = box.querySelector('.sa-play use');
+    if (cur) cur.textContent = '00:00';
+    if (fill) fill.style.width = '0%';
+    if (bar) bar.setAttribute('aria-valuenow', '0');
+    if (icon) icon.setAttribute('href', '#i-play');
+  }
+  function paintBoxAudio(box) {
+    if (!box) return;
+    var audio = box.querySelector('audio');
+    if (!audio) return;
+    var cur = box.querySelector('.sa-cur'), dur = box.querySelector('.sa-dur'), fill = box.querySelector('.sa-fill'), bar = box.querySelector('.sa-bar'), icon = box.querySelector('.sa-play use'), btn = box.querySelector('.sa-play');
+    var d = audio.duration;
+    if (icon) icon.setAttribute('href', audio.paused ? '#i-play' : '#i-pause');
+    if (btn) btn.setAttribute('aria-label', audio.paused ? '녹음 재생' : '녹음 일시정지');
+    if (isFinite(d) && d > 0) {
+      if (dur) dur.textContent = fmtDur(d * 1000);
+      if (cur) cur.textContent = fmtDur(Math.min(audio.currentTime || 0, d) * 1000);
+      var pct = Math.max(0, Math.min(100, ((audio.currentTime || 0) / d) * 100));
+      if (fill) fill.style.width = pct.toFixed(1) + '%';
+      if (bar) bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    } else if (cur) {
+      cur.textContent = fmtDur((audio.currentTime || 0) * 1000);
+    }
+    if (audio.ended && cur) cur.textContent = '00:00';
+  }
   function renderReplyCards() {
     fillReplyCard('home');
     fillReplyCard('sent');
@@ -534,7 +717,11 @@
     if (hasAudio) {
       $('#selAudioLabel').textContent = '녹음 ' + fmtDur(pending.durMs);
       var a = $('#selPreviewAudio');
-      if (a.getAttribute('src') !== pending.audio) a.src = pending.audio;
+      if (a.getAttribute('src') !== pending.audio) {
+        a.src = pending.audio;
+        resetBoxAudio($('#selAudioWrap'));
+      }
+      var sd = $('#selAudioDur'); if (sd) sd.textContent = fmtDur(pending.durMs);
     }
     var ids = data.families.map(function (f) { return f.id; });
     state.selected = state.selected.filter(function (id) { return ids.indexOf(id) >= 0; });
@@ -542,7 +729,7 @@
       var on = state.selected.indexOf(f.id) >= 0;
       return '<button type="button" class="fam-item' + (on ? ' on' : '') + '" data-fam-id="' + esc(f.id) + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(famLabel(f)) + '">' +
         '<span class="fam-check"><svg class="ic"><use href="#i-check"/></svg></span>' +
-        '<span class="fam-av">' + esc(f.rel || '가족') + '</span>' +
+        '<span class="fam-av' + avClass(f.rel || '가족') + '">' + esc(f.rel || '가족') + '</span>' +
         '<span class="fam-name"><strong>' + esc(famLabel(f)) + '</strong><small>' + (on ? '선택됨' : '눌러서 선택') + '</small></span>' +
         '</button>';
     }).join('');
@@ -555,6 +742,11 @@
   }
 
   /* ------------------------------------------------------------ 전송 완료 화면 */
+  function readLabel(f) {
+    if (!f) return '가족';
+    if (f.registered) return (f.rel && f.name) ? (f.rel + '(' + f.name + ')') : (f.rel || f.name || '가족');
+    return f.rel || f.name || '가족';
+  }
   function renderSentRead(msg) {
     var targets = msg.targets || [];
     var readFams = [];
@@ -567,8 +759,12 @@
     var box = $('#sentRead'), main = $('#sentReadMain');
     if (readFams.length) {
       box.classList.add('any');
-      var rels = readFams.map(function (f) { return f.rel || '가족'; });
-      main.textContent = rels.join(', ') + josa(rels[rels.length - 1], '이', '가') + ' 확인했어요';
+      var lastF = readFams[readFams.length - 1];
+      var rels = readFams.map(readLabel);
+      var tail = rels[rels.length - 1];
+      // v0.1.4 등록 가족(이름+호칭)은 "보호자(이성원)님이 확인했어요", 예전 문서는 "딸이 확인했어요"
+      var suffix = lastF.registered ? '님이 확인했어요' : (josa(tail, '이', '가') + ' 확인했어요');
+      main.textContent = rels.join(', ') + suffix;
     } else {
       box.classList.remove('any');
       main.textContent = '아직 확인 전이에요';
@@ -593,7 +789,11 @@
       wrap.hidden = false;
       $('#sentAudioLabel').textContent = '녹음 ' + fmtDur(msg.durMs);
       var a = $('#sentAudio');
-      if (a.getAttribute('src') !== msg.audio) a.src = msg.audio;
+      if (a.getAttribute('src') !== msg.audio) {
+        a.src = msg.audio;
+        resetBoxAudio(wrap);
+      }
+      var sd = $('#sentAudioDur'); if (sd) sd.textContent = fmtDur(msg.durMs);
     } else {
       wrap.hidden = true;
     }
@@ -620,7 +820,7 @@
     if (m.from === 'elder') {
       var targets = m.targets || [];
       var viewer = getViewer();
-      var isAll = viewer && data.families.length > 0 && data.families.every(function (f) { return targets.indexOf(f.id) >= 0; });
+      var isAll = viewer && data.families.length > 1 && data.families.every(function (f) { return targets.indexOf(f.id) >= 0; });
       var toHtml = '';
       if (isAll) toHtml = '<span class="msg-to all">모두에게</span>';
       else if (viewer) toHtml = '<span class="msg-to">' + esc(viewer.rel || '가족') + '에게</span>';
@@ -699,8 +899,27 @@
   function renderViewerHeader() {
     var v = getViewer();
     if (!v) return;
-    $('#viewerAv').textContent = v.rel || '가족';
+    var av = $('#viewerAv');
+    var relTxt = v.rel || v.name || '가족';
+    av.textContent = relTxt;
+    av.classList.toggle('long', relTxt.length >= 3);
     $('#viewerName').textContent = v.name || v.rel || '';
+    var btn = $('#viewerBtn');
+    if (btn) btn.setAttribute('aria-label', '내 정보 · 가족 등록 (' + readLabel(v) + ')');
+    updateProfileBanner();
+  }
+
+  function updateProfileBanner() {
+    var b = $('#profileBanner');
+    if (!b || !data) return;
+    var my = getMyMember();
+    var show = !my;
+    b.hidden = !show;
+    if (show) {
+      var t = $('#profileBannerTitle'), s = $('#profileBannerSub');
+      if (t) t.textContent = '내 정보를 등록해 주세요';
+      if (s) s.textContent = '이름·호칭을 넣으면 어머니 테이블 누구에게 목록에 내가 떠요';
+    }
   }
 
   function renderBadges() {
@@ -720,6 +939,7 @@
     renderTimeline();
     renderPhoneMeds();
     renderBadges();
+    updateProfileBanner();
   }
 
   /* --------------------------------------------------------- 시계·날짜 표시 */
@@ -1050,7 +1270,6 @@
     };
     data.messages.push(msg);
     lastSentId = msg.id;
-    cloudWriteElder(msg);
     persist();
     state.unread = 0;
     renderAll();
@@ -1058,8 +1277,69 @@
     renderSent();
     announce('전송했습니다');
     broadcast({ elder: msg.id });
-    onNewElderArrived(msg);
     if (pending.audioNotice) toast(pending.audioNotice);
+    // v0.1.4: Firestore 저장 성공/실패를 화면에 그대로 표시 (조용히 실패 금지)
+    setSentDelivery('sending');
+    var sendId = msg.id;
+    Promise.resolve(cloudWriteElder(msg)).then(function (res) {
+      if (lastSentId !== sendId) return;
+      if (res && res.ok) {
+        setSentDelivery('ok');
+      } else {
+        setSentDelivery('fail', (res && res.reason) || '잠시 후 다시 시도해 주세요');
+        toast('전송하지 못했어요 · ' + ((res && res.reason) || '잠시 후 다시 시도해 주세요'));
+      }
+      onNewElderArrived(msg);
+    }, function (e) {
+      if (lastSentId !== sendId) return;
+      var rs = friendlyCloudError(e);
+      setSentDelivery('fail', rs);
+      toast('전송하지 못했어요 · ' + rs);
+    });
+  }
+
+  function setSentDelivery(status, reason) {
+    sentDelivery.state = status;
+    sentDelivery.reason = reason || '';
+    var box = $('#sentStatus');
+    if (!box) return;
+    var txt = $('#sentStatusText'), btn = $('#sentRetryBtn');
+    box.hidden = false;
+    box.classList.remove('ok', 'fail', 'sending');
+    if (status === 'sending') {
+      box.classList.add('sending');
+      if (txt) txt.textContent = '가족방으로 보내는 중…';
+      if (btn) btn.hidden = true;
+    } else if (status === 'ok') {
+      box.classList.add('ok');
+      if (txt) txt.textContent = '전송 완료 · 가족에게 바로 전달됐어요';
+      if (btn) btn.hidden = true;
+    } else if (status === 'fail') {
+      box.classList.add('fail');
+      if (txt) txt.textContent = '전송하지 못했어요 · ' + (reason || '잠시 후 다시 시도해 주세요');
+      if (btn) btn.hidden = false;
+    } else {
+      box.hidden = true;
+      if (btn) btn.hidden = true;
+    }
+  }
+
+  function retrySend() {
+    var msg = lastSentId ? findMsg(lastSentId) : null;
+    if (!msg) return;
+    setSentDelivery('sending');
+    Promise.resolve(cloudWriteElder(msg)).then(function (res) {
+      if (lastSentId !== msg.id) return;
+      if (res && res.ok) {
+        setSentDelivery('ok');
+        onNewElderArrived(msg);
+      } else {
+        setSentDelivery('fail', (res && res.reason) || '잠시 후 다시 시도해 주세요');
+        toast('다시 보내지 못했어요 · ' + ((res && res.reason) || '잠시 후 다시 시도해 주세요'));
+      }
+    }, function (e) {
+      setSentDelivery('fail', friendlyCloudError(e));
+    });
   }
 
   function sendReply(text) {
@@ -1078,15 +1358,20 @@
   }
 
   /* ==========================================================================
-     음성 입력 — 말하기 하나로 실시간 글자 변환(STT) + 목소리 녹음 동시 진행 (v0.1.3)
+     음성 입력 — 말하기 하나로 실시간 글자 변환(STT) + 목소리 녹음 (v0.1.4: STT 우선 순서)
        · 1단계 · 말하기 진입 → 안내 TTS 완료 300ms 뒤 자동 시작 (3.5초 안전 타임아웃)
-       · 웹 브라우저 : SpeechRecognition + getUserMedia/MediaRecorder 동시 실행
-       · Android APK : FamilyStt(SpeechRecognizer) + FamilyStt.startRecording(MediaRecorder) 병행 시도
-         (OS 가 동시 마이크 사용을 막아도 STT 는 계속 동작 — 녹음이 성공했을 때만 목소리를 함께 보냄)
+       · 웹 브라우저 : SpeechRecognition 을 먼저 시작하고 onstart/audiostart 뒤(또는 짧은 지연 뒤)
+         getUserMedia/MediaRecorder 를 보조로 시작 — 마이크를 녹음이 먼저 잡아 STT 가 글자를 못 받는 문제 방지.
+         녹음 중 STT 가 audio-capture/no-speech/빈 결과로 끝나면 즉시 녹음을 버리고 STT 단독으로 1회 재시도.
+       · Android APK : FamilyStt(SpeechRecognizer) 먼저 시작 → 음성 감지(speech) 후 FamilyStt.startRecording(MediaRecorder)
+         병행 시도(OS 가 동시 마이크 사용을 막아도 STT 는 계속 — 녹음이 성공했을 때만 목소리를 함께 보냄)
        · 전송하기 → [내 목소리 같이 보내기] / [글로만 보내기] 선택
      ========================================================================== */
   var STT_UNSUPPORTED_MSG = '현재 브라우저는 실시간 변환을 지원하지 않아요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.';
-  var VOICE_REC_START_DELAY_MS = 600;
+  var VOICE_REC_START_DELAY_MS = 600;         // (APK fallback) STT 시작 뒤 병행 녹음 시도까지
+  var VOICE_WEB_REC_DELAY_MS = 260;           // 웹: STT onstart/audiostart 뒤 녹음 시작까지
+  var VOICE_WEB_REC_FALLBACK_MS = 1300;       // 웹: onstart 이벤트가 안 와도 이 뒤에는 녹음 시도
+  var VOICE_NATIVE_SPEECH_FALLBACK_MS = 2200; // APK: begin 뒤 음성 감지(speech) 이벤트가 안 와도 이 뒤에 녹음 시도
 
   function getNativeStt() {
     try {
@@ -1129,7 +1414,7 @@
   function updateVoiceUI() {
     var p = voice.phase;
     var live = (p === 'listening');
-    var recOn = live && !!(voice.recActive || voice.nativeRecActive || voice.recStartTimer || (voice.mr && voice.mr.state && voice.mr.state !== 'inactive'));
+    var recOn = live && !!(voice.recActive || voice.nativeRecActive || (voice.mr && voice.mr.state && voice.mr.state === 'recording'));
     var waiting = !!(autoListen.waiting && !live && (p === 'idle' || p === 'ready') && state.elderStep === 'voice');
     var btn = $('#vMicBtn');
     btn.classList.toggle('on', live);
@@ -1152,17 +1437,28 @@
 
     var txt = ($('#vText').value || '').trim();
     var liveText = $('#vLiveText');
+    var liveMsg = '';
     if (live) {
-      liveText.textContent = recOn ? '녹음이 되고 있습니다.' : '듣고 있어요 · 편하게 말씀하세요';
+      if (recOn) liveMsg = '녹음이 되고 있습니다.';
+      else if (voice.retryNoRec) liveMsg = '글자 변환 중 · 녹음 없이 글자만 받아요';
+      else if (voice.recFailed) liveMsg = '글자 변환 중 (이 기기는 녹음 미지원)';
+      else liveMsg = '글자로 바꾸는 중이에요 · 편하게 말씀하세요';
+      liveText.textContent = liveMsg;
+      liveBox.classList.toggle('long', liveMsg.length > 16);
     } else if (p === 'ready') {
+      liveBox.classList.remove('long');
       liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
     } else if (p === 'starting') {
+      liveBox.classList.remove('long');
       liveText.textContent = '마이크를 준비하고 있어요…';
     } else if (voice.sttUnsupported) {
+      liveBox.classList.remove('long');
       liveText.textContent = '실시간 변환을 쓸 수 없어요. 녹음하거나 직접 입력해 주세요.';
     } else if (waiting) {
+      liveBox.classList.remove('long');
       liveText.textContent = '잠시만요, 안내가 끝나면 바로 들을게요';
     } else {
+      liveBox.classList.remove('long');
       liveText.textContent = txt ? ('“' + txt + '”') : '눌러서 말하기를 누르고 말씀하세요';
     }
 
@@ -1290,6 +1586,13 @@
   }
 
   /* ------------------------------------------------------------- 녹음 (웹) */
+  function micErrCode(err) {
+    var name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') return 'permission_denied';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'not_found';
+    return 'mic_unavailable';
+  }
+
   function startRecorder(stream) {
     voice.recTried = true;
     try {
@@ -1304,14 +1607,25 @@
       voice.chunks = [];
       voice.recActive = true;
       voice.recTried = true;
+      voice.recFailed = false;
+      voice.discardRec = false;
       voice.recT0 = Date.now();
       mr.ondataavailable = function (e) { if (e.data && e.data.size > 0 && gen === voice.gen) voice.chunks.push(e.data); };
-      mr.onerror = function () { if (gen === voice.gen) voice.recError = 'recorder_error'; };
+      mr.onerror = function () { if (gen === voice.gen) { voice.recError = 'recorder_error'; voice.recFailed = true; } };
       mr.onstop = function () {
         if (gen !== voice.gen) { releaseStream(); return; }
         voice.mr = null;
         voice.recActive = false;
         releaseStream();
+        if (voice.discardRec) {
+          // v0.1.4: STT 보호를 위해 버린 녹음 — 음성·시간 모두 폐기하고 계속 듣기
+          voice.discardRec = false;
+          voice.chunks = []; voice.blob = null; voice.audioUrl = null; voice.durMs = 0;
+          pending.audio = null; pending.durMs = 0;
+          finishAudioWait();
+          if (state.elderStep === 'voice') updateVoiceUI();
+          return;
+        }
         var type = mr.mimeType || mime || 'audio/webm';
         var blob = new Blob(voice.chunks, { type: type });
         voice.blob = blob;
@@ -1340,7 +1654,7 @@
       };
       mr.start();
       return true;
-    } catch (e) { voice.mr = null; voice.recActive = false; voice.recError = 'start_failed'; return false; }
+    } catch (e) { voice.mr = null; voice.recActive = false; voice.recError = 'start_failed'; voice.recFailed = true; return false; }
   }
 
   function stopWebRecorder() {
@@ -1352,12 +1666,99 @@
     }
   }
 
-  /* ------------------------------------------------------------ STT (웹) */
+  /* v0.1.4: STT 보호를 위해 지금까지의 녹음을 즉시 버림 */
+  function discardWebRecorder(gen) {
+    voice.recActive = false;
+    voice.chunks = [];
+    voice.blob = null; voice.audioUrl = null; voice.durMs = 0;
+    pending.audio = null; pending.durMs = 0;
+    if (voice.mr && voice.mr.state !== 'inactive') {
+      voice.discardRec = true;
+      try { voice.mr.stop(); } catch (e) { voice.mr = null; voice.discardRec = false; releaseStream(); }
+    } else {
+      voice.mr = null;
+      releaseStream();
+    }
+    finishAudioWait();
+    if (state.elderStep === 'voice') updateVoiceUI();
+  }
+
+  /* ------------------------------------------------------------ STT (웹) — 먼저 시작 */
+  function scheduleWebRecorder(gen, delay, kind) {
+    if (gen !== voice.gen) return;
+    if (voice.recTried || voice.retryNoRec) return;
+    if (voice.recStartTimer) {
+      if (kind === 'fallback') return;      // onstart/audiostart 로 이미 예약됨
+      clearTimeout(voice.recStartTimer);
+    }
+    voice.recStartTimer = setTimeout(function () {
+      voice.recStartTimer = null;
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+      if (voice.recTried || voice.retryNoRec) return;
+      startWebRecorderCapture(gen);
+    }, delay);
+  }
+
+  /* 보조 녹음: STT 가 먼저 마이크를 잡은 뒤에 getUserMedia → MediaRecorder */
+  function startWebRecorderCapture(gen) {
+    if (voice.recTried || voice.retryNoRec) return;
+    if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+    voice.recTried = true;
+    if (!webRecordSupported()) {
+      voice.recFailed = true; voice.recError = 'unsupported';
+      if (state.elderStep === 'voice') updateVoiceUI();
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        return;
+      }
+      if (voice.mr && voice.mr.state && voice.mr.state !== 'inactive') {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        return;
+      }
+      voice.stream = stream;
+      voice.discardRec = false;
+      if (!startRecorder(stream)) { releaseStream(); voice.recError = 'start_failed'; voice.recFailed = true; }
+      if (state.elderStep === 'voice') updateVoiceUI();
+    }).catch(function (err) {
+      if (gen !== voice.gen) return;
+      voice.recFailed = true;
+      voice.recError = micErrCode(err);
+      if (state.elderStep === 'voice') updateVoiceUI();
+    });
+  }
+
+  function webShouldRetrySttAlone(code) {
+    if (voice.sttRetry >= 1 || voice.retryNoRec) return false;
+    if (hasVoiceText()) return false;
+    var recStarted = !!(voice.recActive || voice.recTried || voice.mr);
+    if (!recStarted) return false;
+    return code === 'end' || code === 'no-speech' || code === 'audio-capture' || code === 'aborted';
+  }
+
+  /* 녹음이 STT 마이크를 방해한 경우: 녹음을 버리고 STT 단독으로 1회 재시도 */
+  function retryWebSttAlone(gen, code) {
+    voice.sttRetry += 1;
+    voice.retryNoRec = true;
+    voice.recFailed = true;
+    voice.recError = 'stt_collision';
+    discardWebRecorder(gen);
+    if (state.elderStep === 'voice') updateVoiceUI();
+    setTimeout(function () {
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+      if (voice.rec) return;
+      startSTT();
+    }, 280);
+  }
+
   function startSTT() {
     var nativeStt = getNativeStt();
     if (nativeStt) { startNativeSTT(nativeStt); return; }
     var SR = webSttCtor();
     if (!SR) { voice.sttUnsupported = true; voice.phase = 'ready'; showSttUnavailable(); updateVoiceUI(); return; }
+    var gen = voice.gen;
     try {
       var rec = new SR();
       rec.lang = 'ko-KR';
@@ -1365,6 +1766,13 @@
       rec.continuous = false;
       rec.maxAlternatives = 1;
       voice.rec = rec;
+      var onSttStarted = function () {
+        if (voice.rec !== rec) return;
+        voice.sttStarted = true;
+        scheduleWebRecorder(gen, VOICE_WEB_REC_DELAY_MS, 'stt');
+      };
+      rec.onstart = onSttStarted;
+      rec.onaudiostart = onSttStarted;
       rec.onresult = function (ev) {
         if (state.elderStep !== 'voice' || voice.rec !== rec) return;
         var finalText = '', interim = '';
@@ -1376,7 +1784,7 @@
         if (heard) applyHeardText(heard);
         if (finalText.trim()) {
           voice.rec = null;
-          try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.stop(); } catch (e) {}
+          try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.onstart = null; rec.onaudiostart = null; rec.stop(); } catch (e) {}
           finishListening();
         }
       };
@@ -1384,15 +1792,22 @@
         if (voice.rec !== rec) return;
         voice.rec = null;
         var code = (ev && ev.error) || 'unknown';
+        // 브라우저는 error 뒤에 end 도 보내므로, 이 인식기의 나머지 이벤트를 먼저 끊어 중복 종료를 막음
+        try { rec.onresult = null; rec.onend = null; rec.onerror = null; rec.onstart = null; rec.onaudiostart = null; } catch (e) {}
+        if (webShouldRetrySttAlone(code)) { retryWebSttAlone(gen, code); return; }
         if (code === 'no-speech') finishListening('잘 듣지 못했어요. 다시 눌러 말씀해 주세요.');
         else if (code === 'aborted') finishListening();
         else finishListening(null, code);
       };
       rec.onend = function () {
         if (voice.rec === rec) voice.rec = null;
-        if (voice.phase === 'listening') finishListening();
+        if (voice.phase !== 'listening') return;
+        if (webShouldRetrySttAlone('end')) { retryWebSttAlone(gen, 'end'); return; }
+        finishListening();
       };
       rec.start();
+      // onstart/audiostart 가 늦거나 오지 않는 브라우저에서도 짧은 지연 뒤 보조 녹음 시도
+      scheduleWebRecorder(gen, VOICE_WEB_REC_FALLBACK_MS, 'fallback');
     } catch (e) {
       finishListening(null, 'start_failed');
     }
@@ -1415,13 +1830,39 @@
   }
 
   /* ---------------------------------------------------------- STT (Android) */
+  function scheduleNativeRecFallback(gen, nativeStt) {
+    if (gen !== voice.gen) return;
+    if (voice.nativeRecTried || voice.retryNoRec) return;
+    if (voice.recStartTimer) return;
+    voice.recStartTimer = setTimeout(function () {
+      voice.recStartTimer = null;
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+      if (voice.nativeRecTried || voice.retryNoRec) return;
+      tryStartNativeRec(nativeStt);
+    }, VOICE_NATIVE_SPEECH_FALLBACK_MS);
+  }
+
+  function retryNativeSttAlone(gen) {
+    voice.sttRetry += 1;
+    voice.retryNoRec = true;
+    voice.recFailed = true;
+    voice.recError = 'stt_collision';
+    stopNativeRecorder(true);
+    voice.phase = 'listening';
+    if (state.elderStep === 'voice') updateVoiceUI();
+    setTimeout(function () {
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+      var ns = getNativeStt();
+      if (ns) startNativeSTT(ns);
+    }, 250);
+  }
+
   function startNativeSTT(nativeStt) {
     stopNativeStt(true);
     var gen = voice.gen;
     voice.nativeActive = true;
     voice.nativeStt = nativeStt;
     voice.nativeHandles = [];
-    voice.heardAny = false;
     function add(ev, cb) {
       try {
         var p = nativeStt.addListener(ev, function (payload) {
@@ -1436,7 +1877,13 @@
         } else if (p) voice.nativeHandles.push(p);
       } catch (e) {}
     }
-    add('begin', function () { tryStartNativeRec(nativeStt); });
+    // v0.1.4: 인식 준비(begin)만으로는 녹음을 켜지 않음 — 실제 음성 감지(speech) 뒤에 병행 녹음
+    add('begin', function () { scheduleNativeRecFallback(gen, nativeStt); });
+    add('speech', function () {
+      clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
+      if (voice.phase !== 'listening') return;
+      tryStartNativeRec(nativeStt);
+    });
     add('partial', function (d) {
       if (voice.phase !== 'listening') return;
       if (d && d.text) applyHeardText(d.text);
@@ -1448,22 +1895,13 @@
     });
     add('error', function (d) {
       var code = (d && (d.code || d.error)) || 'unknown';
-      var wasRec = !!(voice.nativeRecActive || voice.recStartTimer);
+      var wasRec = !!(voice.nativeRecActive || voice.nativeRecTried);
       stopNativeStt(false);
       if (voice.phase !== 'listening') return;
-      // 마이크 경합 보호: 녹음 중이고 아직 아무 말도 못 들은 채 인식기가 오류 → 녹음을 멈추고 한 번만 다시 듣기
-      if (wasRec && !voice.heardAny && voice.sttRetry < 1 && !voice.retryNoRec &&
-          (code === 'no_match' || code === 'speech_timeout' || code === 'audio' || code === 'busy' || code === 'client' || code === 'unknown')) {
-        voice.sttRetry += 1;
-        voice.retryNoRec = true;
-        stopNativeRecorder(true);
-        voice.phase = 'listening';
-        if (state.elderStep === 'voice') updateVoiceUI();
-        setTimeout(function () {
-          if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
-          var ns = getNativeStt();
-          if (ns) startNativeSTT(ns);
-        }, 250);
+      // 마이크 경합 보호: 녹음을 켠 상태에서 아직 아무 말도 못 들은 채 인식기가 오류 → 녹음을 버리고 STT 단독 1회 재시도
+      if (wasRec && !voice.heardAny && !hasVoiceText() && voice.sttRetry < 1 && !voice.retryNoRec &&
+          (code === 'no_match' || code === 'no_speech' || code === 'speech_timeout' || code === 'audio' || code === 'busy' || code === 'client' || code === 'unknown')) {
+        retryNativeSttAlone(gen);
         return;
       }
       if (code === 'no_match' || code === 'no_speech' || code === 'speech_timeout') finishListening('잘 듣지 못했어요. 다시 눌러 말씀해 주세요.');
@@ -1471,7 +1909,14 @@
       else finishListening(null, code);
     });
     add('end', function () {
-      if (voice.phase === 'listening') { stopNativeStt(false); finishListening(); }
+      if (voice.phase !== 'listening') return;
+      var wasRec = !!(voice.nativeRecActive || voice.nativeRecTried);
+      stopNativeStt(false);
+      if (wasRec && !voice.heardAny && !hasVoiceText() && voice.sttRetry < 1 && !voice.retryNoRec) {
+        retryNativeSttAlone(gen);
+        return;
+      }
+      finishListening();
     });
     try {
       var pr = nativeStt.start();
@@ -1489,13 +1934,8 @@
       stopNativeStt(false);
       finishListening(null, 'start_failed');
     }
-    // begin 이벤트가 늦게 오거나 오지 않으면 0.6초 뒤 병행 녹음 시도
-    clearTimeout(voice.recStartTimer);
-    voice.recStartTimer = setTimeout(function () {
-      voice.recStartTimer = null;
-      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
-      tryStartNativeRec(nativeStt);
-    }, VOICE_REC_START_DELAY_MS);
+    // begin 이벤트가 오지 않으면 일정 시간 뒤 병행 녹음 시도 (안전장치)
+    scheduleNativeRecFallback(gen, nativeStt);
   }
 
   /* APK 병행 녹음 — FamilyStt.startRecording(MediaRecorder) 시도,
@@ -1516,18 +1956,20 @@
             if (gen !== voice.gen) return;
             if (r && r.started) {
               voice.nativeRecActive = true;
+              voice.recFailed = false;
               if (state.elderStep === 'voice') updateVoiceUI();
             } else {
               voice.nativeRecActive = false;
+              voice.recFailed = true;
               voice.recError = (r && r.reason) || 'not_started';
               if (state.elderStep === 'voice') updateVoiceUI();
             }
-          }, function () { if (gen === voice.gen) voice.nativeRecActive = false; });
+          }, function () { if (gen === voice.gen) { voice.nativeRecActive = false; voice.recFailed = true; } });
         } else {
           voice.nativeRecActive = true;
           if (state.elderStep === 'voice') updateVoiceUI();
         }
-      } catch (e) { voice.nativeRecActive = false; voice.recError = 'start_failed'; }
+      } catch (e) { voice.nativeRecActive = false; voice.recFailed = true; voice.recError = 'start_failed'; }
       return;
     }
     if (webRecordSupported()) {
@@ -1537,9 +1979,10 @@
           return;
         }
         voice.stream = stream;
-        if (!startRecorder(stream)) releaseStream();
+        voice.discardRec = false;
+        if (!startRecorder(stream)) { releaseStream(); voice.recFailed = true; }
         if (state.elderStep === 'voice') updateVoiceUI();
-      }).catch(function () { voice.recError = 'mic_unavailable'; });
+      }).catch(function () { voice.recError = 'mic_unavailable'; voice.recFailed = true; });
     }
   }
 
@@ -1572,58 +2015,46 @@
     } catch (e) { if (!discard) { voice.recError = 'stop_failed'; finishAudioWait(); } }
   }
 
-  /* --------------------------------------------------- 웹: 마이크 + 녹음 시작 */
+  /* --------------------------------------------------- 웹: STT 먼저 → 보조 녹음 */
   function startWebCapture(doStt) {
     var gen = voice.gen;
-    var started = false;
-    function go() {
-      if (started) return; started = true;
-      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') return;
-      if (!doStt && !voice.mr) {
-        voice.phase = 'ready';
-        setVFallback('이 기기에서는 녹음도 실시간 변환도 쓸 수 없어요. 글로 적어 주세요.', true);
-        updateVoiceUI();
-        return;
-      }
-      voice.phase = 'listening';
-      voice.t0 = Date.now();
-      startTimer();
-      if (doStt) startSTT();
-      updateVoiceUI();
-    }
-    if (webRecordSupported()) {
-      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-        if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') {
-          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-          return;
-        }
-        voice.stream = stream;
-        if (!startRecorder(stream)) { releaseStream(); voice.recError = 'start_failed'; }
-        go();
-      }).catch(function (err) {
-        if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') return;
-        voice.recTried = true;
-        var name = err && err.name;
-        voice.recError = (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError')
-          ? 'permission_denied' : (name === 'NotFoundError' || name === 'DevicesNotFoundError' ? 'not_found' : 'mic_unavailable');
-        go();
-      });
+    if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') return;
+    voice.phase = 'listening';
+    voice.t0 = Date.now();
+    startTimer();
+    if (doStt) {
+      // ① 실시간 글자 변환(STT)을 먼저 시작 — 녹음이 마이크를 선점해 글자가 안 잡히는 문제 방지
+      startSTT();
     } else {
-      voice.recTried = true;
-      voice.recError = 'unsupported';
-      go();
+      // STT 미지원 기기: 녹음만 시도, 안 되면 직접 입력 안내
+      voice.recTried = false;
+      startWebRecorderCapture(gen);
+      setTimeout(function () {
+        if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+        if (voice.recFailed && !voice.mr && !voice.recActive && !voice.audioPending) {
+          voice.phase = 'ready';
+          setVFallback('이 기기에서는 녹음도 실시간 변환도 쓸 수 없어요. 글로 적어 주세요.', true);
+        }
+        updateVoiceUI();
+      }, 900);
     }
+    updateVoiceUI();
   }
 
   function startVoice() {
     if (voice.phase === 'starting' || voice.phase === 'listening') return;
     cancelAutoListen();
     stopSpeakingAll();
+    clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
     resetAudioResult();
     voice.sttRetry = 0;
     voice.retryNoRec = false;
     voice.heardAny = false;
     voice.nativeRecTried = false;
+    voice.discardRec = false;
+    voice.recFailed = false;
+    voice.recPending = false;
+    voice.sttStarted = false;
     voice.phase = 'starting';
     clearVFallback();
     var canStt = sttSupported();
@@ -1668,6 +2099,7 @@
     releaseStream();
     voice.phase = 'idle'; voice.mr = null; voice.rec = null; voice.nativeRecActive = false;
     voice.sttUnsupported = false; voice.heardAny = false; voice.sttRetry = 0; voice.retryNoRec = false;
+    voice.discardRec = false; voice.recFailed = false; voice.recPending = false; voice.sttStarted = false;
     voice.audioReady = null; voice.resolveAudioReady = null; voice.audioPending = false;
     clearTimeout(voice.audioWaitTimer); voice.audioWaitTimer = null;
     resetAudioResult();
@@ -1727,6 +2159,8 @@
     cancelAutoListen();
     resetVoiceState();
     state.selected = [];
+    sentDelivery = { state: 'idle', reason: '' };
+    setSentDelivery('idle');
     $('#selPreviewAudio') && $('#selPreviewAudio').removeAttribute('src');
     $('#sentAudio') && $('#sentAudio').removeAttribute('src');
     goStep('voice');
@@ -1772,6 +2206,13 @@
     if (wb) { wb.disabled = !(text || st === 'ready' || st === 'pending'); wb.classList.toggle('no-audio', !(st === 'ready' || st === 'pending')); }
     var tb = $('#modeTextOnlyBtn');
     if (tb) tb.disabled = !text;
+    // v0.1.4: 글로만 보내기가 비활성인 이유를 작은 글씨로 명확히 표시
+    var tsub = $('#modeTextOnlySub');
+    if (tsub) {
+      tsub.textContent = text ? '녹음 없이 글자만 보내요' : '변환된 글자가 없어요 · 다시 말하기로 돌아가 글자를 채워 주세요';
+      tsub.classList.toggle('warn', !text);
+    }
+    if (tb) tb.setAttribute('title', text ? '' : '변환된 글자가 없어요');
   }
 
   function openModeStep() {
@@ -1969,14 +2410,14 @@
     }
     list.innerHTML = editDraft.map(function (f, i) {
       return '<div class="fe-row" data-idx="' + i + '">' +
-        '<input class="fe-rel" type="text" maxlength="6" placeholder="관계" value="' + esc(f.rel) + '" aria-label="관계">' +
+        '<input class="fe-rel" type="text" maxlength="6" placeholder="호칭" value="' + esc(f.rel) + '" aria-label="호칭">' +
         '<input class="fe-name" type="text" maxlength="10" placeholder="이름" value="' + esc(f.name) + '" aria-label="이름">' +
         '<button type="button" class="fe-del" aria-label="삭제"><svg class="ic"><use href="#i-trash"/></svg></button>' +
         '</div>';
     }).join('');
   }
   function openFamilyEdit() {
-    editDraft = data.families.map(function (f) { return { id: f.id, rel: f.rel, name: f.name }; });
+    editDraft = data.families.map(function (f) { return { id: f.id, rel: f.rel, name: f.name, phone: f.phone || '', registered: !!f.registered, at: f.at }; });
     renderFamEdit();
     $('#familyEditModal').hidden = false;
   }
@@ -1986,18 +2427,29 @@
   }
   function saveFamilyEdit() {
     if (!editDraft) return;
+    var prev = data.families || [];
+    var prevIds = prev.map(function (f) { return f.id; });
     var clean = [];
     editDraft.forEach(function (f) {
       var rel = String(f.rel || '').trim();
       var name = String(f.name || '').trim();
       if (!rel && !name) return;
-      clean.push({ id: f.id || uid('fam'), rel: rel || '가족', name: name });
+      var old = null;
+      for (var i = 0; i < prev.length; i++) if (prev[i].id === f.id) { old = prev[i]; break; }
+      clean.push({
+        id: f.id || uid('mem'), rel: rel || '가족', name: name, phone: (old && old.phone) || f.phone || '',
+        registered: !!(old && old.registered), at: (old && old.at) || Date.now()
+      });
     });
     if (!clean.length) { toast('가족을 한 명 이상 남겨 주세요'); return; }
-    data.families = clean;
     var ids = clean.map(function (f) { return f.id; });
+    var removed = prevIds.filter(function (id) { return ids.indexOf(id) < 0; });
+    data.families = clean;
     if (!data.settings) data.settings = {};
-    if (ids.indexOf(data.settings.viewerId) < 0) data.settings.viewerId = ids[0];
+    if (ids.indexOf(data.settings.viewerId) < 0) {
+      data.settings.viewerId = (data.settings.myMemberId && ids.indexOf(data.settings.myMemberId) >= 0) ? data.settings.myMemberId : ids[0];
+    }
+    if (data.settings.myMemberId && ids.indexOf(data.settings.myMemberId) < 0) data.settings.myMemberId = '';
     data.messages.forEach(function (m) {
       if (Array.isArray(m.targets)) m.targets = m.targets.filter(function (id) { return ids.indexOf(id) >= 0; });
       if (Array.isArray(m.readBy)) m.readBy = m.readBy.filter(function (id) { return ids.indexOf(id) >= 0; });
@@ -2006,28 +2458,173 @@
     renderAll();
     broadcast({ family: true });
     closeFamilyEdit();
-    toast('가족 목록을 저장했어요');
+    // v0.1.4: 가족 편집 내용을 families/{roomId}/members 로도 실시간 동기화 — 어르신 테이블 목록에 즉시 반영
+    var jobs = [];
+    var cloudOn = cloud.status === 'online' && !!cloud.db;
+    clean.forEach(function (f, i) {
+      if (!cloudOn) return;
+      var p = pushMemberToCloud(f, i).then(function (res) { if (res && res.ok) f.registered = true; return res; });
+      jobs.push(p);
+    });
+    removed.forEach(function (id) { if (cloudOn) jobs.push(deleteMemberFromCloud(id)); });
+    if (!jobs.length) {
+      toast('가족 목록을 저장했어요');
+    } else {
+      Promise.all(jobs).then(function (rs) {
+        var bad = rs.filter(function (r) { return r && r.ok === false && !r.offline; });
+        persist();
+        renderAll();
+        if (bad.length) toast('이 기기에는 저장했어요 · 가족방에는 ' + (bad[0].reason || '일부') + ' 못했어요');
+        else toast('가족 목록을 저장했어요 · 어머니 테이블에 바로 반영돼요');
+      });
+    }
     if (familyVisible() && state.tab === 'chat') scheduleMarkRead(500);
   }
 
-  function openViewerModal() {
-    var cur = getViewer();
-    $('#viewerList').innerHTML = data.families.map(function (f) {
-      var on = cur && f.id === cur.id;
-      return '<button type="button" class="vw-item' + (on ? ' on' : '') + '" data-viewer-id="' + esc(f.id) + '">' +
-        '<span class="e-avatar">' + esc(f.rel || '가족') + '</span>' +
-        '<span><strong>' + esc(famLabel(f)) + '</strong></span>' +
-        '<span class="vw-check"><svg class="ic"><use href="#i-check"/></svg></span>' +
-        '</button>';
-    }).join('');
-    $('#viewerModal').hidden = false;
+  /* ==========================================================================
+     내 정보 · 가족 등록 (v0.1.4)
+       · 이름/호칭/연락처 메모 → 로컬 저장 + families/{roomId}/members/{memberId} 실시간 저장
+       · 저장 후 '내 기기에서 이 정보로 활성화' → 헤더 배지·답장 senderName/senderRole·읽음 readBy 에 그대로 반영
+       · 어르신 테이블 '2단계 · 누구에게' 목록은 같은 members 구독으로 즉시 자동 갱신
+     ========================================================================== */
+  function getMyMember() {
+    var id = data && data.settings && data.settings.myMemberId;
+    if (!id) return null;
+    var f = getFamily(id);
+    return (f && f.registered) ? f : null;
   }
-  function closeViewerModal() { $('#viewerModal').hidden = true; }
+  function syncMyProfileToCloud() {
+    var me = getMyMember();
+    if (!me) return Promise.resolve({ ok: false });
+    return pushMemberToCloud(me).then(function (res) {
+      if (res && res.ok && data.settings && data.settings.pendingProfile) {
+        data.settings.pendingProfile = false;
+        persist();
+        var msg = $('#pfMsg');
+        if (msg && !$('#profileModal').hidden) setPfMsg('가족방에 연결됐어요 · 내 정보를 저장했어요', 'ok');
+      }
+      return res;
+    });
+  }
+  function setPfMsg(text, kind) {
+    var el = $('#pfMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.remove('ok', 'err');
+    if (kind) el.classList.add(kind);
+    el.hidden = !text;
+  }
+  function syncPfRoleChips() {
+    var v = ($('#pfRole').value || '').trim();
+    $$('#pfRoles .pf-chip').forEach(function (b) { b.classList.toggle('on', (b.dataset.role || '') === v); });
+  }
+  function renderProfileMembers() {
+    var box = $('#pfMemberList');
+    if (!box || !data) return;
+    var myId = data.settings && data.settings.myMemberId;
+    var rid = data.settings && data.settings.viewerId;
+    if (!data.families.length) { box.innerHTML = '<div class="fe-empty">아직 등록된 가족이 없어요.</div>'; return; }
+    box.innerHTML = data.families.map(function (f) {
+      var isMe = f.id === myId;
+      var on = f.id === rid;
+      return '<div class="pf-m' + (on ? ' on' : '') + '" data-member-id="' + esc(f.id) + '">' +
+        '<span class="pf-av' + avClass(f.rel) + '">' + esc(f.rel || '가족') + '</span>' +
+        '<span class="pf-m-main"><strong>' + esc(famLabel(f)) + '</strong><small>' +
+          (isMe ? '내 정보 · 이 기기' : (f.phone ? esc(f.phone) : (f.registered ? '가족방에 등록됨' : '기본 목록'))) +
+        '</small></span>' +
+        (isMe ? '<em class="pf-me">나</em>' : '') +
+        '<button type="button" class="pf-view' + (on ? ' on' : '') + '" data-view-member="' + esc(f.id) + '">' + (on ? '보는 중' : '이 폰으로 보기') + '</button>' +
+        '</div>';
+    }).join('');
+  }
+  function openProfileModal() {
+    var modal = $('#profileModal');
+    if (!modal) return;
+    var me = getMyMember();
+    var cur = me || getViewer();
+    $('#pfName').value = me ? me.name : '';
+    $('#pfRole').value = me ? (me.rel || '') : ((cur && !cur.registered) ? '' : ((cur && cur.rel) || ''));
+    $('#pfPhone').value = me ? (me.phone || '') : '';
+    setPfMsg('', '');
+    syncPfRoleChips();
+    renderProfileMembers();
+    modal.hidden = false;
+  }
+  function closeProfileModal() {
+    var m = $('#profileModal');
+    if (m) m.hidden = true;
+  }
+  function saveProfile() {
+    var name = ($('#pfName').value || '').trim();
+    var role = ($('#pfRole').value || '').trim() || '가족';
+    var phone = ($('#pfPhone').value || '').trim();
+    if (!name) { setPfMsg('이름을 적어 주세요', 'err'); try { $('#pfName').focus(); } catch (e) {} return; }
+    if (name.length > 12) name = name.slice(0, 12);
+    if (role.length > 8) role = role.slice(0, 8);
+    data.settings = data.settings || {};
+    var id = data.settings.myMemberId || '';
+    var existing = id ? getFamily(id) : null;
+    if (!id || !existing) id = uid('mem');
+    var order = (existing && typeof existing.order === 'number') ? existing.order : (function () { var n = 0; data.families.forEach(function (f) { if (f.registered) n += 1; }); return n; })();
+    var member = { id: id, rel: role, name: name, phone: phone, registered: true, order: order, at: (existing && existing.at) || Date.now() };
+    var idx = -1;
+    for (var i = 0; i < data.families.length; i++) if (data.families[i].id === id) { idx = i; break; }
+    if (idx >= 0) data.families[idx] = member; else data.families.push(member);
+    data.settings.myMemberId = id;
+    data.settings.viewerId = id;
+    data.settings.pendingProfile = false;
+    persist();
+    renderAll();
+    renderProfileMembers();
+    updateProfileBanner();
+    if (state.elderStep === 'select') renderSelect();
+    var btn = $('#pfSave');
+    if (btn) btn.disabled = true;
+    setPfMsg('가족방에 저장하는 중…', '');
+    Promise.resolve(pushMemberToCloud(member, order)).then(function (res) {
+      if (btn) btn.disabled = false;
+      if (res && res.ok) {
+        setPfMsg('저장 완료 · 어머니 테이블 누구에게 목록에 "' + role + ' (' + name + ')"이 바로 떠요', 'ok');
+        toast('내 정보를 저장했어요 · 어머니 테이블에 ' + role + ' (' + name + ')으로 보여요');
+        if (familyVisible() && state.tab === 'chat') scheduleMarkRead(500);
+      } else if (res && res.offline) {
+        data.settings.pendingProfile = true;
+        persist();
+        setPfMsg('이 기기에는 저장했어요 · 가족방에 연결되면 함께 등록돼요', '');
+        toast('이 기기에 저장했어요 · 연결되면 가족방에 등록돼요');
+      } else {
+        data.settings.pendingProfile = true;
+        persist();
+        setPfMsg('저장하지 못했어요 · ' + ((res && res.reason) || '잠시 후 다시 시도해 주세요'), 'err');
+        toast('가족방에 저장하지 못했어요 · ' + ((res && res.reason) || '다시 시도해 주세요'));
+      }
+    }, function (e) {
+      if (btn) btn.disabled = false;
+      var rs = friendlyCloudError(e);
+      setPfMsg('저장하지 못했어요 · ' + rs, 'err');
+      toast('가족방에 저장하지 못했어요 · ' + rs);
+    });
+  }
+  function setViewerMember(id) {
+    if (!getFamily(id)) return;
+    data.settings = data.settings || {};
+    data.settings.viewerId = id;
+    persist();
+    renderAll();
+    renderProfileMembers();
+    broadcast({ settings: true });
+    var v = getViewer();
+    toast(famLabel(v) + '의 폰으로 보고 있어요');
+    if (familyVisible() && state.tab === 'chat') scheduleMarkRead(600);
+  }
+
+  function openViewerModal() { openProfileModal(); }
+  function closeViewerModal() { closeProfileModal(); }
 
   function closeModals() {
     closeChatModal();
     closeFamilyEdit();
-    closeViewerModal();
+    closeProfileModal();
   }
 
   /* ---------------------------------------------------------------- 초기화 */
@@ -2214,7 +2811,7 @@
       switchTab('chat');
       hidePushToast();
     });
-    $('#viewerBtn').addEventListener('click', openViewerModal);
+    $('#viewerBtn').addEventListener('click', openProfileModal);
     $('#replyForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var inp = $('#replyInput');
@@ -2410,22 +3007,82 @@
     });
     $('#famEditSave').addEventListener('click', saveFamilyEdit);
 
-    // 모달 — 보는 가족
-    $('#viewerClose').addEventListener('click', closeViewerModal);
-    $('#viewerModal').addEventListener('click', function (e) { if (e.target === $('#viewerModal')) closeViewerModal(); });
-    $('#viewerList').addEventListener('click', function (e) {
-      var b = e.target.closest('.vw-item');
-      if (!b) return;
-      data.settings = data.settings || {};
-      data.settings.viewerId = b.dataset.viewerId;
-      persist();
-      renderAll();
-      broadcast({ settings: true });
-      closeViewerModal();
-      var v = getViewer();
-      toast(famLabel(v) + '의 폰으로 보고 있어요');
-      if (familyVisible() && state.tab === 'chat') scheduleMarkRead(600);
+    // 모달 — 내 정보 · 가족 등록 (v0.1.4)
+    $('#profileClose').addEventListener('click', closeProfileModal);
+    $('#profileModal').addEventListener('click', function (e) { if (e.target === $('#profileModal')) closeProfileModal(); });
+    $('#pfSave').addEventListener('click', saveProfile);
+    $('#pfName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveProfile(); } });
+    ['#pfName', '#pfRole', '#pfPhone'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener('input', function () {
+        var msg = $('#pfMsg');
+        if (msg && msg.classList.contains('err')) setPfMsg('', '');
+        if (sel === '#pfName') { try { $('#pfName').removeAttribute('aria-invalid'); } catch (e) {} }
+      });
     });
+    $('#pfRole').addEventListener('input', syncPfRoleChips);
+    $('#pfRoles').addEventListener('click', function (e) {
+      var b = e.target.closest('.pf-chip');
+      if (!b) return;
+      $('#pfRole').value = b.dataset.role || '';
+      syncPfRoleChips();
+    });
+    $('#pfMemberList').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-view-member]');
+      if (!b) return;
+      setViewerMember(b.dataset.viewMember);
+    });
+    $('#pfFamEditBtn').addEventListener('click', openFamilyEdit);
+    $('#profileBanner').addEventListener('click', openProfileModal);
+    $('#sentRetryBtn').addEventListener('click', retrySend);
+
+    // 보내기 미리보기·전송 완료의 커스텀 단일 오디오 플레이어 (2단계 · 누르기 전에 들어보기)
+    document.addEventListener('click', function (e) {
+      var box = e.target.closest ? e.target.closest('.sa-box') : null;
+      if (!box) return;
+      var audio = box.querySelector('audio');
+      if (!audio) return;
+      var bar = e.target.closest('.sa-bar');
+      if (bar) {
+        var r = bar.getBoundingClientRect();
+        var ratio = r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+        var tot = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        if (tot > 0) { try { audio.currentTime = ratio * tot; } catch (err) {} paintBoxAudio(box); }
+        return;
+      }
+      if (!e.target.closest('.sa-play')) return;
+      if (audio.paused) {
+        $$('.sa-box audio').forEach(function (a) { if (a !== audio) { try { a.pause(); } catch (err) {} } });
+        try { var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (err) {}
+      } else {
+        try { audio.pause(); } catch (err) {}
+      }
+    });
+    document.addEventListener('play', function (e) {
+      var a = e.target;
+      if (!a || a.tagName !== 'AUDIO' || !a.closest || !a.closest('.sa-box')) return;
+      paintBoxAudio(a.closest('.sa-box'));
+    }, true);
+    document.addEventListener('pause', function (e) {
+      var a = e.target;
+      if (!a || a.tagName !== 'AUDIO' || !a.closest || !a.closest('.sa-box')) return;
+      paintBoxAudio(a.closest('.sa-box'));
+    }, true);
+    document.addEventListener('timeupdate', function (e) {
+      var a = e.target;
+      if (!a || a.tagName !== 'AUDIO' || !a.closest || !a.closest('.sa-box')) return;
+      paintBoxAudio(a.closest('.sa-box'));
+    }, true);
+    document.addEventListener('ended', function (e) {
+      var a = e.target;
+      if (!a || a.tagName !== 'AUDIO' || !a.closest || !a.closest('.sa-box')) return;
+      paintBoxAudio(a.closest('.sa-box'));
+    }, true);
+    document.addEventListener('loadedmetadata', function (e) {
+      var a = e.target;
+      if (!a || a.tagName !== 'AUDIO' || !a.closest || !a.closest('.sa-box')) return;
+      paintBoxAudio(a.closest('.sa-box'));
+    }, true);
 
     // 창 크기 변경
     window.addEventListener('resize', function () {

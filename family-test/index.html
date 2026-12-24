@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.3</title>
+<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.4</title>
 <meta name="theme-color" content="#3d5a45">
 <meta name="description" content="할머니비서 가족 앱 테스트 페이지 — 어르신 화면(5단계 흐름)과 가족 앱 화면을 함께 체험합니다.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -53,7 +53,7 @@
       </span>
       <div class="brand-text">
         <strong>시니어테이블 <em>가족</em></strong>
-        <span>테스트 페이지 v0.1.3 · 동시 녹음·전송 선택</span>
+        <span>테스트 페이지 v0.1.4 · 내 정보 연동·STT 순서·전송 확인</span>
       </div>
     </div>
 
@@ -228,7 +228,7 @@
                       <span class="mode-ic"><svg class="ic"><use href="#i-chat"/></svg></span>
                       <span class="mode-txt">
                         <strong>글로만 보내기</strong>
-                        <small>녹음 없이 글자만 보내요</small>
+                        <small id="modeTextOnlySub">녹음 없이 글자만 보내요</small>
                       </span>
                     </button>
                   </div>
@@ -251,9 +251,16 @@
                       <button type="button" class="sel-edit-msg" id="selEditMsg">고치기</button>
                     </div>
                     <p id="selPreviewText"></p>
-                    <div class="sel-audio" id="selAudioWrap" hidden>
-                      <span class="sel-audio-label"><svg class="ic"><use href="#i-mic"/></svg><span id="selAudioLabel">녹음 00:05</span></span>
-                      <audio id="selPreviewAudio" controls preload="metadata"></audio>
+                    <div class="sel-audio sa-box" id="selAudioWrap" hidden>
+                      <button type="button" class="sa-play" id="selAudioPlay" aria-label="녹음 재생"><svg class="ic"><use href="#i-play"/></svg></button>
+                      <div class="sa-main">
+                        <div class="sa-top">
+                          <span class="sel-audio-label"><svg class="ic"><use href="#i-mic"/></svg><span id="selAudioLabel">녹음 00:05</span></span>
+                          <span class="sa-time"><span class="sa-cur">00:00</span> / <span class="sa-dur" id="selAudioDur">00:00</span></span>
+                        </div>
+                        <div class="sa-bar" id="selAudioBar" role="slider" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="sa-fill"></i></div>
+                      </div>
+                      <audio id="selPreviewAudio" preload="metadata"></audio>
                     </div>
                   </div>
 
@@ -277,12 +284,23 @@
                   <div class="sent-check"><svg class="ic"><use href="#i-check"/></svg></div>
                   <h2 class="e-h2 sent-title">전송했습니다</h2>
                   <p class="sent-who" id="sentWho">딸 (김지민)에게 전해 드렸어요</p>
+                  <div class="sent-status" id="sentStatus" role="status" hidden>
+                    <span class="sent-status-text" id="sentStatusText">가족방으로 보내는 중…</span>
+                    <button type="button" class="sent-retry" id="sentRetryBtn" hidden>다시 보내기</button>
+                  </div>
 
                   <div class="sent-msg">
                     <p id="sentText"></p>
-                    <div class="sel-audio" id="sentAudioWrap" hidden>
-                      <span class="sel-audio-label"><svg class="ic"><use href="#i-mic"/></svg><span id="sentAudioLabel">녹음 00:05</span></span>
-                      <audio id="sentAudio" controls preload="metadata"></audio>
+                    <div class="sel-audio sa-box" id="sentAudioWrap" hidden>
+                      <button type="button" class="sa-play" id="sentAudioPlay" aria-label="녹음 재생"><svg class="ic"><use href="#i-play"/></svg></button>
+                      <div class="sa-main">
+                        <div class="sa-top">
+                          <span class="sel-audio-label"><svg class="ic"><use href="#i-mic"/></svg><span id="sentAudioLabel">녹음 00:05</span></span>
+                          <span class="sa-time"><span class="sa-cur">00:00</span> / <span class="sa-dur" id="sentAudioDur">00:00</span></span>
+                        </div>
+                        <div class="sa-bar" role="slider" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="sa-fill"></i></div>
+                      </div>
+                      <audio id="sentAudio" preload="metadata"></audio>
                     </div>
                   </div>
 
@@ -407,6 +425,11 @@
                       <p class="p-room-hint" id="roomHint">같은 가족방 코드를 넣은 가족 폰과 어디서든(Wi-Fi·5G/LTE) 실시간으로 안부를 주고받아요.</p>
                     </div>
                   </div>
+                  <button type="button" class="p-profile-banner" id="profileBanner" hidden>
+                    <span class="ppb-ic"><svg class="ic"><use href="#i-pencil"/></svg></span>
+                    <span class="ppb-text"><strong id="profileBannerTitle">내 정보를 등록해 주세요</strong><small id="profileBannerSub">이름·호칭을 넣으면 어머니 테이블 누구에게 목록에 내가 떠요</small></span>
+                    <span class="ppb-go">등록</span>
+                  </button>
                   <div class="p-timeline" id="timeline"></div>
                   <div class="p-compose">
                     <div class="p-quick-replies" id="quickReplies">
@@ -606,7 +629,51 @@
     </div>
   </div>
 
-  <!-- ===== 보는 가족 바꾸기 ===== -->
+  <!-- ===== 내 정보 · 가족 등록 (v0.1.4) ===== -->
+  <div class="modal" id="profileModal" hidden>
+    <div class="modal-card profile-modal-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+      <header class="modal-head">
+        <div class="mh-title">
+          <strong id="profileTitle">내 정보 · 가족 등록</strong>
+          <span>적은 이름·호칭이 어머니 테이블 '누구에게' 목록과 답장에 그대로 보여요</span>
+        </div>
+        <button type="button" class="mh-close" id="profileClose"><svg class="ic"><use href="#i-x"/></svg>닫기</button>
+      </header>
+      <div class="profile-body">
+        <label class="pf-field">
+          <span>이름 <em>(필수)</em></span>
+          <input id="pfName" type="text" maxlength="12" placeholder="예: 이성원" autocomplete="off" aria-label="이름">
+        </label>
+        <div class="pf-field">
+          <span>호칭 / 역할 <em>(고르거나 직접 입력)</em></span>
+          <div class="pf-chips" id="pfRoles" role="group" aria-label="호칭 선택">
+            <button type="button" class="pf-chip" data-role="딸">딸</button>
+            <button type="button" class="pf-chip" data-role="아들">아들</button>
+            <button type="button" class="pf-chip" data-role="며느리">며느리</button>
+            <button type="button" class="pf-chip" data-role="사위">사위</button>
+            <button type="button" class="pf-chip" data-role="배우자">배우자</button>
+            <button type="button" class="pf-chip" data-role="보호자">보호자</button>
+            <button type="button" class="pf-chip" data-role="관리자">관리자</button>
+          </div>
+          <input id="pfRole" type="text" maxlength="8" placeholder="직접 입력 (예: 보호자)" autocomplete="off" aria-label="호칭 직접 입력">
+        </div>
+        <label class="pf-field">
+          <span>연락처 메모 <em>(선택)</em></span>
+          <input id="pfPhone" type="text" maxlength="30" placeholder="예: 010-0000-0000" autocomplete="off" aria-label="연락처 메모">
+        </label>
+        <div class="pf-msg" id="pfMsg" role="status" hidden></div>
+        <button type="button" class="e-primary pf-save" id="pfSave"><span>저장하고 내 기기에서 활성화</span><svg class="ic"><use href="#i-check"/></svg></button>
+        <div class="pf-list-head">
+          <span>이 가족방에 등록된 가족</span>
+          <button type="button" class="fam-edit" id="pfFamEditBtn"><svg class="ic"><use href="#i-pencil"/></svg>가족 편집</button>
+        </div>
+        <div class="pf-list" id="pfMemberList"></div>
+        <p class="pf-hint">저장하면 가족방(Cloud Firestore)에 실시간으로 저장되어 어르신 테이블의 '누구에게 보내시겠어요?' 목록에 바로 나타나요. 답장·읽음에도 내 이름과 호칭이 그대로 표시돼요.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 보는 가족 바꾸기 (v0.1.4부터 내 정보 · 가족 등록 시트의 '이 폰으로 보기'로 통합) ===== -->
   <div class="modal" id="viewerModal" hidden>
     <div class="modal-card viewer-modal-card" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
       <header class="modal-head">
