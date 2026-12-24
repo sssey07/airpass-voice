@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.0</title>
+<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.1</title>
 <meta name="theme-color" content="#3d5a45">
 <meta name="description" content="할머니비서 가족 앱 테스트 페이지 — 어르신 화면(5단계 흐름)과 가족 앱 화면을 함께 체험합니다.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -53,7 +53,7 @@
       </span>
       <div class="brand-text">
         <strong>시니어테이블 <em>가족</em></strong>
-        <span>테스트 페이지 v0.1.0 · 기기 안 시뮬레이션</span>
+        <span>테스트 페이지 v0.1.1 · 기기 안 시뮬레이션</span>
       </div>
     </div>
 
@@ -180,7 +180,10 @@
                     <audio id="vRecAudio" controls preload="metadata" hidden></audio>
                   </div>
 
-                  <label class="v-label" for="vText">변환된 글자 <span>(고칠 수 있어요)</span></label>
+                  <div class="v-label-row">
+                    <label class="v-label" for="vText">변환된 글자 <span>(고칠 수 있어요)</span></label>
+                    <button type="button" class="v-rec-toggle" id="vRecModeBtn" aria-pressed="false" title="마이크를 한 번에 하나만 써서 충돌을 막아요"><svg class="ic"><use href="#i-mic"/></svg><span id="vRecModeLabel">음성 녹음도 붙이기</span></button>
+                  </div>
                   <textarea id="vText" class="v-text" rows="2" maxlength="120" placeholder="말씀하신 내용이 여기에 글로 보여요"></textarea>
 
                   <div class="v-examples" id="vExamples">
@@ -190,7 +193,13 @@
                     <button type="button" class="v-ex" data-phrase="내일 병원 같이 가자">내일 병원 같이 가자</button>
                   </div>
 
-                  <p class="v-fallback" id="vFallback" hidden>마이크를 쓸 수 없어요. 위에 글로 적거나 빠른 예시를 눌러 주세요.</p>
+                  <div class="v-fallback" id="vFallback" hidden role="alert">
+                    <p class="v-fallback-msg" id="vFallbackMsg">현재 브라우저는 실시간 변환을 지원하지 않아요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.</p>
+                    <div class="v-fallback-btns">
+                      <button type="button" class="v-fb-btn v-fb-rec" id="vFallbackRecBtn"><svg class="ic"><use href="#i-mic"/></svg>녹음으로 보내기</button>
+                      <button type="button" class="v-fb-btn v-fb-type" id="vFallbackTypeBtn"><svg class="ic"><use href="#i-pencil"/></svg>직접 입력</button>
+                    </div>
+                  </div>
 
                   <button type="button" class="e-primary" id="vSendBtn" disabled><span>전송하기</span><svg class="ic"><use href="#i-send"/></svg></button>
                 </section>
@@ -342,14 +351,21 @@
 
                 <!-- 안부 탭 -->
                 <section class="p-panel p-chat on" data-panel="chat" aria-label="안부 메시지">
-                  <div class="p-hero">
-                    <div class="p-hero-top">
+                  <div class="p-hero" id="pHero">
+                    <button type="button" class="p-hero-bar" id="heroBarBtn" aria-expanded="false" aria-controls="heroFull">
                       <span class="tag"><i class="live-dot"></i>실시간 연결</span>
-                      <span class="p-date" id="heroDate">12월 24일 목요일</span>
+                      <span class="phb-status" id="heroBarStatus">알림 받기</span>
+                      <span class="phb-toggle"><span id="heroBarToggleLabel">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                    </button>
+                    <div class="p-hero-full" id="heroFull">
+                      <div class="p-hero-top">
+                        <span class="tag"><i class="live-dot"></i>실시간 연결</span>
+                        <span class="p-date" id="heroDate">12월 24일 목요일</span>
+                      </div>
+                      <h1>어머니의 안부</h1>
+                      <p>어머니가 말씀하시면 글자와 녹음이 여기로 바로 와요.<br>답장을 보내면 어머니 화면에서 읽어 드려요.</p>
+                      <button type="button" class="p-notify" id="notifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
                     </div>
-                    <h1>어머니의 안부</h1>
-                    <p>어머니가 말씀하시면 글자와 녹음이 여기로 바로 와요.<br>답장을 보내면 어머니 화면에서 읽어 드려요.</p>
-                    <button type="button" class="p-notify" id="notifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
                   </div>
                   <div class="p-timeline" id="timeline"></div>
                   <div class="p-compose">

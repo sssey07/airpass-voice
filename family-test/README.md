@@ -1,4 +1,4 @@
-# 시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 (v0.1.0)
+# 시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 (v0.1.1)
 
 할머니비서(AIRPASS) 가족 앱 테스트 페이지입니다. **어르신 화면(5단계 흐름)** 과 **가족 앱 화면**을
 한 페이지에서 나란히 보거나 각각 크게 보며 체험할 수 있고, 같은 웹 소스를 Android APK(Capacitor)로도 감쌉니다.
@@ -16,13 +16,14 @@
 | 단계 | 내용 |
 | --- | --- |
 | 1. 첫 선택 | 큰 버튼 2개 — **[할머니비서와 대화하기]** (기존 사이트를 앱 안에서 열기 / 새 창 링크), **[등록된 가족에게 말로 전하기]** |
-| 2. 음성 입력 | 큰 **[눌러서 말하기]** — `SpeechRecognition` 실시간 글자 변환 + `MediaRecorder` 실제 녹음 동시 생성. 마이크 미지원·거절 시 텍스트 입력 + 빠른 예시 3종 자동 폴백. 화면 진입 TTS *"보내실 말씀을 편하게 해 주세요"* |
+| 2. 음성 입력 | 큰 **[눌러서 말하기]** — **실시간 글자 변환(STT) 우선**. 웹은 `SpeechRecognition`, APK는 네이티브 `FamilyStt`(Android `SpeechRecognizer`, ko-KR, 부분 결과). 마이크를 한 번에 하나만 쓰도록 녹음은 **[음성 녹음도 붙이기]**별도 모드(`MediaRecorder`)에서만 켬. STT 미지원·오류 시 안내 문구 + **[녹음으로 보내기] / [직접 입력]** 폴백. 화면 진입 TTS *"보내실 말씀을 편하게 해 주세요"* |
 | 3. 가족 선택 | 등록된 가족(기본: 딸 (김지민), 아들 (김철수), 며느리 (박영희)) 다중 선택 + 맨 아래 **[모두에게]** 토글 + 내용·녹음 미리보기 → **[확인하고 보내기]**. 진입 TTS *"누구에게 보내시겠어요?"* |
 | 완료 | 전송 완료 화면 + TTS *"전송했습니다"* + 읽음 상태(예: *"딸이 확인했어요"*) + 큰 글씨 답장 카드 · **[읽어 주기]**(TTS) · 자동 읽기 토글 |
 | 가족 편집 | 관계·이름 추가/편집/삭제, `localStorage` 저장 |
 
 ### 가족 앱 화면 (자녀·보호자)
 - **안부 타임라인**: 변환된 글자 + 실제 녹음 파일 재생 버튼(`<audio controls>`), 대상 표시(나에게/모두에게)
+- **해상도 자동 맞춤**: 모바일·폴드 바깥 화면·태블릿·APK(`body.ui-compact`)에서는 가짜 상태바를 숨기고 `100dvh`+`env(safe-area-inset-*)`로 화면을 채우며, `어머니의 안부` 배너를 **1줄 상태바(● 실시간 연결 · 알림 상태 + 펼치기/접기)**로 접어 대화 타임라인이 화면의 55% 이상을 차지합니다. 타임라인은 새 메시지·화면 전환·회전 시 항상 최신 메시지로 자동 스크롤합니다.
 - **인앱 푸시 배너** + `Notification` API(권한 허용 시) + **읽음 표시**(어르신 화면에 반영)
 - **빠른 답장 / 직접 답장** → 어르신 화면 큰 글씨 카드 + [읽어 주기] / 자동 읽기
 - **오늘 건강**, **약·일정 알림** 탭 유지 (약·일정 토글/추가는 어르신 화면 미니 카드에 반영)
@@ -53,12 +54,15 @@ python3 -m http.server 8080
 | `js/app.js` | 5단계 흐름 · STT/녹음/TTS · 가족 앱 타임라인 · localStorage 동기화 |
 | `manifest.webmanifest`, `sw.js` | PWA 메타(같은 출처 정적 파일만 캐시) |
 | `fonts/`, `icons/` | BlackHanSans · 앱 아이콘 |
-| `tools/verify.py` | Playwright 자동 검증(레이아웃·흐름·콘솔 오류·스크린샷) |
+| `tools/verify_v011.py` | Playwright 자동 검증 v0.1.1 — 4개 뷰포트(360×640·390×844·673×841·1280×800) 레이아웃·타임라인 비율·STT/녹음 모드·native 목·콘솔 오류·스크린샷 |
+| `tools/verify.py` | v0.1.0 당시 자동 검증 기록(참고용) |
 
-Android 프로젝트는 `work/android_build_family_v010/` (Capacitor 6 · 앱 ID `com.gdynamics.seniorfamily` · 앱 이름 `시니어테이블 가족` · versionCode 1 / versionName `0.1.0-test`).
-네이티브 보조 플러그인: `FamilyTts`(Android TextToSpeech로 읽어 주기), `FamilyShell`(새 창 링크를 외부 브라우저로 열기).
+Android 프로젝트는 `work/android_build_family_v010/` (Capacitor 6 · 앱 ID `com.gdynamics.seniorfamily` · 앱 이름 `시니어테이블 가족` · versionCode 2 / versionName `0.1.1-test`).
+네이티브 보조 플러그인: `FamilyStt`(Android `SpeechRecognizer` 한국어 실시간 STT — `partial`/`result`/`error`/`end` 이벤트, `RECORD_AUDIO` 권한 요청), `FamilyTts`(Android TextToSpeech로 읽어 주기), `FamilyShell`(새 창 링크를 외부 브라우저로 열기).
 
 ## 4. 테스트 한계 (중요)
 - 지금은 **서버가 연결되지 않은 시뮬레이션**입니다. 같은 기기(탭) 안에서 `localStorage` + `BroadcastChannel` 로 주고받는 것처럼 보여 줄 뿐, **다른 사람의 다른 폰으로 실제 전송되지는 않습니다.**
 - 실제 가족 폰 간 실시간 전송·푸시 알림은 다음 단계에서 **Firebase**(인증·Firestore/Realtime DB·FCM 푸시) 연동이 필요합니다.
-- Android WebView 는 음성 인식(`SpeechRecognition`)을 지원하지 않는 경우가 많아, APK에서는 **녹음(MediaRecorder) + 글자 입력/빠른 예시**로 동작하며, 읽어 주기는 네이티브 TTS 플러그인(`FamilyTts`)을 사용합니다.
+- Android WebView 는 웹 `SpeechRecognition`이 없어, APK에서는 네이티브 `FamilyStt`(Android 기본 `SpeechRecognizer`)로 실시간 글자 변환을 시도합니다. 기기에 한국어 인식 서비스가 없거나 실패하면 **[녹음으로 보내기] / [직접 입력]** 안내로 넘어갑니다. 읽어 주기는 네이티브 TTS(`FamilyTts`)를 사용합니다.
+- `SpeechRecognizer`와 `MediaRecorder`는 마이크를 동시에 잡으면 충돌하는 기기가 많아 **한 번에 하나만** 쓰도록 분리했습니다(실시간 변환 우선, 녹음은 별도 모드). 실제 갤럭시 폴드/일반폰 실기기에서의 STT 품질·권한 팝업·인식 서비스 유무는 이번에도 자동 테스트(목)로만 확인했고 실기기 확인은 남아 있습니다.
+- v0.1.1 자동 검증 결과는 `downloads/2026-12-24_가족앱_v011/검증결과.json`, 대표 스크린샷은 같은 폴더에 있습니다.

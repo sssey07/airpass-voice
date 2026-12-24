@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.0
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.1
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
    흐름
@@ -29,7 +29,9 @@
   var pending = { text: '', audio: null, durMs: 0 };
   var voice = {
     phase: 'idle', gen: 0, rec: null, mr: null, stream: null, chunks: [],
-    timer: null, maxTimer: null, t0: 0, durMs: 0, blob: null, audioUrl: null
+    timer: null, maxTimer: null, t0: 0, durMs: 0, blob: null, audioUrl: null,
+    mode: 'stt', sttUnsupported: false,
+    nativeStt: null, nativeHandles: [], nativeActive: false
   };
   var lastSentId = null;
   var editDraft = null;
@@ -81,6 +83,22 @@
     return ((ch - 0xAC00) % 28) > 0 ? withBatchim : withoutBatchim;
   }
   function isMobile() { return window.innerWidth < 900; }
+
+  /* ------------------------------------------------- 해상도 자동 맞춤·스크롤 */
+  var mqCompact = (window.matchMedia) ? window.matchMedia('(max-width: 899px), (max-height: 760px)') : null;
+  function updateUiMode() {
+    var compact = false;
+    try { compact = state.native || !!(mqCompact && mqCompact.matches); } catch (e) {}
+    document.body.classList.toggle('ui-compact', compact);
+  }
+  function scrollTimelineToBottom() {
+    var tl = $('#timeline');
+    if (!tl || !familyVisible() || state.tab !== 'chat') return;
+    var go = function () { try { tl.scrollTop = tl.scrollHeight; } catch (e) {} };
+    go();
+    if (window.requestAnimationFrame) window.requestAnimationFrame(go);
+    setTimeout(go, 90);
+  }
 
   /* ------------------------------------------------------------- 데이터 시드 */
   function seedData() {
@@ -321,6 +339,7 @@
     if (step === 'home') hideReplyAlert();
     var active = $('.e-step.on');
     if (active) active.scrollTop = 0;
+    if (step === 'voice') refreshVoicePanel();
   }
 
   /* ==========================================================================
@@ -365,7 +384,7 @@
     } else {
       tl.innerHTML = list.map(bubbleHtml).join('');
     }
-    tl.scrollTop = tl.scrollHeight;
+    scrollTimelineToBottom();
   }
 
   function itemHtmlPhone(item, kind) {
@@ -545,17 +564,19 @@
     var btn = $('#notifyBtn');
     if (!btn) return;
     var labelEl = btn.querySelector('span') || btn;
+    var statusEl = $('#heroBarStatus');
     if (!('Notification' in window)) {
       btn.disabled = true;
       labelEl.textContent = '이 환경은 휴대폰 알림 미지원';
+      if (statusEl) statusEl.textContent = '알림 미지원';
       return;
     }
     var p = Notification.permission;
     btn.disabled = false;
     btn.classList.toggle('granted', p === 'granted');
-    if (p === 'granted') labelEl.textContent = '휴대폰 알림 켜짐';
-    else if (p === 'denied') labelEl.textContent = '브라우저 알림이 꺼져 있어요';
-    else labelEl.textContent = '휴대폰 알림 받기';
+    if (p === 'granted') { labelEl.textContent = '휴대폰 알림 켜짐'; if (statusEl) statusEl.textContent = '알림 켜짐'; }
+    else if (p === 'denied') { labelEl.textContent = '브라우저 알림이 꺼져 있어요'; if (statusEl) statusEl.textContent = '알림 꺼짐'; }
+    else { labelEl.textContent = '휴대폰 알림 받기'; if (statusEl) statusEl.textContent = '알림 받기'; }
   }
   function requestNotifyPermission() {
     if (!('Notification' in window)) return;
@@ -602,6 +623,7 @@
     var isForViewer = !!(viewer && (msg.targets || []).indexOf(viewer.id) >= 0);
     var visibleNow = familyVisible() && state.tab === 'chat' && isForViewer;
     if (visibleNow) {
+      scrollTimelineToBottom();
       scheduleMarkRead(1600);
     } else {
       state.unread += 1;
@@ -668,41 +690,131 @@
   }
 
   /* ==========================================================================
-     음성 입력 (STT + MediaRecorder)
+     음성 입력 — 실시간 글자 변환(STT) 우선 · 필요할 때만 녹음 모드
+       · Android APK : 네이티브 플러그인 FamilyStt (SpeechRecognizer, ko-KR, partial)
+       · 웹 브라우저 : SpeechRecognition / webkitSpeechRecognition
+       · [음성 녹음도 붙이기] · [녹음으로 보내기] → MediaRecorder 녹음 전용
+         (SpeechRecognizer 와 MediaRecorder 가 마이크를 동시에 잡으면 충돌하는 기기가 많아
+          한 번에 하나만 사용합니다)
      ========================================================================== */
+  var STT_UNSUPPORTED_MSG = '현재 브라우저는 실시간 변환을 지원하지 않아요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.';
+
+  function getNativeStt() {
+    try {
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FamilyStt) return window.Capacitor.Plugins.FamilyStt;
+    } catch (e) {}
+    return null;
+  }
+  function webSttCtor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+  function sttSupported() {
+    return !!(getNativeStt() || webSttCtor());
+  }
+
   function setVFallback(msg, focus) {
-    var el = $('#vFallback');
-    el.textContent = msg;
-    el.hidden = false;
+    var box = $('#vFallback');
+    if (!box) return;
+    var m = $('#vFallbackMsg');
+    if (m) m.textContent = msg || STT_UNSUPPORTED_MSG;
+    box.hidden = false;
     if (focus) { try { $('#vText').focus(); } catch (e) {} }
   }
-  function clearVFallback() { $('#vFallback').hidden = true; }
+  function clearVFallback() {
+    var box = $('#vFallback');
+    if (box) box.hidden = true;
+  }
+  function showSttUnavailable() {
+    setVFallback(STT_UNSUPPORTED_MSG, false);
+  }
 
   function updateSendBtn() { $('#vSendBtn').disabled = !(($('#vText').value || '').trim()); }
+
+  function updateRecModeUI() {
+    var rec = voice.mode === 'rec';
+    var btn = $('#vRecModeBtn');
+    if (btn) {
+      btn.classList.toggle('on', rec);
+      btn.setAttribute('aria-pressed', rec ? 'true' : 'false');
+    }
+    var lbl = $('#vRecModeLabel');
+    if (lbl) lbl.textContent = rec ? '녹음 모드 끄기' : '음성 녹음도 붙이기';
+  }
+
+  function setVoiceMode(mode, opts) {
+    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') stopVoice();
+    var rec = mode === 'rec';
+    if (voice.mode !== (rec ? 'rec' : 'stt')) clearVFallback();
+    voice.mode = rec ? 'rec' : 'stt';
+    updateRecModeUI();
+    if (!rec) {
+      voice.sttUnsupported = !sttSupported();
+      if (voice.sttUnsupported) showSttUnavailable();
+    } else {
+      voice.sttUnsupported = false;
+    }
+    updateVoiceUI();
+    if (rec && opts && opts.start) startVoice();
+  }
+
+  function refreshVoicePanel() {
+    updateRecModeUI();
+    var su = (voice.mode === 'stt' && !sttSupported());
+    voice.sttUnsupported = su;
+    if (su) showSttUnavailable(); else clearVFallback();
+    updateVoiceUI();
+  }
 
   function updateVoiceUI() {
     var p = voice.phase;
     var live = (p === 'listening' || p === 'recording');
+    var recMode = voice.mode === 'rec';
     var btn = $('#vMicBtn');
     btn.classList.toggle('on', live);
     btn.setAttribute('aria-pressed', live ? 'true' : 'false');
-    $('#vMicLabel').textContent = live ? '듣고 있어요 · 멈추기' : '눌러서 말하기';
-    $('#vMicSub').textContent = live ? '말씀을 마치시면 다시 눌러 멈춰 주세요'
-      : (p === 'starting' ? '마이크를 준비하고 있어요…' : '마이크를 누르고 말씀하세요');
+    $('#vMicLabel').textContent = live
+      ? (p === 'recording' ? '녹음 중 · 멈추기' : '듣고 있어요 · 멈추기')
+      : (recMode ? '녹음 시작하기' : '눌러서 말하기');
+    $('#vMicSub').textContent = live
+      ? '말씀을 마치시면 다시 눌러 멈춰 주세요'
+      : (p === 'starting' ? '마이크를 준비하고 있어요…'
+        : (recMode ? '목소리를 녹음해 함께 보내요 (글자도 적어 주세요)'
+          : (voice.sttUnsupported ? '녹음이나 직접 입력을 이용해 주세요' : '실시간으로 글자로 바꿔 드려요')));
     $('#vWave').hidden = !live;
     $('#vLive').classList.toggle('listening', live);
+
     var txt = ($('#vText').value || '').trim();
     var liveText = $('#vLiveText');
-    if (live) liveText.textContent = txt ? ('“' + txt + '”') : '듣고 있어요… 말씀해 주세요';
-    else if (p === 'ready') liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
-    else liveText.textContent = txt ? ('“' + txt + '”') : '눌러서 말하기를 누르고 말씀하세요';
+    if (live) {
+      liveText.textContent = txt ? ('“' + txt + '”') : (p === 'recording' ? '녹음하고 있어요… 말씀해 주세요' : '듣고 있어요… 말씀해 주세요');
+    } else if (p === 'ready') {
+      if (recMode) {
+        liveText.textContent = voice.audioUrl
+          ? '녹음했어요. 다르면 아래 글자를 고쳐 주세요.'
+          : (txt ? '녹음한 목소리와 함께 보낼 글자를 적어 주세요.' : '녹음이 끝났어요. 함께 보낼 글자를 적어 주세요.');
+      } else {
+        liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
+      }
+    } else if (p === 'starting') {
+      liveText.textContent = '마이크를 준비하고 있어요…';
+    } else if (voice.sttUnsupported && !recMode) {
+      liveText.textContent = '실시간 변환을 쓸 수 없어요. 녹음이나 직접 입력을 이용해 주세요.';
+    } else {
+      liveText.textContent = txt ? ('“' + txt + '”') : (recMode ? '녹음 시작하기를 누르면 목소리를 녹음해요' : '눌러서 말하기를 누르고 말씀하세요');
+    }
 
     var row = $('#vRecRow'), dot = $('#vRecDot'), audio = $('#vRecAudio');
-    if (live || p === 'starting') {
+    if (p === 'recording') {
       row.hidden = false;
       row.classList.add('recording');
       dot.hidden = false;
-      $('#vRecLabel').textContent = p === 'starting' ? '마이크 준비 중…' : ('녹음 중 ' + fmtDur(Date.now() - voice.t0));
+      $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
+      audio.hidden = true;
+    } else if (p === 'starting' && recMode) {
+      row.hidden = false;
+      row.classList.add('recording');
+      dot.hidden = false;
+      $('#vRecLabel').textContent = '마이크 준비 중…';
       audio.hidden = true;
     } else if (p === 'ready' && (voice.audioUrl || voice.blob)) {
       row.hidden = false;
@@ -729,9 +841,62 @@
 
   function stopRecognition() {
     if (voice.rec) {
-      try { voice.rec.onresult = null; voice.rec.onerror = null; voice.rec.onend = null; voice.rec.abort(); } catch (e) {}
+      var rec = voice.rec;
       voice.rec = null;
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; } catch (e) {}
+      try { rec.stop(); } catch (e) { try { rec.abort(); } catch (e2) {} }
     }
+  }
+
+  function stopNativeStt(alsoCancel) {
+    var ns = voice.nativeStt;
+    voice.nativeStt = null;
+    voice.nativeActive = false;
+    var hs = voice.nativeHandles || [];
+    voice.nativeHandles = [];
+    hs.forEach(function (h) { try { if (h && h.remove) h.remove(); } catch (e) {} });
+    if (ns) {
+      try {
+        if (alsoCancel && ns.cancel) { var pc = ns.cancel(); if (pc && pc.catch) pc.catch(function () {}); }
+        else if (ns.stop) { var ps = ns.stop(); if (ps && ps.catch) ps.catch(function () {}); }
+      } catch (e) {}
+    }
+  }
+
+  function finishListening(notice, failCode) {
+    clearTimeout(voice.maxTimer); voice.maxTimer = null;
+    clearInterval(voice.timer); voice.timer = null;
+    if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') voice.phase = 'ready';
+    if (failCode && failCode !== 'no-speech' && failCode !== 'aborted') handleSttFailure(failCode);
+    if (state.elderStep === 'voice') {
+      updateVoiceUI();
+      if (notice) $('#vLiveText').textContent = notice;
+    }
+  }
+
+  function applyHeardText(heard) {
+    var v = (heard || '').trim();
+    if (!v) return;
+    $('#vText').value = v;
+    var lt = $('#vLiveText');
+    if (lt) lt.textContent = '“' + v + '”';
+    updateSendBtn();
+  }
+
+  function handleSttFailure(code) {
+    var msg;
+    if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'permission_denied' || code === 'insufficient_permissions') {
+      msg = '마이크 권한이 없어요. 주소창의 자물쇠에서 마이크를 허용하거나, 녹음·직접 입력을 이용해 주세요.';
+    } else if (code === 'audio' || code === 'audio-capture' || code === 'busy') {
+      msg = '마이크를 잡지 못했어요. 다른 앱의 마이크를 끄거나, 녹음·직접 입력을 이용해 주세요.';
+    } else if (code === 'network' || code === 'network_timeout' || code === 'server') {
+      msg = '실시간 변환 서버에 연결하지 못했어요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.';
+    } else if (code === 'language-not-supported' || code === 'language_unavailable') {
+      msg = '이 기기에는 한국어 실시간 변환이 없어요. 녹음·직접 입력을 이용해 주세요.';
+    } else {
+      msg = '실시간 글자 변환이 잘 안 돼요. 다시 눌러 말씀하시거나, 녹음·직접 입력을 이용해 주세요.';
+    }
+    setVFallback(msg, false);
   }
 
   function startRecorder(stream) {
@@ -767,7 +932,7 @@
           };
           fr.readAsDataURL(blob);
         }
-        if (voice.phase === 'listening' || voice.phase === 'recording') voice.phase = 'ready';
+        if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') voice.phase = 'ready';
         if (state.elderStep === 'voice') updateVoiceUI();
       };
       mr.start();
@@ -776,11 +941,10 @@
   }
 
   function startSTT() {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setVFallback('이 기기에서는 음성 인식이 안 돼요. 말씀하신 뒤 버튼을 눌러 멈추고, 글자는 아래에 적어 주세요.', false);
-      return;
-    }
+    var nativeStt = getNativeStt();
+    if (nativeStt) { startNativeSTT(nativeStt); return; }
+    var SR = webSttCtor();
+    if (!SR) { voice.sttUnsupported = true; voice.phase = 'ready'; showSttUnavailable(); updateVoiceUI(); return; }
     try {
       var rec = new SR();
       rec.lang = 'ko-KR';
@@ -796,83 +960,118 @@
           if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
         }
         var heard = (finalText || interim).trim();
-        if (heard) {
-          $('#vText').value = heard;
-          $('#vLiveText').textContent = '“' + heard + '”';
-          updateSendBtn();
-        }
+        if (heard) applyHeardText(heard);
         if (finalText.trim()) {
-          $('#vText').value = finalText.trim();
-          stopVoice();
+          voice.rec = null;
+          try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.stop(); } catch (e) {}
+          finishListening();
         }
       };
       rec.onerror = function (ev) {
         if (voice.rec !== rec) return;
-        var code = ev && ev.error;
-        if (code === 'not-allowed' || code === 'service-not-allowed') {
-          setVFallback('마이크 권한이 없어요. 아래에 글로 적어 주세요.', true);
-        } else if (code === 'no-speech' || code === 'aborted') {
-          /* 무음 — 녹음은 계속 */
-        } else {
-          setVFallback('음성 인식이 잘 안 돼요. 말씀하신 뒤 버튼을 눌러 멈추고, 글자는 아래에 적어 주세요.', true);
-        }
         voice.rec = null;
+        var code = (ev && ev.error) || 'unknown';
+        if (code === 'no-speech') finishListening('잘 듣지 못했어요. 다시 눌러 말씀해 주세요.');
+        else if (code === 'aborted') finishListening();
+        else finishListening(null, code);
       };
       rec.onend = function () {
         if (voice.rec === rec) voice.rec = null;
-        if (voice.phase === 'listening' && !voice.mr) {
-          voice.phase = 'ready';
-          if (state.elderStep === 'voice') updateVoiceUI();
-        }
+        if (voice.phase === 'listening') finishListening();
       };
       rec.start();
     } catch (e) {
-      setVFallback('음성 인식을 시작하지 못했어요. 아래에 글로 적어 주세요.', true);
+      finishListening(null, 'start_failed');
     }
   }
 
-  function startVoice() {
-    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
-    voice.phase = 'starting';
+  function startNativeSTT(nativeStt) {
+    stopNativeStt(true);
+    var gen = voice.gen;
+    voice.nativeActive = true;
+    voice.nativeStt = nativeStt;
+    voice.nativeHandles = [];
+    function add(ev, cb) {
+      try {
+        var p = nativeStt.addListener(ev, function (payload) {
+          if (gen !== voice.gen || state.elderStep !== 'voice') return;
+          try { cb(payload || {}); } catch (e) {}
+        });
+        if (p && typeof p.then === 'function') {
+          p.then(function (h) {
+            if (gen === voice.gen) voice.nativeHandles.push(h);
+            else { try { if (h && h.remove) h.remove(); } catch (e) {} }
+          }, function () {});
+        } else if (p) voice.nativeHandles.push(p);
+      } catch (e) {}
+    }
+    add('partial', function (d) {
+      if (voice.phase !== 'listening') return;
+      if (d && d.text) applyHeardText(d.text);
+    });
+    add('result', function (d) {
+      if (d && d.text) applyHeardText(d.text);
+      stopNativeStt(false);
+      finishListening();
+    });
+    add('error', function (d) {
+      var code = (d && (d.code || d.error)) || 'unknown';
+      stopNativeStt(false);
+      if (code === 'no_match' || code === 'no_speech' || code === 'speech_timeout') finishListening('잘 듣지 못했어요. 다시 눌러 말씀해 주세요.');
+      else if (code === 'cancelled' || code === 'aborted') finishListening();
+      else finishListening(null, code);
+    });
+    add('end', function () {
+      if (voice.phase === 'listening') { stopNativeStt(false); finishListening(); }
+    });
+    try {
+      var pr = nativeStt.start();
+      if (pr && typeof pr.catch === 'function') {
+        pr.catch(function (err) {
+          if (gen !== voice.gen) return;
+          var m = String((err && (err.code || err.message)) || '');
+          if (voice.phase !== 'listening') return;
+          stopNativeStt(false);
+          if (m.indexOf('permission') >= 0) finishListening(null, 'permission_denied');
+          else finishListening(null, 'start_failed');
+        });
+      }
+    } catch (e) {
+      stopNativeStt(false);
+      finishListening(null, 'start_failed');
+    }
+  }
+
+  function startRecOnly() {
+    var canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
     voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.chunks = [];
     pending.audio = null; pending.durMs = 0;
-    clearVFallback();
-    updateVoiceUI();
-
-    var canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-    var canStt = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (!canRec && !canStt) {
-      voice.phase = 'ready';
-      setVFallback('이 기기에서는 마이크를 쓸 수 없어요. 글로 적거나 빠른 예시를 눌러 주세요.', true);
-      updateVoiceUI();
-      return;
-    }
     if (!canRec) {
-      voice.t0 = Date.now();
-      voice.phase = 'listening';
-      updateVoiceUI();
-      startSTT();
+      voice.phase = 'ready';
+      setVFallback('이 기기에서는 녹음을 쓸 수 없어요. 글로 적거나 빠른 예시를 눌러 주세요.', true);
+      if (state.elderStep === 'voice') updateVoiceUI();
       return;
     }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      if (state.elderStep !== 'voice') { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} return; }
+      if (state.elderStep !== 'voice' || voice.mode !== 'rec' || voice.phase !== 'starting') {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        return;
+      }
       voice.stream = stream;
       if (!startRecorder(stream)) {
         releaseStream();
-        if (canStt) { voice.t0 = Date.now(); voice.phase = 'listening'; updateVoiceUI(); startSTT(); }
-        else { voice.phase = 'ready'; setVFallback('녹음을 시작하지 못했어요. 글로 적어 주세요.', true); updateVoiceUI(); }
+        voice.phase = 'ready';
+        setVFallback('녹음을 시작하지 못했어요. 글로 적어 주세요.', true);
+        if (state.elderStep === 'voice') updateVoiceUI();
         return;
       }
       voice.t0 = Date.now();
-      voice.phase = 'listening';
+      voice.phase = 'recording';
       voice.timer = setInterval(function () {
-        if (voice.phase === 'listening' || voice.phase === 'recording') {
-          $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
-        }
+        if (voice.phase === 'recording') $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
       }, 250);
       voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
-      updateVoiceUI();
-      startSTT();
+      if (state.elderStep === 'voice') updateVoiceUI();
     }).catch(function (err) {
       voice.phase = 'ready';
       var name = err && err.name;
@@ -882,18 +1081,41 @@
           ? '마이크를 찾지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.'
           : '마이크를 시작하지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.';
       setVFallback(msg, true);
-      updateVoiceUI();
+      if (state.elderStep === 'voice') updateVoiceUI();
     });
+  }
+
+  function startVoice() {
+    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
+    voice.phase = 'starting';
+    clearVFallback();
+    updateVoiceUI();
+    if (voice.mode === 'rec') { startRecOnly(); return; }
+    if (!sttSupported()) {
+      voice.phase = 'ready';
+      voice.sttUnsupported = true;
+      updateVoiceUI();
+      showSttUnavailable();
+      updateVoiceUI();
+      return;
+    }
+    voice.sttUnsupported = false;
+    voice.t0 = Date.now();
+    voice.phase = 'listening';
+    voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
+    updateVoiceUI();
+    startSTT();
   }
 
   function stopVoice() {
     stopRecognition();
-    clearTimeout(voice.maxTimer);
+    stopNativeStt(false);
+    clearTimeout(voice.maxTimer); voice.maxTimer = null;
     if (voice.mr && voice.mr.state !== 'inactive') {
       try { voice.mr.stop(); } catch (e) {}
       return;
     }
-    clearInterval(voice.timer);
+    clearInterval(voice.timer); voice.timer = null;
     releaseStream();
     if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') {
       voice.phase = 'ready';
@@ -909,8 +1131,10 @@
     releaseStream();
     voice.phase = 'idle'; voice.mr = null; voice.rec = null;
     voice.chunks = []; voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.t0 = 0;
+    voice.mode = 'stt'; voice.sttUnsupported = false;
     pending = { text: '', audio: null, durMs: 0 };
     clearVFallback();
+    updateRecModeUI();
     var t = $('#vText'); if (t) t.value = '';
     var row = $('#vRecRow'); if (row) { row.hidden = true; row.classList.remove('recording'); }
     var a = $('#vRecAudio');
@@ -924,7 +1148,7 @@
     $('#selPreviewAudio') && $('#selPreviewAudio').removeAttribute('src');
     $('#sentAudio') && $('#sentAudio').removeAttribute('src');
     goStep('voice');
-    updateVoiceUI();
+    refreshVoicePanel();
     announce('보내실 말씀을 편하게 해 주세요');
   }
 
@@ -940,8 +1164,7 @@
     if (tab === 'chat') {
       state.unread = 0;
       renderBadges();
-      var tl = $('#timeline');
-      if (tl) tl.scrollTop = tl.scrollHeight;
+      scrollTimelineToBottom();
       scheduleMarkRead(600);
     }
   }
@@ -967,7 +1190,7 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     layoutStage();
-    if (familyVisible() && state.tab === 'chat') scheduleMarkRead(700);
+    if (familyVisible() && state.tab === 'chat') { scrollTimelineToBottom(); scheduleMarkRead(700); }
   }
 
   function layoutStage() {
@@ -1193,8 +1416,29 @@
       updateVoiceUI();
     });
     $('#vMicBtn').addEventListener('click', function () {
-      if (voice.phase === 'listening' || voice.phase === 'recording') stopVoice();
+      if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') stopVoice();
       else startVoice();
+    });
+    $('#vRecModeBtn').addEventListener('click', function () {
+      if (voice.mode === 'rec') setVoiceMode('stt');
+      else setVoiceMode('rec');
+    });
+    $('#vFallbackRecBtn').addEventListener('click', function () {
+      setVoiceMode('rec', { start: true });
+    });
+    $('#vFallbackTypeBtn').addEventListener('click', function () {
+      clearVFallback();
+      try { $('#vText').focus(); } catch (e) {}
+    });
+    $('#heroBarBtn').addEventListener('click', function () {
+      var hero = $('#pHero');
+      if (!hero) return;
+      var open = !hero.classList.contains('open');
+      hero.classList.toggle('open', open);
+      $('#heroBarBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+      var lbl = $('#heroBarToggleLabel');
+      if (lbl) lbl.textContent = open ? '접기' : '펼치기';
+      if (!open) scrollTimelineToBottom();
     });
     $('#vText').addEventListener('input', function () {
       updateSendBtn();
@@ -1434,9 +1678,18 @@
 
     // 창 크기 변경
     window.addEventListener('resize', function () {
+      updateUiMode();
       if (!state.native && isMobile() && state.view === 'both') setView('elder');
-      else layoutStage();
+      else { layoutStage(); scrollTimelineToBottom(); }
     });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { updateUiMode(); layoutStage(); scrollTimelineToBottom(); }, 250);
+    });
+    if (mqCompact) {
+      var onMq = function () { updateUiMode(); layoutStage(); scrollTimelineToBottom(); };
+      if (mqCompact.addEventListener) mqCompact.addEventListener('change', onMq);
+      else if (mqCompact.addListener) mqCompact.addListener(onMq);
+    }
 
     // 다른 탭과 동기화
     window.addEventListener('storage', function (e) {
@@ -1484,6 +1737,7 @@
       document.body.classList.add('native');
       $('#app').dataset.mode = 'native';
     }
+    updateUiMode();
     loadOrSeed();
     bindEvents();
     setAddKind('med');
@@ -1492,12 +1746,15 @@
     setView(defaultView());
     switchTab('chat');
     renderAll();
+    updateRecModeUI();
     updateVoiceUI();
     updateNotifyBtn();
     setInterval(updateClock, 15000);
     registerSW();
     if (familyVisible() && state.tab === 'chat') scheduleMarkRead(900);
-    try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutStage); } catch (e) {}
+    var afterFonts = function () { updateUiMode(); layoutStage(); scrollTimelineToBottom(); updateVoiceUI(); };
+    try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(afterFonts); } catch (e) {}
+    setTimeout(scrollTimelineToBottom, 300);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
