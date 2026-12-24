@@ -53,7 +53,7 @@
       </span>
       <div class="brand-text">
         <strong>시니어테이블 <em>가족</em></strong>
-        <span>테스트 페이지 v0.1.2 · 기기 안 시뮬레이션</span>
+        <span>테스트 페이지 v0.1.2 · Firebase 실시간 가족방</span>
       </div>
     </div>
 
@@ -353,18 +353,25 @@
                 <section class="p-panel p-chat on" data-panel="chat" aria-label="안부 메시지">
                   <div class="p-hero" id="pHero">
                     <button type="button" class="p-hero-bar" id="heroBarBtn" aria-expanded="false" aria-controls="heroFull">
-                      <span class="tag"><i class="live-dot"></i>실시간 연결</span>
+                      <span class="tag hero-conn-tag" id="heroConnTag"><i class="live-dot"></i><span class="hero-conn-label">실시간 연결</span></span>
                       <span class="phb-status" id="heroBarStatus">알림 받기</span>
                       <span class="phb-toggle"><span id="heroBarToggleLabel">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
                     </button>
                     <div class="p-hero-full" id="heroFull">
                       <div class="p-hero-top">
-                        <span class="tag"><i class="live-dot"></i>실시간 연결</span>
+                        <span class="tag hero-conn-tag" id="heroFullTag"><i class="live-dot"></i><span class="hero-conn-label">실시간 연결</span></span>
                         <span class="p-date" id="heroDate">12월 24일 목요일</span>
                       </div>
                       <h1>어머니의 안부</h1>
                       <p>어머니가 말씀하시면 글자와 녹음이 여기로 바로 와요.<br>답장을 보내면 어머니 화면에서 읽어 드려요.</p>
                       <button type="button" class="p-notify" id="notifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
+                      <div class="p-room" id="roomBox">
+                        <label class="p-room-label" for="roomInput">가족방 코드</label>
+                        <input id="roomInput" class="p-room-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: gd-demo-01" aria-label="가족방 코드">
+                        <button type="button" class="p-room-btn" id="roomApplyBtn">적용</button>
+                        <button type="button" class="p-room-btn" id="roomCopyBtn">복사</button>
+                      </div>
+                      <p class="p-room-hint" id="roomHint">같은 가족방 코드를 넣은 가족 폰과 어디서든(Wi-Fi·5G/LTE) 실시간으로 안부를 주고받아요.</p>
                     </div>
                   </div>
                   <div class="p-timeline" id="timeline"></div>
@@ -583,6 +590,9 @@
   <div class="s-toast" id="sToast" role="status"></div>
 </div>
 
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="js/cloud-config.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

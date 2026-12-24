@@ -176,6 +176,271 @@
     try { payload.src = TAB_ID; bc.postMessage(payload); } catch (e) {}
   }
 
+  /* ==========================================================================
+     Firebase Firestore 실시간 가족방 (무료 Spark · Cloud Firestore asia-northeast3 서울)
+       · 경로: families/{roomId}/messages/{msgId}
+       · 같은 가족방 코드를 넣은 다른 폰/PC(Wi-Fi·5G/LTE)와 실시간으로 안부·읽음·답장을 주고받음
+       · SDK 로드 실패·오프라인·권한 오류 → 자동으로 기존 로컬 모드 폴백 (?cloud=0 으로 강제 로컬)
+     ========================================================================== */
+  var CLOUD_DEFAULT_ROOM = 'gd-demo-01';
+  var CLOUD_AUDIO_MAX_CHARS = 600 * 1024; // Data URL 문자열 길이 기준(약 600KB) — Firestore 문서 1MB 제한 안전선
+  var cloud = {
+    forcedOff: false, app: null, db: null, roomId: CLOUD_DEFAULT_ROOM,
+    status: 'local', ready: false, unsub: null, known: {}, pending: {}, seq: 0, error: ''
+  };
+  function cloudConfig() {
+    try {
+      var c = window.FAMILY_CLOUD_CONFIG;
+      if (c && c.firebaseConfig && c.firebaseConfig.projectId && window.firebase &&
+          typeof window.firebase.initializeApp === 'function' && typeof window.firebase.firestore === 'function') return c;
+    } catch (e) {}
+    return null;
+  }
+  function sanitizeRoom(v) {
+    var s = String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    if (!s || /^__/.test(s)) return '';
+    return s;
+  }
+  function currentRoomId() {
+    var def = (window.FAMILY_CLOUD_CONFIG && window.FAMILY_CLOUD_CONFIG.defaultRoomId) || CLOUD_DEFAULT_ROOM;
+    return sanitizeRoom((data && data.settings && data.settings.roomId) || def) || def;
+  }
+  function cloudAvailable() {
+    if (cloud.forcedOff) return false;
+    return !!cloudConfig();
+  }
+  function applyConnUi() {
+    var online = cloud.status === 'online';
+    var connecting = cloud.status === 'connecting';
+    var label = online ? ('실시간 연결됨 · 방 ' + cloud.roomId) : (connecting ? ('연결 중… · 방 ' + cloud.roomId) : '로컬 모드');
+    $$('.hero-conn-label').forEach(function (el) { el.textContent = label; });
+    $$('.hero-conn-tag').forEach(function (el) {
+      el.classList.toggle('off', cloud.status === 'local');
+      el.classList.toggle('connecting', connecting);
+    });
+    var inp = $('#roomInput');
+    if (inp && document.activeElement !== inp) inp.value = cloud.roomId;
+    var app = $('#app');
+    if (app) app.dataset.cloud = cloud.status;
+  }
+  function setCloudStatus(st) {
+    cloud.status = st;
+    applyConnUi();
+  }
+  function relOfFamilyId(id) {
+    var f = getFamily(id);
+    return (f && (f.rel || f.name)) || String(id || '');
+  }
+  function familyIdOfRel(rel) {
+    for (var i = 0; i < data.families.length; i++) if ((data.families[i].rel || data.families[i].name) === rel) return data.families[i].id;
+    return null;
+  }
+  function cloudTargetsFromLocal(ids) {
+    var all = data.families.length > 0 && data.families.every(function (f) { return ids.indexOf(f.id) >= 0; });
+    if (all) return ['all'];
+    return ids.map(relOfFamilyId);
+  }
+  function localTargetsFromCloud(targets) {
+    var arr = Array.isArray(targets) ? targets : [];
+    if (arr.indexOf('all') >= 0) return data.families.map(function (f) { return f.id; });
+    var out = [];
+    arr.forEach(function (rel) { var id = familyIdOfRel(rel); if (id && out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+  function cloudDocFromElder(msg) {
+    var audioOk = !!(msg.audio && msg.audio.length <= CLOUD_AUDIO_MAX_CHARS);
+    return {
+      id: msg.id, from: 'elder', senderName: '어머니', senderRole: 'elder',
+      targets: cloudTargetsFromLocal(msg.targets || []),
+      text: msg.text, audioDataUrl: audioOk ? msg.audio : '', durMs: audioOk ? (msg.durMs || 0) : 0,
+      createdAt: msg.at, readBy: (msg.readBy || []).map(relOfFamilyId), replyToId: null
+    };
+  }
+  function cloudDocFromReply(m) {
+    var f = m.authorId ? getFamily(m.authorId) : null;
+    var lastElder = null;
+    for (var i = data.messages.length - 1; i >= 0; i--) if (data.messages[i].from === 'elder') { lastElder = data.messages[i]; break; }
+    return {
+      id: m.id, from: 'family', senderName: (f && f.name) || '', senderRole: (f && f.rel) || '가족',
+      targets: [], text: m.text, audioDataUrl: '', durMs: 0,
+      createdAt: m.at, readBy: [], replyToId: lastElder ? lastElder.id : null
+    };
+  }
+  function cloudDocToLocal(d, docId) {
+    d = d || {};
+    var l = { id: docId || String(d.id || '') || uid('msg'), from: d.from === 'family' ? 'family' : 'elder', text: String(d.text == null ? '' : d.text), at: Number(d.createdAt) || Date.now(), readBy: [] };
+    if (l.from === 'elder') {
+      l.targets = localTargetsFromCloud(d.targets);
+      l.senderName = d.senderName || '어머니';
+      l.audio = d.audioDataUrl ? String(d.audioDataUrl) : null;
+      l.durMs = Number(d.durMs) || 0;
+      (Array.isArray(d.readBy) ? d.readBy : []).forEach(function (rel) {
+        var fid = familyIdOfRel(rel);
+        if (fid && l.readBy.indexOf(fid) < 0) l.readBy.push(fid);
+      });
+    } else {
+      l.authorId = familyIdOfRel(d.senderRole) || null;
+      l.senderRole = d.senderRole || '';
+      l.senderName = d.senderName || '';
+      l.replyToId = d.replyToId || null;
+    }
+    return l;
+  }
+  function cloudDisconnect() {
+    cloud.seq += 1;
+    if (cloud.unsub) { try { cloud.unsub(); } catch (e) {} cloud.unsub = null; }
+  }
+  function cloudConnect() {
+    cloudDisconnect();
+    cloud.roomId = currentRoomId();
+    cloud.ready = false; cloud.known = {}; cloud.pending = {}; cloud.error = '';
+    if (!cloudAvailable()) { setCloudStatus('local'); return; }
+    try {
+      if (!cloud.app) {
+        cloud.app = (window.firebase.apps && window.firebase.apps.length) ? window.firebase.app() : window.firebase.initializeApp(cloudConfig().firebaseConfig);
+      }
+      if (!cloud.db) cloud.db = window.firebase.firestore(cloud.app);
+    } catch (e) { cloud.error = String((e && e.message) || e); setCloudStatus('local'); return; }
+    setCloudStatus('connecting');
+    var seq = ++cloud.seq;
+    var room = cloud.roomId;
+    try {
+      var q = cloud.db.collection('families').doc(room).collection('messages').orderBy('createdAt', 'asc').limit(300);
+      cloud.unsub = q.onSnapshot(function (snap) {
+        if (seq !== cloud.seq) return;
+        cloudHandleSnapshot(snap, room);
+      }, function (err) {
+        if (seq !== cloud.seq) return;
+        cloud.error = String((err && (err.code || err.message)) || err);
+        cloud.ready = false;
+        setCloudStatus('local');
+      });
+    } catch (e) { cloud.error = String((e && e.message) || e); setCloudStatus('local'); }
+  }
+  function cloudHandleSnapshot(snap, room) {
+    if (room !== cloud.roomId) return;
+    var first = !cloud.ready;
+    var docs = snap.docs.map(function (ds) { return cloudDocToLocal(ds.data(), ds.id); });
+    var present = {};
+    docs.forEach(function (d) { present[d.id] = true; });
+    Object.keys(cloud.pending).forEach(function (id) {
+      if (present[id]) delete cloud.pending[id];
+      else docs.push(cloud.pending[id]);
+    });
+    docs.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    if (first) {
+      // 앱 최초 로드: 방에 있던 기존 메시지는 조용히 채워 넣고 알림을 울리지 않음
+      cloud.ready = true;
+      docs.forEach(function (d) { cloud.known[d.id] = true; });
+      data.messages = docs;
+      persist();
+      setCloudStatus('online');
+      renderAll();
+      if (state.elderStep === 'sent') renderSent();
+      return;
+    }
+    var newElder = [], newReplies = 0;
+    docs.forEach(function (d) {
+      if (cloud.known[d.id]) return;
+      cloud.known[d.id] = true;
+      if (d.from === 'elder') newElder.push(d);
+      else newReplies += 1;
+    });
+    data.messages = docs;
+    persist();
+    setCloudStatus('online');
+    renderAll();
+    if (state.elderStep === 'sent') renderSent();
+    newElder.forEach(function (m) { onNewElderArrived(m); });
+    if (newReplies > 0) onNewReplyArrived();
+  }
+  function cloudWriteElder(msg) {
+    if (cloud.status !== 'online' || !cloud.db) return false;
+    var tooBig = !!(msg.audio && msg.audio.length > CLOUD_AUDIO_MAX_CHARS);
+    if (tooBig) toast('녹음이 커서 글자만 가족에게 보내요');
+    cloud.pending[msg.id] = msg;
+    cloud.known[msg.id] = true;
+    try {
+      cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(msg.id).set(cloudDocFromElder(msg))
+        .catch(function (e) { cloud.error = String((e && e.message) || e); toast('가족방으로 보내지 못했어요. 잠시 후 다시 시도해 주세요'); });
+      return true;
+    } catch (e) { cloud.error = String((e && e.message) || e); return false; }
+  }
+  function cloudWriteReply(m) {
+    if (cloud.status !== 'online' || !cloud.db) return false;
+    cloud.pending[m.id] = m;
+    cloud.known[m.id] = true;
+    try {
+      cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(m.id).set(cloudDocFromReply(m))
+        .catch(function (e) { cloud.error = String((e && e.message) || e); toast('답장을 가족방으로 보내지 못했어요. 잠시 후 다시 시도해 주세요'); });
+      return true;
+    } catch (e) { cloud.error = String((e && e.message) || e); return false; }
+  }
+  function cloudPushReadBy(msg, viewerId) {
+    if (cloud.status !== 'online' || !cloud.db) return;
+    var f = getFamily(viewerId);
+    var rel = f ? (f.rel || f.name) : '';
+    if (!rel) return;
+    try {
+      cloud.db.collection('families').doc(cloud.roomId).collection('messages').doc(msg.id)
+        .update({ readBy: window.firebase.firestore.FieldValue.arrayUnion(rel) })
+        .catch(function () {});
+    } catch (e) {}
+  }
+  function applyRoomFromInput() {
+    var inp = $('#roomInput');
+    var v = sanitizeRoom(inp ? inp.value : '');
+    if (!v) { toast('가족방 코드는 영문·숫자·-·_ 로 1~40자 입력해 주세요'); return; }
+    var keep = currentRoomId();
+    data.settings = data.settings || {};
+    data.settings.roomId = v;
+    persist();
+    broadcast({ room: v });
+    if (v !== keep && cloudAvailable() && cloud.status !== 'local') {
+      data.messages = [];
+      lastSentId = null;
+      persist();
+      renderAll();
+    }
+    toast('가족방 코드를 ' + v + '(으)로 바꿨어요');
+    cloudConnect();
+  }
+  function fallbackCopyText(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', 'readonly');
+      ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+  function copyRoomCode() {
+    var code = currentRoomId();
+    var done = function () { toast('가족방 코드 ' + code + ' 복사했어요'); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done, function () {
+          if (fallbackCopyText(code)) done(); else toast('가족방 코드: ' + code);
+        });
+        return;
+      }
+    } catch (e) {}
+    if (fallbackCopyText(code)) done(); else toast('가족방 코드: ' + code);
+  }
+  function cloudInit() {
+    cloud.forcedOff = /[?&]cloud=0(&|$)/.test(location.search);
+    try {
+      var m = /[?&]room=([^&]+)/.exec(location.search);
+      var rv = m ? sanitizeRoom(decodeURIComponent(m[1])) : '';
+      if (rv) { data.settings = data.settings || {}; data.settings.roomId = rv; persist(); }
+    } catch (e) {}
+    cloud.roomId = currentRoomId();
+    applyConnUi();
+    cloudConnect();
+  }
+
   /* ------------------------------------------------------------- 가족 조회 */
   function getFamily(id) {
     for (var i = 0; i < data.families.length; i++) if (data.families[i].id === id) return data.families[i];
@@ -212,7 +477,7 @@
     text.classList.remove('len-md', 'len-lg', 'len-xl', 'empty');
     if (msg) {
       var f = msg.authorId ? getFamily(msg.authorId) : null;
-      var ff = f || { rel: '가족', name: '' };
+      var ff = f || { rel: msg.senderRole || '가족', name: msg.senderName || '' };
       av.textContent = ff.rel || '가족';
       label.innerHTML = esc(famLabel(ff)) + '의 답장 <em>' + esc(fmtTime(msg.at)) + '</em>';
       var len = msg.text.length;
@@ -370,7 +635,7 @@
         '<div class="msg-bubble"><div class="mb-text">' + esc(m.text) + '</div>' + audioHtml + '</div></div>';
     }
     var fa = m.authorId ? getFamily(m.authorId) : null;
-    var ff = fa || { rel: '가족', name: '' };
+    var ff = fa || { rel: m.senderRole || '가족', name: m.senderName || '' };
     return '<div class="msg family" data-id="' + esc(m.id) + '">' +
       '<div class="msg-meta"><span>' + fmtTime(m.at) + '</span><span>' + esc(famLabel(ff)) + '</span></div>' +
       '<div class="msg-bubble">' + esc(m.text) + '</div></div>';
@@ -696,7 +961,11 @@
       if (m.from !== 'elder') return;
       if ((m.targets || []).indexOf(viewer.id) < 0) return;
       m.readBy = m.readBy || [];
-      if (m.readBy.indexOf(viewer.id) < 0) { m.readBy.push(viewer.id); changed = true; }
+      if (m.readBy.indexOf(viewer.id) < 0) {
+        m.readBy.push(viewer.id);
+        changed = true;
+        cloudPushReadBy(m, viewer.id);
+      }
     });
     if (changed) {
       persist();
@@ -722,10 +991,16 @@
   }
 
   var replyAlertMsgId = null;
+  function familySenderLabel(msg) {
+    var f = msg.authorId ? getFamily(msg.authorId) : null;
+    if (f) return famLabel(f);
+    var rel = msg.senderRole || '', name = msg.senderName || '';
+    if (!rel && !name) return '가족';
+    return name ? (rel + ' (' + name + ')') : rel;
+  }
   function showReplyAlert(msg) {
     replyAlertMsgId = msg.id;
-    var f = msg.authorId ? getFamily(msg.authorId) : null;
-    $('#eReplyAlertTitle').textContent = famLabel(f) + '의 답장이 왔어요';
+    $('#eReplyAlertTitle').textContent = familySenderLabel(msg) + '의 답장이 왔어요';
     $('#eReplyAlertText').textContent = msg.text;
     $('#eReplyAlert').hidden = false;
   }
@@ -739,8 +1014,7 @@
     if (!msg) return;
     pulse($('#eReplyCard'));
     pulse($('#eReplyCardSent'));
-    var f = msg.authorId ? getFamily(msg.authorId) : null;
-    toast(famLabel(f) + '의 답장이 도착했어요');
+    toast(familySenderLabel(msg) + '의 답장이 도착했어요');
     if (data.settings && data.settings.autoRead) speakReply(msg);
     // 전송 완료 화면은 큰 답장 카드를 함께 보여 주므로 배너를 띄우지 않습니다.
     if (state.elderStep !== 'home' && state.elderStep !== 'sent') showReplyAlert(msg);
@@ -755,6 +1029,7 @@
     };
     data.messages.push(msg);
     lastSentId = msg.id;
+    cloudWriteElder(msg);
     persist();
     state.unread = 0;
     renderAll();
@@ -772,6 +1047,7 @@
     if (!viewer) return false;
     var m = { id: uid('msg'), from: 'family', authorId: viewer.id, text: t, at: Date.now() };
     data.messages.push(m);
+    cloudWriteReply(m);
     persist();
     renderAll();
     broadcast({ reply: m.id });
@@ -1504,7 +1780,9 @@
 
   /* ---------------------------------------------------------------- 초기화 */
   function doReset() {
+    var keepRoom = (data && data.settings && data.settings.roomId) || currentRoomId();
     data = seedData();
+    data.settings.roomId = keepRoom;
     state.unread = 0;
     state.selected = [];
     lastSentId = null;
@@ -1523,6 +1801,7 @@
     renderAll();
     toast('처음 상태로 돌렸어요');
     broadcast({ reset: true });
+    if (cloudAvailable()) cloudConnect();
   }
 
   /* ---------------------------------------------------------------- 바인딩 */
@@ -1665,6 +1944,11 @@
       });
     });
     $('#notifyBtn').addEventListener('click', requestNotifyPermission);
+    $('#roomApplyBtn').addEventListener('click', applyRoomFromInput);
+    $('#roomCopyBtn').addEventListener('click', copyRoomCode);
+    $('#roomInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyRoomFromInput(); }
+    });
     // 설정에서 알림을 허용하고 앱으로 돌아오면 버튼 상태를 다시 읽음
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshNotifyState(); });
     window.addEventListener('focus', function () { refreshNotifyState(); });
@@ -1860,6 +2144,7 @@
           var msg = ev.data || {};
           if (msg.src === TAB_ID) return;
           if (!loadFromStorage()) return;
+          if (msg.room) { cloud.roomId = currentRoomId(); cloudConnect(); return; }
           renderAll();
           if (msg.elder) { var m = findMsg(msg.elder); if (m) onNewElderArrived(m); }
           else if (msg.reply) onNewReplyArrived();
@@ -1906,6 +2191,7 @@
     updateRecModeUI();
     updateVoiceUI();
     updateNotifyBtn();
+    cloudInit();
     setInterval(updateClock, 15000);
     registerSW();
     if (familyVisible() && state.tab === 'chat') scheduleMarkRead(900);

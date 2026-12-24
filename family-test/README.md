@@ -24,6 +24,7 @@
 ### 가족 앱 화면 (자녀·보호자)
 - **안부 타임라인**: 변환된 글자 + 실제 녹음 파일 재생 버튼(`<audio controls>`), 대상 표시(나에게/모두에게)
 - **해상도 자동 맞춤**: 모바일·폴드 바깥 화면·태블릿·APK(`body.ui-compact`)에서는 가짜 상태바를 숨기고 `100dvh`+`env(safe-area-inset-*)`로 화면을 채우며, `어머니의 안부` 배너를 **1줄 상태바(● 실시간 연결 · 알림 상태 + 펼치기/접기)**로 접어 대화 타임라인이 화면의 55% 이상을 차지합니다. 타임라인은 새 메시지·화면 전환·회전 시 항상 최신 메시지로 자동 스크롤합니다.
+- **Firebase Firestore 실시간 가족방**: 같은 **가족방 코드**(기본 `gd-demo-01`, 화면에서 입력·변경·복사)를 넣은 다른 폰/PC(Wi-Fi·5G/LTE 무관)와 안부·읽음·답장을 실시간으로 주고받습니다. 컴팩트 1줄 상태는 `● 실시간 연결됨 · 방 <코드>`(오프라인/실패 시 `○ 로컬 모드`로 자동 폴백).
 - **인앱 푸시 배너** + 휴대폰 알림(APK는 네이티브 `FamilyNotify` 상단 알림/헤드업 배너·소리·진동, 웹은 `Notification` API) + **읽음 표시**(어르신 화면에 반영)
 - **휴대폰 알림 버튼 상태**: 권한 미요청 → `[휴대폰 알림 받기]`(누르면 Android 13+ `POST_NOTIFICATIONS` 권한 팝업) · 허용됨 → `[휴대폰 알림 켜짐]`(다시 누르면 **테스트 알림 1건 발송**) · 거부됨 → `[설정에서 알림 허용 필요]`(누르면 앱 알림 설정 열림, 돌아오면 자동 갱신). 컴팩트 1줄 상태바에도 `알림 받기 / 알림 켜짐 / 알림 꺼짐 / 알림 미지원` 표시.
 - **어르신이 안부를 전송하면** APK에서 실제 Android 상단 알림(`어머니의 새 안부`, 채널 `senior_family_alerts`/`어르신 안부 알림`, 중요도 HIGH)이 뜨고, 누르면 앱(`MainActivity`)이 열립니다.
@@ -60,13 +61,30 @@ python3 -m http.server 8080
 | `tools/verify_v011.py` | Playwright 자동 검증 v0.1.1 — 4개 뷰포트(360×640·390×844·673×841·1280×800) 레이아웃·타임라인 비율·STT/녹음 모드·native 목·콘솔 오류·스크린샷 |
 | `tools/verify.py` | v0.1.0 당시 자동 검증 기록(참고용) |
 
+## 3-1. Firebase 실시간 가족방 (v0.1.2 합본)
+
+- **프로젝트**: `seniortable-family` (무료 **Spark $0/월**) · Cloud Firestore `(default)` **asia-northeast3 (서울)** · **테스트 모드(2027-01-23까지 읽기/쓰기 허용)**
+- **공개 설정**: `js/cloud-config.js` (`window.FAMILY_CLOUD_CONFIG.firebaseConfig` — 웹 SDK 클라이언트 공개 값, 비밀 아님. 보안은 Firestore 규칙으로 제어) · 원본 `firebase-config.json`
+- **SDK**: 공식 Firebase **compat 10.12.5**(`vendor/firebase-app-compat.js`, `vendor/firebase-firestore-compat.js`)를 저장소·APK에 함께 번들 → CDN 없이 GitHub Pages·Android WebView 모두에서 동작. 로드 실패·오프라인·권한 오류 시 자동으로 **기존 로컬 모드(localStorage) 폴백**
+- **데이터**: `families/{roomId}/messages/{msgId}`
+  - `id`, `from`(`elder`|`family`), `senderName`, `senderRole`, `targets`(`["딸","아들"]` 또는 `["all"]`), `text`, `audioDataUrl`(≤600KB Data URL만 저장, 초과 시 글자만 + 안내), `createdAt`(epoch ms), `readBy`(읽음 확인한 가족 이름 예 `["딸"]`), `replyToId`
+- **동작**
+  - 어르신 화면 전송 → `setDoc` 저장 → 같은 `roomId`의 다른 기기 `onSnapshot` 즉시 표시 + 수신 기기 APK `FamilyNotify.show()` 상단 알림(소리/배너)
+  - 가족 앱 답장 → 새 문서 / 화면을 보고 있으면 읽음 → `updateDoc readBy arrayUnion` → 어르신 화면 "딸이 확인했어요"·답장 카드 즉시 반영
+  - 앱 최초 로드(첫 스냅샷)의 기존 메시지와 이미 내가 보낸 메시지(`known`/`pending`)는 **알림 중복 없음**
+  - 연결 시 클라우드 방 메시지가 기준(빈 방이면 빈 타임라인) · `?room=<코드>`로 방 지정, `?cloud=0`으로 강제 로컬 모드(테스트용)
+- **서비스 워커**: `sw.js` 캐시명 `senior-family-test-v012-fb` — `firestore.googleapis.com`·`googleapis.com`·`gstatic.com`·`firebaseio.com`·`firebaseapp.com` 요청은 캐시하지 않고 **network-only**로 통과
+- **자동 검증**: `tools/e2e_firestore_v012.py`(독립 컨텍스트 2대 실제 Firestore E2E: 전송→수신·알림→읽음→답장→새로고침 중복0→테스트 방 정리), `tools/verify_v012.py`(126건, 로컬 폴백·가족방 코드 UI 포함)
+
 Android 프로젝트는 `work/android_build_family_v010/` (Capacitor 6 · 앱 ID `com.gdynamics.seniorfamily` · 앱 이름 `시니어테이블 가족` · versionCode 3 / versionName `0.1.2-test`).
 네이티브 보조 플러그인: `FamilyNotify`(Android 상단 알림 — 채널 `senior_family_alerts`/`어르신 안부 알림` IMPORTANCE_HIGH, `getPermissionState`/`requestPermission`(POST_NOTIFICATIONS)/`show`/`openSettings`, 알림 탭 시 `MainActivity` 열림), `FamilyStt`(Android `SpeechRecognizer` 한국어 실시간 STT — `partial`/`result`/`error`/`end` 이벤트, `RECORD_AUDIO` 권한 요청), `FamilyTts`(Android TextToSpeech로 읽어 주기 — v0.1.2부터 `UtteranceProgressListener.onDone/onError/onStop`에서 speak() 완료를 resolve), `FamilyShell`(새 창 링크를 외부 브라우저로 열기).
 
 ## 4. 테스트 한계 (중요)
 - 지금은 **서버가 연결되지 않은 시뮬레이션**입니다. 같은 기기(탭) 안에서 `localStorage` + `BroadcastChannel` 로 주고받는 것처럼 보여 줄 뿐, **다른 사람의 다른 폰으로 실제 전송되지는 않습니다.**
-- 실제 가족 폰 간 실시간 전송·푸시 알림은 다음 단계에서 **Firebase**(인증·Firestore/Realtime DB·FCM 푸시) 연동이 필요합니다.
+- v0.1.2부터 같은 **가족방 코드**로 **Cloud Firestore 실시간 송수신**이 실제로 됩니다(테스트 모드, 2027-01-23까지). 다만 앱이 **완전히 꺼져 있을 때의 백그라운드 푸시(FCM)** 는 아직 없어서, 다른 폰의 알림은 화면이 열려 있을 때 네이티브 `FamilyNotify`로 뜹니다. 인증·운영 규칙·FCM은 다음 단계입니다.
 - Android WebView 는 웹 `SpeechRecognition`이 없어, APK에서는 네이티브 `FamilyStt`(Android 기본 `SpeechRecognizer`)로 실시간 글자 변환을 시도합니다. 기기에 한국어 인식 서비스가 없거나 실패하면 **[녹음으로 보내기] / [직접 입력]** 안내로 넘어갑니다. 읽어 주기는 네이티브 TTS(`FamilyTts`)를 사용합니다.
 - `SpeechRecognizer`와 `MediaRecorder`는 마이크를 동시에 잡으면 충돌하는 기기가 많아 **한 번에 하나만** 쓰도록 분리했습니다(실시간 변환 우선, 녹음은 별도 모드). 실제 갤럭시 폴드/일반폰 실기기에서의 STT 품질·권한 팝업·인식 서비스 유무는 이번에도 자동 테스트(목)로만 확인했고 실기기 확인은 남아 있습니다.
 - Android WebView 에는 `window.Notification` 이 없어 APK에서는 네이티브 `FamilyNotify` 를 씁니다. 실제 기기에서의 상단 알림 표시·권한 팝업·소리/진동은 자동 테스트(Playwright 목 + Gradle 빌드/APK 검증) 후 실기기 설치로 확인해야 합니다.
 - v0.1.2 자동 검증 결과는 `downloads/2026-12-24_가족앱_v012/검증결과_v012.json`, 대표 스크린샷은 같은 폴더에 있습니다. (v0.1.1 결과: `downloads/2026-12-24_가족앱_v011/`)
+- Firebase **테스트 모드 규칙은 2027-01-23까지**입니다. 그 이후에는 운영 규칙(인증/규칙 강화)으로 바꾸지 않으면 가족방이 로컬 모드로 폴백됩니다.
+- Firestore E2E 결과는 `downloads/2026-12-24_가족앱_v012/Firestore_E2E.json` (테스트용 `e2e-…` 방만 사용하고 끝나면 문서를 지워 기본 방 `gd-demo-01`은 깨끗하게 유지).
