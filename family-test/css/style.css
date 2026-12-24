@@ -2492,3 +2492,12 @@ body.ui-compact .p-profile-banner { margin: 0 10px 4px; padding: 5px 8px; }
 }
 .pf-view.on { background: var(--sage-l); border-color: var(--sage); color: var(--sage-d); }
 .pf-hint { margin: 2px 0 0; font-size: 11px; font-weight: 600; color: var(--ink-3); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 전송 실패 상태 — 완료 체크 대신 경고색으로 명확히 구분 */
+.e-sent.fail .sent-check {
+  background: linear-gradient(180deg, #e08a5f, #b4552d);
+  color: #fff6e8;
+  box-shadow: 0 6px 0 #8a3f20, 0 0 0 7px rgba(197, 106, 63, 0.18);
+}
+.e-sent.fail .sent-title { color: #98472a; }
+.e-sent.sending .sent-check { opacity: 0.75; }

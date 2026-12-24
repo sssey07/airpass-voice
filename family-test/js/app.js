@@ -1275,7 +1275,6 @@
     renderAll();
     goStep('sent');
     renderSent();
-    announce('전송했습니다');
     broadcast({ elder: msg.id });
     if (pending.audioNotice) toast(pending.audioNotice);
     // v0.1.4: Firestore 저장 성공/실패를 화면에 그대로 표시 (조용히 실패 금지)
@@ -1285,8 +1284,10 @@
       if (lastSentId !== sendId) return;
       if (res && res.ok) {
         setSentDelivery('ok');
+        announce('전송했습니다');
       } else {
         setSentDelivery('fail', (res && res.reason) || '잠시 후 다시 시도해 주세요');
+        announce('전송하지 못했어요');
         toast('전송하지 못했어요 · ' + ((res && res.reason) || '잠시 후 다시 시도해 주세요'));
       }
       onNewElderArrived(msg);
@@ -1303,23 +1304,28 @@
     sentDelivery.reason = reason || '';
     var box = $('#sentStatus');
     if (!box) return;
-    var txt = $('#sentStatusText'), btn = $('#sentRetryBtn');
+    var txt = $('#sentStatusText'), btn = $('#sentRetryBtn'), title = $('#sentTitle'), step = $('#stepSent');
     box.hidden = false;
     box.classList.remove('ok', 'fail', 'sending');
+    if (step) { step.classList.toggle('fail', status === 'fail'); step.classList.toggle('sending', status === 'sending'); }
     if (status === 'sending') {
       box.classList.add('sending');
+      if (title) title.textContent = '보내는 중…';
       if (txt) txt.textContent = '가족방으로 보내는 중…';
       if (btn) btn.hidden = true;
     } else if (status === 'ok') {
       box.classList.add('ok');
+      if (title) title.textContent = '전송했습니다';
       if (txt) txt.textContent = '전송 완료 · 가족에게 바로 전달됐어요';
       if (btn) btn.hidden = true;
     } else if (status === 'fail') {
       box.classList.add('fail');
+      if (title) title.textContent = '전송하지 못했어요';
       if (txt) txt.textContent = '전송하지 못했어요 · ' + (reason || '잠시 후 다시 시도해 주세요');
       if (btn) btn.hidden = false;
     } else {
       box.hidden = true;
+      if (title) title.textContent = '전송했습니다';
       if (btn) btn.hidden = true;
     }
   }
@@ -1332,6 +1338,7 @@
       if (lastSentId !== msg.id) return;
       if (res && res.ok) {
         setSentDelivery('ok');
+        announce('전송했습니다');
         onNewElderArrived(msg);
       } else {
         setSentDelivery('fail', (res && res.reason) || '잠시 후 다시 시도해 주세요');
