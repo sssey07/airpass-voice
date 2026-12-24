@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.8 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.9 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.8 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.9 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -51,7 +51,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.8</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.9</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -416,6 +416,19 @@
               <div class="acc-body" id="accNotifyBody" hidden>
                 <button type="button" class="btn-line" id="mgNotifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
                 <p class="hint">앱이 열려 있을 때 실시간 알림·긴급 사이렌이 울려요. 앱을 완전히 끈 백그라운드 푸시(FCM)는 아직 미연결이에요.</p>
+                <!-- v5.5.9: 백그라운드 상시 연결(무료 · 포그라운드 서비스) -->
+                <div class="ka-card" id="mgKeepAliveCard" data-ka="web">
+                  <div class="ka-head">
+                    <div class="ka-copy">
+                      <strong>백그라운드 상시 수신 <span class="ka-free">무료</span></strong>
+                      <small>화면을 꺼도 새 안부·긴급 연락을 받아요</small>
+                    </div>
+                    <button type="button" class="ka-switch on" id="mgKaToggle" role="switch" aria-checked="true" aria-label="백그라운드 상시 수신"><i></i></button>
+                  </div>
+                  <p class="ka-status" id="mgKaStatus">안드로이드 앱(APK) 설치 시 사용 가능해요</p>
+                  <button type="button" class="btn-line" id="mgKaBatteryBtn"><svg class="ic"><use href="#i-lock"/></svg><span>절전 예외 설정하기</span></button>
+                  <p class="hint" id="mgKaHint">상단바에 “시니어테이블 안심 연결 중” 아이콘이 계속 표시돼요. 배터리 절전 예외를 허용하면 화면이 꺼져도 끊기지 않아요.</p>
+                </div>
                 <button type="button" class="btn-line btn-danger-line" id="mgSirenTest"><svg class="ic"><use href="#i-alert"/></svg><span>긴급 알림(사이렌) 테스트</span></button>
                 <div class="mg-room">
                   <label class="fld">가족방 코드<input id="mgRoomInput" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: gd-demo-01"></label>

@@ -1,6 +1,6 @@
-# 시니어테이블 가족 — 가족 앱 · 어르신 화면 (v5.5.8)
+# 시니어테이블 가족 — 가족 앱 · 어르신 화면 (v5.5.9)
 
-시니어테이블 가족앱 **v5.5.8** — 알림·긴급 아코디언 · 대표 보호자(기기관리자) · 홈으로 돌아가기 → 마음On 시니어테이블 메인 UI(16:9 4카드) · 할머니비서 2/3 : 1/3 선택 화면 · 시니어용 TTS 톤(rate 0.86 · pitch 0.90).
+시니어테이블 가족앱 **v5.5.9** — **무료($0 · Firebase Spark 유지 · 카드 등록 없음) Android 포그라운드 상시 연결**로 화면을 꺼 두거나 앱을 닫아 두어도 새 안부 메시지·긴급 사이렌을 즉시 수신·알림. (v5.5.8 기능 전부 유지)
 
 - 테스트 페이지: https://sssey07.github.io/airpass-voice/family-test/
 - 기존 할머니비서 화면(https://sssey07.github.io/airpass-voice/)은 그대로이며 이 페이지는 `family-test/` 하위에만 있습니다.
@@ -8,32 +8,38 @@
 
 ---
 
-## v5.5.8 변경점 (핵심)
+## v5.5.9 변경점 (핵심)
 
-### 1. 관리 탭 `알림 · 긴급` 아코디언 (4번째 아코디언)
-- 기존 3개 아코디언(`내 정보 · 보호자 등록`, `테이블 사용자 정보`, `매일 리포트 · 미활동 기준`)과 **100% 동일한 스타일·동작**으로 `알림 · 긴급`을 **기본 접힘** 아코디언으로 변경.
-- 접힘 요약: **`알림 켜짐/꺼짐 · 방 gd-demo-01`**(권한 허용 시 `알림 켜짐`, 방 코드 변경 시 즉시 갱신) + `펼치기 ▾`.
-- 헤더 탭 → 펼침(휴대폰 알림 받기 · 긴급 사이렌 테스트 · 가족방 코드) / 다시 탭 → 접힘. `어르신 화면 미리보기` 카드는 하단에 그대로 노출.
+### 1. 무료 백그라운드 상시 수신 — `FamilyKeepAliveService` (Android Foreground Service · dataSync)
+- 화면 꺼짐·앱 백그라운드(최근 앱 전환)에서도 **WebView 타이머에 의존하지 않고** 네이티브 Kotlin 스레드가 Cloud Firestore REST로 가볍게 폴링.
+  - `POST https://firestore.googleapis.com/v1/projects/seniortable-family/databases/(default)/documents/families/{roomId}:runQuery`
+  - `structuredQuery`: `from` messages / emergencies · `where createdAt GREATER_THAN integerValue(lastSeenMs)` · `orderBy createdAt ASCENDING` · `limit 10`.
+  - 새 글이 없으면 **반환 문서 0개**(요청 1번) → Spark 무료 일 읽기 한도 안에서 알뜰. 새 글이 있으면 `lastSeenMs`를 최대 `createdAt`으로 올려 다음 폴링은 0건.
+  - 간격: **화면 꺼짐·백그라운드 6초**, 앱 포그라운드 10초. 네트워크 오류 시 2배 백오프(최대 60초).
+- **수신 필터**: `SharedPreferences`(`senior_family_keepalive`)의 `roomId` · `role`(guardian/senior) · `myMemberId` · `myName` · `enabled` 기준
+  - 내가 보낸 메시지(`senderId == myMemberId`) 제외 · 보호자는 어르신 글(`from == "elder"`) 중 `targets`가 `all`/내 id/내 이름인 것만 · 어르신은 가족 글만 · 긴급연락은 `status == "active"` 만 · `seenIds` 중복 방지.
+- **벨소리 모드 연동**(`FamilyNotifyPlugin` 규칙 그대로): `NORMAL` 소리+진동 · `VIBRATE` 진동만(무음 채널 + 직접 진동) · `SILENT` 무음 배너만.
+- **긴급 알림**: `senior_family_emergency_v2`(PRIORITY_MAX · CATEGORY_ALARM · heads-up · `setFullScreenIntent`) + 클릭 시 `MainActivity`로 `familyNotificationKind`(message/emergency)·`familyNotificationId` extra → 앱이 대화/홈 탭으로 바로 진입.
+- **상단바 상시 알림(저중요도 무음)**: 채널 `senior_family_keepalive`(IMPORTANCE_LOW · 소리·진동 없음 · ongoing) — 제목 `시니어테이블 안심 연결 중 · 방 {roomId}` · 내용 `화면을 꺼도 안부·긴급 연락을 받아요` · 탭하면 앱 열림.
+- **중복 방지**: 앱이 화면에 떠 있으면(`MainActivity.onResume/onPause` → `setAppForeground`) 네이티브 알림 발행을 쉬고 JS `onSnapshot`이 알림을 띄운다. JS가 받은 새 글 id는 `markSeen`으로 네이티브와 공유.
+- **재부팅 자동 복귀**: `FamilyBootReceiver`(BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED) — `enabled == true`이고 방 코드가 있을 때만 재시작.
+- **토글/종료**: `ACTION_STOP` 또는 `setEnabled({ enabled:false })` → 즉시 `stopForeground`+`stopSelf`, `enabled=false` 저장.
+- **절전 예외**: `requestBatteryOptimizationExemption()` → `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`(실패 시 배터리 최적화 목록 → 앱 상세 설정).
+- **WAKE_LOCK**: 화면이 꺼졌거나 앱이 뒤로 가 있을 때만 PARTIAL_WAKE_LOCK 유지(화면 켜고 앱을 보고 있을 땐 해제).
+- **권한**: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `RECEIVE_BOOT_COMPLETED`, `USE_FULL_SCREEN_INTENT` 추가(기존 `POST_NOTIFICATIONS` 등 유지). 서비스는 `android:foregroundServiceType="dataSync"`.
 
-### 2. 대표 보호자(기기관리자) 이름 설정
-- `관리 → 내 정보 · 보호자 등록`의 **등록된 보호자 목록 각 행에 `[대표 보호자]` 버튼**(지정되면 `★ 대표 보호자`)과 **`대표 보호자 이름` 직접 입력**([이 이름으로 대표 보호자 지정]) 추가.
-- **미지정 시 첫 등록자**, 등록자가 없으면 **`가족`** 기본값.
-- Firestore **`families/{roomId}/settings/profile`** 에 `primaryGuardianName` · `primaryGuardianId` 저장 · 실시간 동기화(`onSnapshot`).
-- 예: `복지관 김선생님` 지정 → **`복지관 김선생님에게 한마디 전하기`** / `복지관 김선생님에게 말로 전하기`, 미지정/`가족` → **`가족에게 한마디 전하기`** / `가족에게 말로 전하기`.
+### 2. JS ↔ Native 브리지 — `FamilyKeepAlive` 플러그인
+- `syncConfig({ enabled, roomId, role, myMemberId, myName, parentRole })` — 앱 진입 · 방 코드 변경 · 내 정보 저장 · 보호자 목록 갱신 시 자동 호출(값이 바뀌었을 때만).
+- `getStatus()` → `{ supported, running, enabled, ignoringBatteryOptimizations, roomId, pollIntervalSec, lastPollAt, lastError }`
+- `setEnabled({ enabled })` · `setAppForeground({ foreground })` · `markSeen({ ids })` · `requestBatteryOptimizationExemption()`
+- `FamilyNotify` 확장: `getLaunchIntent()` · `notificationTapped { id, kind }`.
 
-### 3. `홈으로 돌아가기` → 마음On 시니어테이블 메인 UI(16:9) · 할머니비서 2/3 : 1/3 선택 화면
-- 어르신 화면 `[홈으로 돌아가기]` → 토스트가 아니라 **`마음On 시니어 테이블` 메인 UI(16:9 가로 · 2×2 카드: 큰글씨 TV 리모컨 / 오늘의 건강체크 / 두뇌 튼튼 놀이 / 할머니비서 대화하기)** 로 이동.
-- 메인 UI에서 **`할머니비서 대화하기`** → **2선택 화면**:
-  - **위쪽 큰 카드(세로 2/3 ≈ 66.7%)**: `할머니비서와 대화하기` → 기존 할머니비서(`https://sssey07.github.io/airpass-voice/`)를 앱 내 모달(iframe)로 열기 · `새 창에서 열기`.
-  - **아래쪽 작은 카드(세로 1/3 ≈ 33.3%)**: `{대표 보호자 이름}에게 한마디 전하기` → 탭 즉시 가족 말하기 화면(**자동 음성인식 시작**).
-- **전역 답장 팝업**(`OOO님으로부터 안부연락이 왔습니다 [확인하기]`)은 메인 UI · 2:1 선택 화면 위에서도 즉시 표시.
+### 3. 웹/앱 UI — `관리` → **`알림 · 긴급`** 아코디언 안 `백그라운드 상시 수신 (무료)` 카드
+- ON/OFF 스위치(기본 ON · APK 전용), 상태 1줄(`실행 중 · 방 gd-demo-01` / `절전 예외 필요` / `꺼짐`), **`절전 예외 설정하기`** 버튼.
+- 웹에서는 스위치 비활성 + `안드로이드 앱(APK) 설치 시 사용 가능해요` 안내.
 
-### 4. 시니어용 TTS 톤 (읽어 주기)
-- Web `SpeechSynthesis`: **`rate 0.86` · `pitch 0.90`** · 설치 음성 중 차분한 `ko-KR` 보이스 우선 선택(`Google 한국어` → `Samsung` → `Yuna` → `Sora` → `Heami` … 로컬 고품질).
-- Android `FamilyTtsPlugin.kt`: **`setSpeechRate(0.86f)` · `setPitch(0.90f)`** · `applyCalmVoice()` 로 기기에 설치된 ko-KR 중 로컬·고품질 보이스 우선 선택, 없으면 기본 ko-KR에 0.86/0.90 적용.
-
-### 5. 이전 버전(v0.2.1) 기능 유지
-- STT 중복 폭주 수정 · 중립 ‘테이블 이용 기록’ 표현 · 최근 안부 오름차순 · 말로 전하기 자동 STT · 긴급연락 벨소리 모드 존중(`getRingerMode`, `senior_family_emergency_v2`) · 매일 리포트.
+### 4. 버전
+- `versionCode 10 / versionName 5.5.9` · SW 캐시 `senior-family-test-v559` · 이전 v5.5.8 의 UI·TTS 톤(rate 0.86 · pitch 0.90)·아코디언 4개·가족방 코드·2:1 선택 화면 유지.
 
 ---
 
@@ -55,32 +61,33 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `index.html` | 단일 페이지(어르신 화면 + 메인 UI/2:1 선택 + 할머니비서 모달 + 가족 앱 + 긴급 사이렌/팝업) |
-| `css/style.css` | 레트로 퓨처리즘 디자인 · 아코디언 4개 · 16:9 메인 UI · 2/3:1/3 선택 화면 · APK(native) 모드 |
-| `js/app.js` | 3탭 · 대표 보호자 · 어르신 흐름(자동 STT · 중복 방지) · 메인 UI · 선택 화면 · TTS 톤 · 긴급 사이렌 · 매일 리포트 · Firestore 동기화 |
-| `manifest.webmanifest`, `sw.js` | PWA 메타 · SW 캐시 `senior-family-test-v558` |
-| `tools/verify_v558.py` | 로컬 Playwright 자동 검증(4뷰포트 · 아코디언 4개 · 대표 보호자 · 메인 UI 16:9 · 2:1 선택 · 전역 팝업 · TTS 톤 · APK 목) |
-| `tools/e2e_firestore_v558.py` | 실제 Firestore E2E(임시 방 `gd-e2e-v558-…` · 시니어테이블 메인 실시간 라벨 포함 · 끝나면 문서 전부 삭제) |
-| `tools/live_check_v558.py` | 라이브 배포 페이지 확인(자산 해시 · 루트 index 무변경 · 실시간 연결) |
+| `index.html` | 단일 페이지(관리 알림·긴급 안 `mgKeepAliveCard` 포함) |
+| `css/style.css` | 레트로 퓨처리즘 디자인 · `.ka-card`/`.ka-switch` 상시 수신 카드 |
+| `js/app.js` | 3탭 · FamilyKeepAlive 브리지(`syncKeepAlive`/`renderKeepAlive`/`bindNativeNotificationTap`) · v5.5.8 기능 전체 |
+| `manifest.webmanifest`, `sw.js` | PWA 메타 · SW 캐시 `senior-family-test-v559` |
+| `tools/verify_v559.py` | 로컬 Playwright 자동 검증(4뷰포트 · 상시 수신 카드 웹/APK 목 · 상태 전환 · 알림 클릭 탭 이동 · 정적/Kotlin 검사) |
+| `tools/e2e_firestore_v559.py` | 실제 Firestore 실시간 E2E(임시 방 `gd-e2e-v559-…`, 끝나면 전부 삭제) |
+| `tools/rest_keepalive_e2e_v559.py` | 네이티브 서비스와 같은 `structuredQuery` REST 실측 E2E(임시 방 `gd-e2e-v559-…`, 끝나면 전부 삭제) |
+| `tools/live_check_v559.py` | 라이브 배포 페이지 확인(자산 해시 · 루트 index 무변경 · HTTP 200 · 실시간 연결) |
 
 Android 프로젝트: `work/android_build_family_v010/` (Capacitor 6 · `com.gdynamics.seniorfamily` · `시니어테이블 가족`)
-네이티브 플러그인: `FamilyStt`(STT 전용 · 전체 문장 덮어쓰기), `FamilyNotify`(안부 알림 + 긴급연락 채널 `senior_family_emergency_v2` · getRingerMode), `FamilyTts`(v5.5.8 rate 0.86 / pitch 0.90 · 차분한 ko-KR 보이스), `FamilyShell`.
-빌드 스크립트: `work/build_family_apk_v558.py` → `downloads/시니어테이블_가족앱_v5.5.8_20261224.apk`.
+네이티브: `FamilyKeepAliveService.kt`(포그라운드 상시 연결) · `FamilyKeepAlivePlugin.kt`(브리지) · `FamilyBootReceiver.kt`(재부팅 복귀) · `FamilyNotify`/`FamilyTts`/`FamilyStt`/`FamilyShell`.
+빌드 스크립트: `work/build_family_apk_v559.py` → `downloads/시니어테이블_가족앱_v5.5.9_20261224.apk`.
 
 ## 실행 · 검증
 
 ```bash
 cd family-app-test-20261224
 python3 -m http.server 8080            # http://localhost:8080/index.html
-python3 tools/verify_v558.py           # 로컬 자동 검증 → screenshots/검증결과_v558.json
-python3 tools/e2e_firestore_v558.py    # 실제 Firestore E2E(임시 방) → downloads/2026-12-24_가족앱_v558/Firestore_E2E_v558.json
-python3 tools/live_check_v558.py       # 배포 후 라이브 확인
+python3 tools/verify_v559.py           # 로컬 자동 검증 → screenshots/검증결과_v559.json
+python3 tools/rest_keepalive_e2e_v559.py   # REST structuredQuery 실측 → downloads/2026-12-24_가족앱_v559/REST_E2E_v559.json
+python3 tools/e2e_firestore_v559.py    # 실제 Firestore E2E(임시 방) → downloads/2026-12-24_가족앱_v559/Firestore_E2E_v559.json
+python3 tools/live_check_v559.py       # 배포 후 라이브 확인
 ```
 
 ## 테스트 한계 · 실기기 확인 필요
-- **앱 완전 종료 시 백그라운드 FCM 푸시 미연결** — 앱이 열려 있을 때만 수신·상단 알림·사이렌이 울립니다.
-- **TTS 톤(rate 0.86 · pitch 0.90)**: 실제 음색은 기기에 설치된 TTS 엔진(삼성/구글 음성 등)과 보이스에 따라 달라집니다. 실기기에서 `[읽어 주기]`로 체감 확인이 필요합니다.
-- **벨소리 모드 연동**(`getRingerMode`, `senior_family_emergency_v2`)은 실기기에서 진동/무음 모드로 확인이 필요합니다.
-- **STT 중복 수정**은 Chrome Web Speech 이벤트 패턴 시뮬레이션으로 검증했습니다.
-- **`tel:` 전환**은 APK 에서 `FamilyShell.openExternal` 로 시도합니다.
-- Firestore 는 테스트 모드(2027-01-23까지).
+- **에뮬레이터·실기기가 없어 화면 꺼짐/도즈 상태의 실제 수신은 자동 검증할 수 없었습니다.** REST `structuredQuery` 실측·APK 매니페스트·서명·dex·JS 목 상태 전환까지는 검증했습니다.
+- **진짜 FCM 푸시가 아니라 포그라운드 서비스 폴링**입니다. 사용자가 설정에서 앱을 **강제 종료(강제 중지)**하면 Android가 서비스를 다시 띄우지 않으며, 재부팅 또는 앱 재실행 시 복귀합니다.
+- 삼성/기기 배터리 최적화에서 살아남으려면 카드의 **`절전 예외 설정하기`**로 배터리 제한 없음을 허용해야 합니다.
+- 읽기 한도(Spark 무료 50,000 읽기/일): 대기 폴링은 요청당 최소 1 read로 계산되어 **1대 기준 하루 약 1.4만~1.5만 reads** 수준입니다(6초 간격 24시간 = 14,400회). 보호자 폰을 3대 이상 상시 켜 두면 한도에 가까워질 수 있으니 필요 시 `FamilyKeepAliveService.POLL_BG_SEC`를 늘려 조정하세요.
+- Android 15(API 35) 기기에서는 `dataSync` 포그라운드 서비스의 6시간/24시간 제한 정책이 적용될 수 있습니다(현재 targetSdk 34 기준 동작을 따름).

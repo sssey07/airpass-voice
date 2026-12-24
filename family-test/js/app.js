@@ -1,5 +1,6 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.8 — 알림·긴급 아코디언 · 대표 보호자(기기관리자) ·
+   시니어테이블 가족앱 v5.5.9 — 무료 백그라운드 상시 수신(Android 포그라운드 서비스 · Firestore REST 폴링) ·
+   v5.5.8 알림·긴급 아코디언 · 대표 보호자(기기관리자) ·
    홈으로 돌아가기 → 마음On 시니어테이블 메인 UI(16:9 4카드) ·
    할머니비서 2/3 : 1/3 선택 화면 · 대표 보호자에게 한마디 전하기 자동 STT
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
@@ -42,7 +43,8 @@
     listening: false, sel: [], selAll: false, pendingText: '',
     focusMsgId: null, popupMsgId: null, elderEmgId: null,
     lastTel: '', notifyState: 'web', lastListenId: '', demo: false,
-    acc: { profile: false, parent: false, report: false, notify: false }
+    acc: { profile: false, parent: false, report: false, notify: false },
+    ka: { loaded: false, supported: false, running: false, enabled: true, ignoring: true, roomId: '', pollIntervalSec: 6, lastPollAt: 0, lastError: '', lastRefresh: 0, lastKey: '' }
   };
 
   var data = null;
@@ -285,6 +287,7 @@
     cloudDisconnect();
     cloud.roomId = currentRoomId();
     cloud.error = '';
+    syncKeepAlive();
     if (!cloudAvailable()) {
       setCloudStatus('local');
       if (!data.seeded && !data.messages.length && !data.families.length) { applySeed(); persist(); }
@@ -383,6 +386,7 @@
     renderAll();
     newElder.forEach(function (m) { onNewElderForGuardian(m); });
     newFam.forEach(function (m) { onNewFamilyForElder(m); });
+    if (newElder.length) markKeepAliveSeen(newElder.map(function (m) { return m.id; }));
   }
 
   function onMembersSnap(snap) {
@@ -414,6 +418,7 @@
     persist();
     renderAll();
     if (data.settings.pendingProfile) flushPendingProfile();
+    syncKeepAlive();
   }
 
   function flushPendingProfile() {
@@ -717,6 +722,141 @@
   function getNativeNotify() { var p = nativePlugins(); return (p && p.FamilyNotify) || null; }
   function getNativeShell() { var p = nativePlugins(); return (p && p.FamilyShell) || null; }
   function getNativeStt() { var p = nativePlugins(); return (p && p.FamilyStt) || null; }
+  function getNativeKeepAlive() { var p = nativePlugins(); return (p && p.FamilyKeepAlive) || null; }
+
+  /* ------------------------------------------- v5.5.9: 백그라운드 상시 수신(무료 포그라운드 서비스) */
+  function keepAliveAvailable() { return !!(state.native && getNativeKeepAlive()); }
+  function applyKeepAliveStatus(res) {
+    if (!res) return;
+    var ka = state.ka;
+    ka.loaded = true;
+    ka.supported = !!res.supported;
+    ka.running = !!res.running;
+    ka.enabled = res.enabled !== false;
+    ka.ignoring = res.ignoringBatteryOptimizations !== false;
+    ka.roomId = String(res.roomId || ka.roomId || '');
+    ka.pollIntervalSec = Number(res.pollIntervalSec) || 6;
+    ka.lastPollAt = Number(res.lastPollAt) || 0;
+    ka.lastError = String(res.lastError || '');
+    ka.lastRefresh = Date.now();
+    renderKeepAlive();
+  }
+  function renderKeepAlive() {
+    var card = $('#mgKeepAliveCard'); if (!card) return;
+    var avail = keepAliveAvailable();
+    var sw = $('#mgKaToggle'), st = $('#mgKaStatus');
+    var on = avail ? state.ka.enabled !== false : true;
+    if (sw) {
+      sw.disabled = !avail;
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    card.dataset.ka = !avail ? 'web' : (!on ? 'off' : (state.ka.running ? 'on' : 'wait'));
+    if (st) {
+      if (!avail) st.textContent = '안드로이드 앱(APK) 설치 시 사용 가능해요';
+      else if (!on) st.textContent = '꺼짐';
+      else if (state.ka.running) st.textContent = '실행 중 · 방 ' + (state.ka.roomId || currentRoomId()) + (state.ka.ignoring ? '' : ' · 절전 예외 필요');
+      else st.textContent = '켜는 중… · 방 ' + (state.ka.roomId || currentRoomId());
+    }
+  }
+  function syncKeepAlive() {
+    var n = getNativeKeepAlive();
+    if (!state.native || !n || typeof n.syncConfig !== 'function') { renderKeepAlive(); return; }
+    if (!state.ka.loaded) return;
+    if (!data) return;
+    try {
+      var me = myMember();
+      var payload = {
+        enabled: state.ka.enabled !== false,
+        roomId: currentRoomId(),
+        role: (state.native && state.view === 'elder') ? 'senior' : 'guardian',
+        myMemberId: me ? me.id : String((data.settings && data.settings.myMemberId) || ''),
+        myName: me ? String(me.name || '') : '',
+        parentRole: parentRole()
+      };
+      var key = [payload.enabled, payload.roomId, payload.role, payload.myMemberId, payload.myName, payload.parentRole].join('|');
+      if (key === state.ka.lastKey) return;
+      state.ka.lastKey = key;
+      var p = n.syncConfig(payload);
+      if (p && typeof p.then === 'function') p.then(function (res) {
+        applyKeepAliveStatus(res);
+        if (res && res.enabled && !res.running) setTimeout(function () { refreshKeepAliveStatus(true); }, 800);
+      }, function () { });
+    } catch (e) { }
+  }
+  function refreshKeepAliveStatus(force) {
+    if (!keepAliveAvailable()) { renderKeepAlive(); return; }
+    var ka = state.ka;
+    if (!force && ka.lastRefresh && (Date.now() - ka.lastRefresh) < 1500) return;
+    var n = getNativeKeepAlive();
+    try {
+      var p = n.getStatus();
+      if (p && typeof p.then === 'function') p.then(applyKeepAliveStatus, function () { });
+    } catch (e) { }
+  }
+  function initKeepAlive() {
+    if (!keepAliveAvailable()) { renderKeepAlive(); return; }
+    var n = getNativeKeepAlive();
+    try {
+      n.getStatus().then(function (res) { applyKeepAliveStatus(res); syncKeepAlive(); }, function () {
+        state.ka.loaded = true; syncKeepAlive();
+      });
+    } catch (e) { state.ka.loaded = true; syncKeepAlive(); }
+  }
+  function onKeepAliveToggle() {
+    if (!keepAliveAvailable()) { showPToast('안드로이드 앱(APK) 설치 시 사용 가능해요'); return; }
+    var n = getNativeKeepAlive();
+    var next = !(state.ka.enabled !== false);
+    state.ka.enabled = next;
+    state.ka.lastKey = '';
+    renderKeepAlive();
+    try {
+      var p = n.setEnabled({ enabled: next });
+      if (p && typeof p.then === 'function') p.then(function (res) {
+        applyKeepAliveStatus(res);
+        showPToast(next ? '백그라운드 상시 수신을 켰어요' : '백그라운드 상시 수신을 껐어요');
+        if (next && !res.running) setTimeout(function () { refreshKeepAliveStatus(true); }, 800);
+      }, function () { showPToast('상태를 바꾸지 못했어요'); });
+    } catch (e) { showPToast('상태를 바꾸지 못했어요'); }
+  }
+  function onKeepAliveBattery() {
+    if (!keepAliveAvailable()) { showPToast('안드로이드 앱(APK)에서 설정할 수 있어요'); return; }
+    var n = getNativeKeepAlive();
+    try {
+      var p = n.requestBatteryOptimizationExemption();
+      if (p && typeof p.then === 'function') p.then(function (res) {
+        applyKeepAliveStatus(res);
+        if (res && res.ignoringBatteryOptimizations) showPToast('이미 절전 예외가 허용되어 있어요');
+        else if (res && res.opened) showPToast('절전 예외 화면에서 [허용]을 눌러 주세요');
+      }, function () { });
+    } catch (e) { }
+  }
+  function setKeepAliveForeground(fg) {
+    var n = getNativeKeepAlive();
+    if (!state.native || !n || typeof n.setAppForeground !== 'function') return;
+    try { n.setAppForeground({ foreground: !!fg }); } catch (e) { }
+  }
+  function markKeepAliveSeen(ids) {
+    var n = getNativeKeepAlive();
+    if (!state.native || !n || typeof n.markSeen !== 'function') return;
+    if (!ids || !ids.length) return;
+    try { n.markSeen({ ids: ids }); } catch (e) { }
+  }
+  function bindNativeNotificationTap() {
+    var n = getNativeNotify();
+    if (!state.native || !n) return;
+    var onTap = function (d) {
+      var kind = String((d && d.kind) || '');
+      if (kind === 'emergency') { switchTab('home'); renderAll(); }
+      else if (kind === 'message') { switchTab('chat'); renderAll(); }
+    };
+    try { if (typeof n.addListener === 'function') n.addListener('notificationTapped', onTap); } catch (e) { }
+    try {
+      if (typeof n.getLaunchIntent === 'function') {
+        n.getLaunchIntent().then(function (d) { if (d && d.kind) onTap(d); }, function () { });
+      }
+    } catch (e) { }
+  }
 
   function stopSpeaking() {
     try { if (window.speechSynthesis && window.speechSynthesis.cancel) window.speechSynthesis.cancel(); } catch (e) { }
@@ -1466,6 +1606,7 @@
     applyView();
     if (view !== 'elder' && state.listening) stopListening(true);
     renderAll();
+    syncKeepAlive();
   }
   function switchTab(tab) {
     if (tab !== 'home' && tab !== 'chat' && tab !== 'manage') tab = 'home';
@@ -1624,6 +1765,8 @@
     }).join('') : '<div class="mm-empty">아직 등록된 보호자가 없어요.</div>';
     renderGuardianNames();
     renderAccSummaries();
+    renderKeepAlive();
+    if (state.native) refreshKeepAliveStatus(false);
   }
   /* ------------------------------------------------ v0.2.1: 관리 탭 아코디언 (v5.5.8: 알림·긴급 추가 → 4개) */
   var ACC_MAP = {
@@ -1784,6 +1927,7 @@
     data.settings.pendingProfile = cloud.status !== 'online';
     persist();
     renderAll();
+    syncKeepAlive();
     if (cloud.status === 'online' && cloud.db) {
       cloudWriteMember(m).then(function (ok) {
         if (ok) { data.settings.pendingProfile = false; persist(); msg.textContent = '저장했어요 · 가족방에 보호자로 등록됐어요.'; msg.classList.remove('err'); collapseAfterSave('profile', '보호자 정보를 저장했어요'); }
@@ -1912,6 +2056,8 @@
       onPrimaryButtonClick(btn.getAttribute('data-primary'));
     });
     on('#mgNotifyBtn', 'click', onNotifyClick);
+    on('#mgKaToggle', 'click', onKeepAliveToggle);
+    on('#mgKaBatteryBtn', 'click', onKeepAliveBattery);
     on('#mgSirenTest', 'click', function () { startAlarm({ id: 'test', createdAt: Date.now() }, true); });
     on('#mgRoomApply', 'click', applyRoomFromInput);
     on('#mgRoomCopy', 'click', copyRoomCode);
@@ -1980,7 +2126,9 @@
     on('#emgAckBtn', 'click', onEmgAck);
 
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && state.tab === 'chat' && familyVisible()) scheduleMarkRead();
+      var vis = document.visibilityState === 'visible';
+      setKeepAliveForeground(vis);
+      if (vis && state.tab === 'chat' && familyVisible()) scheduleMarkRead();
     });
   }
 
@@ -2026,6 +2174,9 @@
     switchTab('home');
     renderAll();
     refreshNotifyState();
+    bindNativeNotificationTap();
+    setKeepAliveForeground(document.visibilityState === 'visible');
+    initKeepAlive();
     tick();
     setInterval(tick, 15000);
     registerSW();
