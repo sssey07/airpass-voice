@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.1
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.2
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
    흐름
@@ -39,6 +39,10 @@
   var sToastTimer = null;
   var readTimer = null;
   var chatLoadTimer = null;
+  /* 1단계 · 말하기: TTS 안내가 끝나면 자동으로 실시간 음성인식(STT) 시작 */
+  var AUTO_LISTEN_DELAY_MS = 300;
+  var AUTO_LISTEN_SAFE_MS = 3500;
+  var autoListen = { timer: null, token: 0, waiting: false };
 
   /* ------------------------------------------------------------------ 유틸 */
   function uid(prefix) { return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
@@ -333,6 +337,7 @@
 
   /* ------------------------------------------------------------- 단계 전환 */
   function goStep(step) {
+    if (step !== 'voice') cancelAutoListen();
     state.elderStep = step;
     $('#app').dataset.step = step;
     $$('.e-step').forEach(function (s) { s.classList.toggle('on', s.dataset.step === step); });
@@ -496,12 +501,15 @@
     clearTimeout(ttsTimer);
     var done = false;
     function end() { if (done) return; done = true; clearTimeout(ttsTimer); finish(); }
-    var safeMs = Math.min(15000, Math.max(2400, text.length * 170));
+    var safeMs = opts.safeMs || Math.min(15000, Math.max(2400, text.length * 170));
     ttsTimer = setTimeout(end, safeMs);
     var nt = getNativeTts();
     try {
       if (nt) {
-        Promise.resolve(nt.speak({ text: text, lang: 'ko-KR', rate: 0.92 })).catch(function () {});
+        // 네이티브 FamilyTts 는 UtteranceProgressListener.onDone/onError 에서 resolve됨
+        var np = nt.speak({ text: text, lang: 'ko-KR', rate: 0.92 });
+        if (np && typeof np.then === 'function') np.then(end, end);
+        else end();
       } else if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
         window.speechSynthesis.cancel();
         var u = new window.SpeechSynthesisUtterance(text);
@@ -552,33 +560,115 @@
     clearTimeout(pushTimer);
     $('#pushToast').classList.remove('show');
   }
-  function tryNativeNotification(msg) {
+  /* Android APK 는 WebView 에 window.Notification 이 없어서 Capacitor 네이티브 플러그인 FamilyNotify 를 씁니다.
+     (상단 알림바·헤드업 배너·소리/진동, Android 13+ POST_NOTIFICATIONS 런타임 권한)
+     일반 웹 브라우저는 예전처럼 window.Notification 을 사용합니다. */
+  function getNativeNotify() {
     try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        var body = msg.text + (msg.audio ? ' (녹음 포함)' : '');
-        new Notification('어머니의 새 안부', { body: body, icon: 'icons/icon-192.png', tag: 'elder-' + msg.id });
-      }
-    } catch (e) { /* 일부 브라우저·웹뷰는 페이지 밖 알림을 막음 */ }
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FamilyNotify) return window.Capacitor.Plugins.FamilyNotify;
+    } catch (e) {}
+    return null;
   }
-  function updateNotifyBtn() {
+  var notifyState = { native: null, state: 'prompt' }; // granted | denied | prompt | unsupported
+  function nativeNotifyCall(fn, arg) {
+    try {
+      var p = fn ? (arg == null ? fn.call(notifyState.native) : fn.call(notifyState.native, arg)) : null;
+      return (p && typeof p.then === 'function') ? p : Promise.resolve(p);
+    } catch (e) { return Promise.reject(e); }
+  }
+  function applyNotifyState(st) {
+    notifyState.state = st;
     var btn = $('#notifyBtn');
     if (!btn) return;
     var labelEl = btn.querySelector('span') || btn;
     var statusEl = $('#heroBarStatus');
-    if (!('Notification' in window)) {
+    if (st === 'unsupported') {
       btn.disabled = true;
+      btn.classList.remove('granted');
       labelEl.textContent = '이 환경은 휴대폰 알림 미지원';
       if (statusEl) statusEl.textContent = '알림 미지원';
       return;
     }
-    var p = Notification.permission;
     btn.disabled = false;
-    btn.classList.toggle('granted', p === 'granted');
-    if (p === 'granted') { labelEl.textContent = '휴대폰 알림 켜짐'; if (statusEl) statusEl.textContent = '알림 켜짐'; }
-    else if (p === 'denied') { labelEl.textContent = '브라우저 알림이 꺼져 있어요'; if (statusEl) statusEl.textContent = '알림 꺼짐'; }
+    btn.classList.toggle('granted', st === 'granted');
+    if (st === 'granted') { labelEl.textContent = '휴대폰 알림 켜짐'; if (statusEl) statusEl.textContent = '알림 켜짐'; }
+    else if (st === 'denied') { labelEl.textContent = '설정에서 알림 허용 필요'; if (statusEl) statusEl.textContent = '알림 꺼짐'; }
     else { labelEl.textContent = '휴대폰 알림 받기'; if (statusEl) statusEl.textContent = '알림 받기'; }
   }
+  function refreshNotifyState() {
+    var native = getNativeNotify();
+    if (native) {
+      notifyState.native = native;
+      return nativeNotifyCall(native.getPermissionState).then(function (res) {
+        var st = (res && res.state) || (res && res.granted ? 'granted' : 'prompt');
+        if (st !== 'granted' && st !== 'denied') st = 'prompt';
+        applyNotifyState(st);
+        return st;
+      }).catch(function () { applyNotifyState('prompt'); return 'prompt'; });
+    }
+    if (!('Notification' in window)) { applyNotifyState('unsupported'); return Promise.resolve('unsupported'); }
+    var p = Notification.permission;
+    var st = p === 'granted' ? 'granted' : p === 'denied' ? 'denied' : 'prompt';
+    applyNotifyState(st);
+    return Promise.resolve(st);
+  }
+  function updateNotifyBtn() { return refreshNotifyState(); }
+  function nativeShowNotification(title, body, id) {
+    var native = getNativeNotify();
+    if (!native) return Promise.resolve({ shown: false });
+    notifyState.native = native;
+    return nativeNotifyCall(native.show, { title: title, body: body, id: String(id || '') })
+      .catch(function () { return { shown: false }; });
+  }
+  function tryNativeNotification(msg) {
+    var body = msg.text + (msg.audio ? ' (녹음 포함)' : '');
+    if (getNativeNotify()) {
+      // APK: 실제 Android 상단 알림바·헤드업 배너 (소리/진동)
+      nativeShowNotification('어머니의 새 안부', body, 'elder-' + msg.id);
+      return;
+    }
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('어머니의 새 안부', { body: body, icon: 'icons/icon-192.png', tag: 'elder-' + msg.id });
+      }
+    } catch (e) { /* 일부 브라우저·웹뷰는 페이지 밖 알림을 막음 */ }
+  }
+  function showTestNotification() {
+    nativeShowNotification('어머니의 새 안부', '테스트 알림이에요. 어머니가 안부를 보내면 이렇게 알려 드려요.', 'test-' + Date.now())
+      .then(function (r) {
+        if (r && r.shown) { toast('테스트 알림을 보냈어요'); return; }
+        var st = (r && r.state) || 'prompt';
+        applyNotifyState(st === 'granted' ? 'granted' : st === 'denied' ? 'denied' : 'prompt');
+        if (st === 'denied') toast('설정에서 알림을 허용해 주세요');
+      });
+  }
   function requestNotifyPermission() {
+    var native = getNativeNotify();
+    if (native) {
+      notifyState.native = native;
+      if (notifyState.state === 'granted') { showTestNotification(); return; }
+      if (notifyState.state === 'denied') {
+        // 이미 거부됨 — 앱 알림 설정 화면을 열어 드림 (허용하고 돌아오면 자동 갱신)
+        if (typeof native.openSettings === 'function') nativeNotifyCall(native.openSettings);
+        else if (typeof native.requestPermission === 'function') {
+          nativeNotifyCall(native.requestPermission).then(function (res) {
+            var st = (res && res.state) || 'prompt';
+            applyNotifyState(st === 'granted' ? 'granted' : st === 'denied' ? 'denied' : 'prompt');
+            if (st === 'granted') showTestNotification();
+          });
+        }
+        return;
+      }
+      // 권한 미요청 → Android 13+ POST_NOTIFICATIONS 시스템 권한 팝업
+      nativeNotifyCall(native.requestPermission).then(function (res) {
+        var st = (res && res.state) || 'prompt';
+        if (st !== 'granted' && st !== 'denied') st = 'prompt';
+        applyNotifyState(st);
+        if (st === 'granted') showTestNotification();
+        else if (st === 'denied') toast('설정에서 알림을 허용해 주세요');
+      }).catch(function () { refreshNotifyState(); });
+      return;
+    }
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'default') { updateNotifyBtn(); return; }
     try {
@@ -742,6 +832,7 @@
   }
 
   function setVoiceMode(mode, opts) {
+    cancelAutoListen();
     if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') stopVoice();
     var rec = mode === 'rec';
     if (voice.mode !== (rec ? 'rec' : 'stt')) clearVFallback();
@@ -769,24 +860,26 @@
     var p = voice.phase;
     var live = (p === 'listening' || p === 'recording');
     var recMode = voice.mode === 'rec';
+    var waiting = !!(autoListen.waiting && !live && !recMode && (p === 'idle' || p === 'ready') && state.elderStep === 'voice');
     var btn = $('#vMicBtn');
     btn.classList.toggle('on', live);
     btn.setAttribute('aria-pressed', live ? 'true' : 'false');
     $('#vMicLabel').textContent = live
-      ? (p === 'recording' ? '녹음 중 · 멈추기' : '듣고 있어요 · 멈추기')
+      ? (p === 'recording' ? '녹음 중 · 멈추기' : '듣는 중… (누르면 멈춤)')
       : (recMode ? '녹음 시작하기' : '눌러서 말하기');
     $('#vMicSub').textContent = live
       ? '말씀을 마치시면 다시 눌러 멈춰 주세요'
       : (p === 'starting' ? '마이크를 준비하고 있어요…'
-        : (recMode ? '목소리를 녹음해 함께 보내요 (글자도 적어 주세요)'
-          : (voice.sttUnsupported ? '녹음이나 직접 입력을 이용해 주세요' : '실시간으로 글자로 바꿔 드려요')));
+        : (waiting ? '안내가 끝나면 자동으로 듣기 시작해요'
+          : (recMode ? '목소리를 녹음해 함께 보내요 (글자도 적어 주세요)'
+            : (voice.sttUnsupported ? '녹음이나 직접 입력을 이용해 주세요' : '실시간으로 글자로 바꿔 드려요'))));
     $('#vWave').hidden = !live;
     $('#vLive').classList.toggle('listening', live);
 
     var txt = ($('#vText').value || '').trim();
     var liveText = $('#vLiveText');
     if (live) {
-      liveText.textContent = txt ? ('“' + txt + '”') : (p === 'recording' ? '녹음하고 있어요… 말씀해 주세요' : '듣고 있어요… 말씀해 주세요');
+      liveText.textContent = txt ? ('“' + txt + '”') : (p === 'recording' ? '녹음하고 있어요… 말씀해 주세요' : '듣고 있어요 · 편하게 말씀하세요');
     } else if (p === 'ready') {
       if (recMode) {
         liveText.textContent = voice.audioUrl
@@ -799,6 +892,8 @@
       liveText.textContent = '마이크를 준비하고 있어요…';
     } else if (voice.sttUnsupported && !recMode) {
       liveText.textContent = '실시간 변환을 쓸 수 없어요. 녹음이나 직접 입력을 이용해 주세요.';
+    } else if (waiting) {
+      liveText.textContent = '잠시만요, 안내가 끝나면 바로 들을게요';
     } else {
       liveText.textContent = txt ? ('“' + txt + '”') : (recMode ? '녹음 시작하기를 누르면 목소리를 녹음해요' : '눌러서 말하기를 누르고 말씀하세요');
     }
@@ -1087,6 +1182,9 @@
 
   function startVoice() {
     if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
+    // 자동 듣기 예약이 걸려 있으면 취소하고, 안내 TTS가 아직 말하는 중이면 멈춰서 마이크가 TTS 소리를 받아 적지 않게 함
+    cancelAutoListen();
+    stopSpeakingAll();
     voice.phase = 'starting';
     clearVFallback();
     updateVoiceUI();
@@ -1124,6 +1222,7 @@
   }
 
   function resetVoiceState() {
+    cancelAutoListen();
     voice.gen += 1;
     stopVoice();
     clearInterval(voice.timer); clearTimeout(voice.maxTimer);
@@ -1142,14 +1241,60 @@
     updateVoiceUI();
   }
 
+  /* 1단계 · 말하기 자동 듣기: TTS 안내 완료(onend / FamilyTts resolve) → 300ms 뒤 STT 시작
+     · TTS onend 가 오지 않거나 음소거·오류 환경이면 3.5초 안전 타임아웃으로 시작
+     · 화면을 나가거나 사용자가 직접 누르면 cancelAutoListen() 으로 예약 취소 */
+  function cancelAutoListen() {
+    autoListen.token += 1;
+    if (autoListen.timer) { clearTimeout(autoListen.timer); autoListen.timer = null; }
+    if (autoListen.waiting) {
+      autoListen.waiting = false;
+      if (state.elderStep === 'voice') updateVoiceUI();
+    }
+  }
+
+  function beginGreetingAndAutoListen() {
+    var greeting = '보내실 말씀을 편하게 해 주세요';
+    cancelAutoListen();
+    // STT 미지원 환경(일부 인앱 브라우저)은 자동 시작을 건너뛰고 기존 안내 + [녹음으로 보내기]/[직접 입력] 유지
+    if (!sttSupported() || voice.mode !== 'stt') {
+      speakText(greeting, {});
+      return;
+    }
+    var token = autoListen.token;
+    autoListen.waiting = true;
+    updateVoiceUI();
+    var fired = false;
+    function fire() {
+      if (fired) return;
+      fired = true;
+      if (token !== autoListen.token) return;
+      if (state.elderStep !== 'voice') return;
+      if (voice.phase !== 'idle' && voice.phase !== 'ready') return;
+      clearTimeout(autoListen.timer);
+      autoListen.timer = setTimeout(function () {
+        autoListen.timer = null;
+        if (token !== autoListen.token) return;
+        if (state.elderStep !== 'voice') return;
+        if (voice.mode !== 'stt' || !sttSupported()) { autoListen.waiting = false; updateVoiceUI(); return; }
+        if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
+        autoListen.waiting = false;
+        startVoice();
+      }, AUTO_LISTEN_DELAY_MS);
+    }
+    autoListen.timer = setTimeout(fire, AUTO_LISTEN_SAFE_MS);
+    speakText(greeting, { onEnd: fire, safeMs: AUTO_LISTEN_SAFE_MS });
+  }
+
   function startNewTalk() {
+    cancelAutoListen();
     resetVoiceState();
     state.selected = [];
     $('#selPreviewAudio') && $('#selPreviewAudio').removeAttribute('src');
     $('#sentAudio') && $('#sentAudio').removeAttribute('src');
     goStep('voice');
     refreshVoicePanel();
-    announce('보내실 말씀을 편하게 해 주세요');
+    beginGreetingAndAutoListen();
   }
 
   /* ------------------------------------------------------------------ 탭·뷰 */
@@ -1189,6 +1334,11 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    if ((state.native || isMobile()) && v !== 'elder' && state.elderStep === 'voice') {
+      cancelAutoListen();
+      stopVoice();
+      stopSpeakingAll();
+    }
     layoutStage();
     if (familyVisible() && state.tab === 'chat') { scrollTimelineToBottom(); scheduleMarkRead(700); }
   }
@@ -1411,6 +1561,8 @@
 
     // 2단계 음성 입력
     $('#voiceBack').addEventListener('click', function () {
+      cancelAutoListen();
+      stopSpeakingAll();
       stopVoice();
       goStep('home');
       updateVoiceUI();
@@ -1444,7 +1596,7 @@
       updateSendBtn();
       var v = $('#vText').value.trim();
       if (voice.phase !== 'listening' && voice.phase !== 'recording') {
-        $('#vLiveText').textContent = v ? ('“' + v + '”') : '눌러서 말하기를 누르고 말씀하세요';
+        $('#vLiveText').textContent = v ? ('“' + v + '”') : (autoListen.waiting ? '잠시만요, 안내가 끝나면 바로 들을게요' : '눌러서 말하기를 누르고 말씀하세요');
       }
     });
     $('#vExamples').addEventListener('click', function (e) {
@@ -1459,6 +1611,8 @@
       var t = ($('#vText').value || '').trim();
       if (!t) return;
       pending.text = t;
+      cancelAutoListen();
+      stopSpeakingAll();
       stopVoice();
       state.selected = [];
       goStep('select');
@@ -1511,6 +1665,9 @@
       });
     });
     $('#notifyBtn').addEventListener('click', requestNotifyPermission);
+    // 설정에서 알림을 허용하고 앱으로 돌아오면 버튼 상태를 다시 읽음
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshNotifyState(); });
+    window.addEventListener('focus', function () { refreshNotifyState(); });
     $('#bellBtn').addEventListener('click', function () {
       if (state.tab !== 'chat') switchTab('chat');
       hidePushToast();
