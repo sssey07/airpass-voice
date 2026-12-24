@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.4</title>
-<meta name="theme-color" content="#3d5a45">
-<meta name="description" content="할머니비서 가족 앱 테스트 페이지 — 어르신 화면(5단계 흐름)과 가족 앱 화면을 함께 체험합니다.">
+<title>시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.5</title>
+<meta name="theme-color" content="#3D6B52">
+<meta name="description" content="시니어테이블 가족앱 v0.1.5 — 가족용 메인화면(홈)·안부톡·알림·일정·가족 설정과 어르신 화면(5단계 흐름)을 함께 체험합니다.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -35,6 +35,17 @@
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.3" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3" fill="currentColor"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.8h5V7M7 7l.8 12.2c.05.7.65 1.3 1.4 1.3h5.6c.75 0 1.35-.6 1.4-1.3L17 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11v5.5M14 11v5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.6 12 3.8l8 6.8v8.2a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18.8v-8.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.6 20.2v-5.4h4.8v5.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.3 3.2h3.4l.5 2.2 1.9.9 1.9-1.2 2.4 2.4-1.2 1.9.9 1.9 2.2.5v3.4l-2.2.5-.9 1.9 1.2 1.9-2.4 2.4-1.9-1.2-1.9.9-.5 2.2h-3.4l-.5-2.2-1.9-.9-1.9 1.2-2.4-2.4 1.2-1.9-.9-1.9-2.2-.5v-3.4l2.2-.5.9-1.9-1.2-1.9 2.4-2.4 1.9 1.2 1.9-.9.5-2.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.2 7.6h3l1.2-2h7.2l1.2 2h3a1.2 1.2 0 0 1 1.2 1.2v9.2a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 18V8.8a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.3" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.3 3.6h2.9l1.5 4-2 1.4a11.6 11.6 0 0 0 5.3 5.3l1.4-2 4 1.5v2.9c0 1-.8 1.8-1.8 1.7C10.4 17.8 6.2 13.6 5 6.4a1.7 1.7 0 0 1 1.3-2.8Z" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.1" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13.2" cy="4.6" r="1.9" fill="currentColor"/><path d="M11.4 8.2 8.4 11l1 3.4-2.6 4.6M13.4 8l2.2 3.3 2.8.8M12.2 14.4l2.4 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.4 5.2a2.8 2.8 0 0 0-2.7 2.3A2.9 2.9 0 0 0 5 10.2a3 3 0 0 0 .7 1.9 3 3 0 0 0 .5 3.9 2.8 2.8 0 0 0 3.2 2.6V5.2ZM14.6 5.2a2.8 2.8 0 0 1 2.7 2.3 2.9 2.9 0 0 1 1.7 2.7 3 3 0 0 1-.7 1.9 3 3 0 0 1-.5 3.9 2.8 2.8 0 0 1-3.2 2.6V5.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 4v15.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 3.4c3 3.7 5.6 6.7 5.6 10a5.6 5.6 0 0 1-11.2 0c0-3.3 2.6-6.3 5.6-10Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.4A8.4 8.4 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4Z" fill="currentColor"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.2V12l3.3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.6 21.4 19.6H2.6L12 3.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 9.6v4.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.7" r="1.1" fill="currentColor"/></symbol>
 </svg>
 
 <div id="app" data-view="both" data-step="home" data-mode="test">
@@ -53,7 +64,7 @@
       </span>
       <div class="brand-text">
         <strong>시니어테이블 <em>가족</em></strong>
-        <span>테스트 페이지 v0.1.4 · 내 정보 연동·STT 순서·전송 확인</span>
+        <span>테스트 페이지 v0.1.5 · 가족 홈·4탭·사진·알림·설정</span>
       </div>
     </div>
 
@@ -136,7 +147,19 @@
                       <span class="e-reply-label" id="eReplyLabel">딸 (김지민)의 답장 <em id="eReplyTime">오전 8:20</em></span>
                       <button type="button" class="e-read-btn" id="eReadBtn"><svg class="ic"><use href="#i-speaker"/></svg><span>읽어 주기</span></button>
                     </div>
+                    <div class="e-reply-photo-wrap" id="eReplyPhotoWrap" hidden><img id="eReplyPhoto" alt="가족이 보낸 사진"></div>
                     <p class="e-reply-text" id="eReplyText">네 어머니, 오늘 날씨가 춥대요. 따뜻하게 입으세요.</p>
+                  </div>
+
+                  <div class="e-fam-photo" id="eFamilyPhotoCard" hidden>
+                    <div class="efp-head"><span><svg class="ic"><use href="#i-camera"/></svg>가족이 보낸 사진</span><em id="eFamilyPhotoWhen"></em></div>
+                    <img id="eFamilyPhoto" alt="가족이 보낸 사진">
+                    <p id="eFamilyPhotoCaption"></p>
+                  </div>
+
+                  <div class="e-rem" id="eTodayReminders">
+                    <div class="e-rem-head"><span><svg class="ic"><use href="#i-bell"/></svg>오늘의 알림</span><em id="eRemDoneCount">0 / 0 완료</em></div>
+                    <div class="e-rem-list" id="eReminderList"></div>
                   </div>
 
                   <div class="e-mini">
@@ -315,6 +338,7 @@
                       <span class="e-reply-label" id="eReplyLabelSent">가족의 답장 <em id="eReplyTimeSent"></em></span>
                       <button type="button" class="e-read-btn" id="eReadBtnSent"><svg class="ic"><use href="#i-speaker"/></svg><span>읽어 주기</span></button>
                     </div>
+                    <div class="e-reply-photo-wrap" id="eReplyPhotoSentWrap" hidden><img id="eReplyPhotoSent" alt="가족이 보낸 사진"></div>
                     <p class="e-reply-text" id="eReplyTextSent">답장이 오면 여기에 크게 보여 드려요.</p>
                   </div>
 
@@ -373,35 +397,90 @@
                 <div class="p-id">
                   <span class="p-logo">
                     <svg viewBox="0 0 40 40" aria-hidden="true">
-                      <circle cx="20" cy="20" r="19" fill="#3d5a45"/>
+                      <circle cx="20" cy="20" r="19" fill="#3D6B52"/>
                       <circle cx="20" cy="20" r="15" fill="none" stroke="#d6aa62" stroke-width="2"/>
                       <rect x="11" y="13" width="18" height="12" rx="4.2" fill="#faf3e2"/>
                       <path d="M15 25 13.8 29l4.2-3.8Z" fill="#faf3e2"/>
-                      <path d="M20 21.2c-2.4-2-4.2-3.5-4.2-5.3a2.2 2.2 0 0 1 4.2-.8 2.2 2.2 0 0 1 4.2.8c0 1.8-1.8 3.3-4.2 5.3Z" fill="#c56a3f" transform="translate(0 -0.8) scale(0.82) translate(4.4 4.6)"/>
+                      <path d="M20 21.2c-2.4-2-4.2-3.5-4.2-5.3a2.2 2.2 0 0 1 4.2-.8 2.2 2.2 0 0 1 4.2.8c0 1.8-1.8 3.3-4.2 5.3Z" fill="#C87D2F" transform="translate(0 -0.8) scale(0.82) translate(4.4 4.6)"/>
                     </svg>
                   </span>
                   <div class="p-id-text">
-                    <strong>가족 알림</strong>
-                    <span><i class="live-dot"></i>어머니 테이블 연결됨</span>
+                    <strong>시니어테이블 가족앱</strong>
+                    <span class="p-sub"><i class="live-dot"></i><span class="home-conn-label" id="homeConnLabel">연결 중…</span><span class="p-sub-sep">·</span><b id="hParentRole">어머니</b></span>
                   </div>
                 </div>
                 <div class="p-head-actions">
-                  <button type="button" class="p-viewer" id="viewerBtn" aria-label="보는 가족 바꾸기" title="보는 가족 바꾸기">
-                    <span class="pv-av" id="viewerAv">딸</span>
-                    <span class="pv-name" id="viewerName">김지민</span>
-                    <svg class="ic"><use href="#i-chev"/></svg>
-                  </button>
                   <button type="button" class="p-round p-bell" id="bellBtn" aria-label="새 안부 알림">
                     <svg class="ic"><use href="#i-bell"/></svg>
                     <i class="p-badge" id="bellBadge" hidden>0</i>
+                  </button>
+                  <button type="button" class="p-round p-me" id="viewerBtn" aria-label="내 정보 · 가족 등록" title="내 정보">
+                    <span class="pv-av" id="viewerAv">딸</span>
+                    <span class="pv-name" id="viewerName" hidden></span>
                   </button>
                 </div>
               </header>
 
               <main class="p-content" id="pContent">
 
-                <!-- 안부 탭 -->
-                <section class="p-panel p-chat on" data-panel="chat" aria-label="안부 메시지">
+                <!-- ================= 홈 (가족용 메인화면 · v0.1.5) ================= -->
+                <section class="p-panel p-home on" data-panel="home" aria-label="가족 홈">
+                  <div class="hm-hello">
+                    <div class="hm-hello-main">
+                      <strong id="homeGreet">안녕하세요</strong>
+                      <span id="homeDate">12월 24일 목요일</span>
+                    </div>
+                    <span class="hm-week" id="homeWeekBadge">오늘</span>
+                  </div>
+
+                  <!-- 부모님 안심 상태 카드 -->
+                  <article class="p-card safety-card" id="safetyCard" data-level="calm">
+                    <div class="sc-top">
+                      <span class="sc-avatar" id="safetyAvatar">어머니</span>
+                      <div class="sc-main">
+                        <strong id="safetyTitle">어머니는 편안히 계세요</strong>
+                        <span id="safetySub">마지막 활동 · 기록 없음</span>
+                      </div>
+                      <span class="sc-badge" id="safetyBadge"><svg class="ic"><use href="#i-heart"/></svg><span id="safetyBadgeText">편안히 계세요</span></span>
+                    </div>
+                    <div class="sc-touch">
+                      <span class="sc-touch-ic"><svg class="ic"><use href="#i-clock"/></svg></span>
+                      <span class="sc-touch-text" id="stayInTouch">오늘 첫 안부 전</span>
+                      <span class="sc-touch-hint">마지막 연락 경과</span>
+                    </div>
+                  </article>
+
+                  <!-- 오늘의 하루 타임라인 (5칸) -->
+                  <article class="p-card day-card">
+                    <header class="pc-head"><strong>오늘의 하루</strong><span id="dayProgress">0 / 5 완료</span></header>
+                    <div class="day-slots" id="dayTimeline" role="group" aria-label="오늘의 하루 타임라인"></div>
+                  </article>
+
+                  <!-- 빠른 소통 4버튼 -->
+                  <div class="quick-grid" id="quickActions" role="group" aria-label="빠른 소통">
+                    <button type="button" class="qa qa-voice" id="qaVoice">
+                      <span class="qa-ic"><svg class="ic"><use href="#i-mic"/></svg></span><span class="qa-label">음성 보내기</span>
+                    </button>
+                    <button type="button" class="qa qa-rem" id="qaRemind">
+                      <span class="qa-ic"><svg class="ic"><use href="#i-pill"/></svg></span><span class="qa-label">약·일정 알림</span>
+                    </button>
+                    <button type="button" class="qa qa-photo" id="qaPhoto">
+                      <span class="qa-ic"><svg class="ic"><use href="#i-camera"/></svg></span><span class="qa-label">사진 보내기</span>
+                    </button>
+                    <button type="button" class="qa qa-call" id="qaCall">
+                      <span class="qa-ic"><svg class="ic"><use href="#i-phone"/></svg></span><span class="qa-label">안부 전화</span>
+                    </button>
+                  </div>
+
+                  <!-- 최근 안부 미리보기 -->
+                  <article class="p-card recent-card">
+                    <header class="pc-head"><strong>최근 안부</strong><button type="button" class="pc-more" id="homeMoreBtn">전체 보기 →</button></header>
+                    <div class="recent-list" id="homeRecent"></div>
+                  </article>
+                </section>
+
+                <!-- ================= 안부톡 (실시간 안부·목소리·사진·답장) ================= -->
+                <section class="p-panel p-chat" data-panel="chat" aria-label="안부톡" hidden>
                   <div class="p-hero" id="pHero">
                     <button type="button" class="p-hero-bar" id="heroBarBtn" aria-expanded="false" aria-controls="heroFull">
                       <span class="tag hero-conn-tag" id="heroConnTag"><i class="live-dot"></i><span class="hero-conn-label">실시간 연결</span></span>
@@ -413,7 +492,7 @@
                         <span class="tag hero-conn-tag" id="heroFullTag"><i class="live-dot"></i><span class="hero-conn-label">실시간 연결</span></span>
                         <span class="p-date" id="heroDate">12월 24일 목요일</span>
                       </div>
-                      <h1>어머니의 안부</h1>
+                      <h1>안부톡</h1>
                       <p>어머니가 말씀하시면 글자와 녹음이 여기로 바로 와요.<br>답장을 보내면 어머니 화면에서 읽어 드려요.</p>
                       <button type="button" class="p-notify" id="notifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
                       <div class="p-room" id="roomBox">
@@ -430,155 +509,131 @@
                     <span class="ppb-text"><strong id="profileBannerTitle">내 정보를 등록해 주세요</strong><small id="profileBannerSub">이름·호칭을 넣으면 어머니 테이블 누구에게 목록에 내가 떠요</small></span>
                     <span class="ppb-go">등록</span>
                   </button>
+                  <div class="p-filter" id="msgFilter" role="tablist" aria-label="메시지 필터">
+                    <button type="button" role="tab" data-filter="all" class="on" aria-selected="true">전체</button>
+                    <button type="button" role="tab" data-filter="voice" aria-selected="false">음성</button>
+                    <button type="button" role="tab" data-filter="photo" aria-selected="false">사진</button>
+                    <button type="button" role="tab" data-filter="unread" aria-selected="false">미확인</button>
+                  </div>
                   <div class="p-timeline" id="timeline"></div>
                   <div class="p-compose">
                     <div class="p-quick-replies" id="quickReplies">
-                      <button type="button" data-reply="네 어머니, 알겠어요.">네, 알겠어요</button>
-                      <button type="button" data-reply="오늘 저녁에 들를게요. 조심히 오세요.">저녁에 들를게요</button>
-                      <button type="button" data-reply="약은 식사하고 꼭 드세요.">약 챙겨 드세요</button>
+                      <button type="button" data-reply="점심 드셨어요?">점심 드셨어요?</button>
+                      <button type="button" data-reply="오늘도 건강하세요">오늘도 건강하세요</button>
+                      <button type="button" data-reply="곧 전화드릴게요">곧 전화드릴게요</button>
+                      <button type="button" data-reply="약 챙겨 드세요">약 챙겨 드세요</button>
                     </div>
                     <form class="p-reply-form" id="replyForm" autocomplete="off">
+                      <button type="button" class="p-photo-btn" id="photoBtn" aria-label="사진 보내기" title="사진 보내기"><svg class="ic"><use href="#i-camera"/></svg></button>
+                      <input id="photoInput" type="file" accept="image/*" hidden aria-label="보낼 사진 고르기">
                       <input id="replyInput" type="text" maxlength="80" placeholder="어머니께 답장을 적어 주세요" aria-label="답장 내용">
                       <button type="submit" id="replySend"><svg class="ic"><use href="#i-send"/></svg>보내기</button>
                     </form>
                   </div>
                 </section>
 
-                <!-- 오늘 건강 탭 -->
-                <section class="p-panel p-health" data-panel="health" aria-label="오늘 건강" hidden>
+                <!-- ================= 알림·일정 (복약·식사·병원·일정 리마인더) ================= -->
+                <section class="p-panel p-reminders" data-panel="reminders" aria-label="알림·일정" hidden>
                   <div class="p-page-head">
-                    <h1>오늘 건강</h1>
-                    <span id="healthDate">12월 24일 목요일</span>
+                    <h1>알림·일정</h1>
+                    <span id="remSummary">어르신 화면에 함께 보여요</span>
                   </div>
-
-                  <article class="p-card hm-card">
-                    <div class="hm-ic"><svg class="ic"><use href="#i-check"/></svg></div>
-                    <div class="hm-main">
-                      <strong>오전 건강체크 완료</strong>
-                      <span>오전 8:40 · 체온 36.4℃ · 혈압 122/78</span>
-                    </div>
-                    <em class="pill ok">완료</em>
-                  </article>
-
-                  <article class="p-card mood-card">
-                    <header class="pc-head">
-                      <strong>오늘 컨디션</strong>
-                      <span>어머니가 직접 고르셨어요</span>
-                    </header>
-                    <div class="mood-body">
-                      <div class="mood-dial">
-                        <svg viewBox="0 0 96 96" aria-hidden="true">
-                          <circle cx="48" cy="48" r="40" fill="none" stroke="#eadfc9" stroke-width="9"/>
-                          <circle cx="48" cy="48" r="40" fill="none" stroke="#6c8a65" stroke-width="9" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="38" transform="rotate(-90 48 48)"/>
-                          <circle cx="35" cy="43" r="3.4" fill="#3d5a45"/>
-                          <circle cx="61" cy="43" r="3.4" fill="#3d5a45"/>
-                          <path d="M32 57a18 18 0 0 0 32 0" fill="none" stroke="#3d5a45" stroke-width="4" stroke-linecap="round"/>
-                        </svg>
-                        <b>좋음</b>
-                      </div>
-                      <div class="mood-stats">
-                        <div class="mood-stat">
-                          <div class="ms-top"><span>오늘 미소</span><b>87%</b></div>
-                          <div class="ms-bar"><i style="width:87%"></i></div>
-                        </div>
-                        <div class="mood-stat">
-                          <div class="ms-top"><span>말씀 횟수</span><b>12번</b></div>
-                          <div class="ms-bar"><i style="width:64%"></i></div>
-                        </div>
-                        <p class="mood-note">어제보다 기분이 한결 밝으세요.</p>
-                      </div>
+                  <div class="rem-list" id="reminderList"></div>
+                  <article class="p-card rem-presets" id="remPresets" hidden>
+                    <header class="pc-head"><strong>추천 알림 3가지</strong><span>눌러서 바로 등록해요</span></header>
+                    <div class="rem-preset-btns">
+                      <button type="button" class="rem-preset" data-preset="아침 약 드시기|08:30|복약|식사 후 한 알"><span class="rem-preset-time">08:30</span><span class="rem-preset-title">아침 약 드시기</span><em>복약</em></button>
+                      <button type="button" class="rem-preset" data-preset="점심 식사|12:30|식사|가볍게 든든히"><span class="rem-preset-time">12:30</span><span class="rem-preset-title">점심 식사</span><em>식사</em></button>
+                      <button type="button" class="rem-preset" data-preset="물 한 잔 드시기|15:00|복약|시원하게 한 잔"><span class="rem-preset-time">15:00</span><span class="rem-preset-title">물 한 잔 드시기</span><em>복약</em></button>
                     </div>
                   </article>
-
-                  <article class="p-card act-card">
-                    <header class="pc-head">
-                      <strong>오늘 활동</strong>
-                      <span>2개 중 2개 참여</span>
-                    </header>
-                    <ul class="act-list">
-                      <li>
-                        <span class="act-ic">체</span>
-                        <div class="act-main"><strong>국민체조</strong><span>오전 9:10 · 15분</span></div>
-                        <em class="pill ok">참여</em>
-                      </li>
-                      <li>
-                        <span class="act-ic">뇌</span>
-                        <div class="act-main"><strong>두뇌퀴즈</strong><span>오전 9:30 · 5문제 중 3개</span></div>
-                        <em class="pill ok">참여</em>
-                      </li>
-                    </ul>
-                  </article>
-
-                  <p class="p-note">샘플 데이터예요. 실제 연동하면 테이블의 건강 기록이 이대로 표시됩니다.</p>
+                  <button type="button" class="rem-add-btn" id="remAddBtn"><svg class="ic"><use href="#i-plus"/></svg>새 알림 추가</button>
+                  <p class="p-note">어르신이 [완료]를 누르면 홈의 ‘오늘의 하루’와 오늘 완료에 바로 반영돼요.</p>
                 </section>
 
-                <!-- 약·일정 알림 탭 -->
-                <section class="p-panel p-meds" data-panel="meds" aria-label="약·일정 알림" hidden>
+                <!-- ================= 가족·설정 ================= -->
+                <section class="p-panel p-settings" data-panel="settings" aria-label="가족·설정" hidden>
                   <div class="p-page-head">
-                    <h1>약 · 일정 알림</h1>
-                    <span>어르신 화면에 함께 보여요</span>
+                    <h1>가족·설정</h1>
+                    <span>가족방 · 부모님 · 알림</span>
                   </div>
 
-                  <article class="p-card list-card">
-                    <header class="pc-head">
-                      <strong>약 복용 알림</strong>
-                      <span>어르신 화면에 표시</span>
-                    </header>
-                    <ul class="item-list" id="medListPhone"></ul>
+                  <article class="p-card set-me-card">
+                    <div class="set-me-row">
+                      <span class="pf-av" id="setMyAv">보호자</span>
+                      <div class="set-me-main">
+                        <strong id="setMyName">내 정보 미등록</strong>
+                        <small id="setMySub">이름·호칭을 등록해 주세요</small>
+                      </div>
+                      <button type="button" class="set-btn strong" id="setProfileBtn">내 정보</button>
+                    </div>
                   </article>
 
-                  <article class="p-card list-card">
-                    <header class="pc-head">
-                      <strong>병원 일정</strong>
-                      <span>어르신 화면에 표시</span>
-                    </header>
-                    <ul class="item-list" id="hospListPhone"></ul>
+                  <article class="p-card set-card">
+                    <header class="pc-head"><strong>부모님 정보</strong><span>홈·어르신 화면에 표시</span></header>
+                    <div class="set-form-row">
+                      <label class="af-field"><span>호칭</span><input id="setParentRole" type="text" maxlength="8" placeholder="어머니" autocomplete="off"></label>
+                      <label class="af-field"><span>연락처 (안부 전화)</span><input id="setParentPhone" type="tel" maxlength="20" placeholder="010-0000-0000" autocomplete="off"></label>
+                    </div>
+                    <div class="set-actions"><button type="button" class="set-save" id="setParentSave"><svg class="ic"><use href="#i-check"/></svg>저장</button></div>
                   </article>
 
-                  <form class="p-card add-form" id="addForm" autocomplete="off">
-                    <header class="pc-head">
-                      <strong>새 알림 추가</strong>
-                      <span>추가하면 어르신 화면에 바로 보여요</span>
-                    </header>
-                    <div class="seg" role="tablist" aria-label="알림 종류">
-                      <button type="button" data-kind="med" class="on">약 알림</button>
-                      <button type="button" data-kind="hospital">병원 일정</button>
+                  <article class="p-card set-card">
+                    <header class="pc-head"><strong>방해 금지 시간</strong><span>긴급/SOS는 예외</span></header>
+                    <div class="set-dnd-row">
+                      <label class="sw lg" aria-label="방해 금지 시간 사용"><input type="checkbox" id="setDndOn"><i></i></label>
+                      <span class="set-dnd-label">사용</span>
+                      <input type="time" id="setDndStart" class="set-time" aria-label="방해 금지 시작 시간">
+                      <span class="set-tilde">~</span>
+                      <input type="time" id="setDndEnd" class="set-time" aria-label="방해 금지 끝 시간">
                     </div>
-                    <label class="af-field">
-                      <span id="afTitleLabel">약 이름</span>
-                      <input name="title" id="afTitle" type="text" maxlength="24" placeholder="예: 저녁 혈압약">
-                    </label>
-                    <div class="af-row">
-                      <label class="af-field af-date" id="afDateField" hidden>
-                        <span>날짜</span>
-                        <input name="date" id="afDate" type="date" value="2026-12-26">
-                      </label>
-                      <label class="af-field">
-                        <span id="afTimeLabel">시간</span>
-                        <input name="time" id="afTime" type="time" value="19:00">
-                      </label>
+                    <p class="set-hint">이 시간에는 새 안부 알림을 조용히 해 둬요. 긴급·SOS 알림은 항상 울려요.</p>
+                  </article>
+
+                  <article class="p-card set-card">
+                    <header class="pc-head"><strong>휴대폰 알림</strong><span id="setNotifyState">확인 중…</span></header>
+                    <div class="set-notify-btns">
+                      <button type="button" class="set-btn strong" id="setNotifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span id="setNotifyLabel">휴대폰 알림 받기</span></button>
+                      <button type="button" class="set-btn" id="setTestNotifyBtn">테스트 알림</button>
                     </div>
-                    <label class="af-field">
-                      <span>메모 (선택)</span>
-                      <input name="detail" id="afDetail" type="text" maxlength="30" placeholder="예: 식사 후 한 알">
-                    </label>
-                    <button class="af-submit" type="submit"><svg class="ic"><use href="#i-plus"/></svg>어르신 화면에 추가</button>
-                  </form>
+                    <p class="set-hint">앱 실행 중 실시간 알림을 지원해요. 앱 완전 종료 시 백그라운드 푸시(FCM)는 추후 서버 연동 예정이에요.</p>
+                  </article>
+
+                  <article class="p-card set-card">
+                    <header class="pc-head"><strong>가족방 코드</strong><span>같은 코드로 실시간 연결</span></header>
+                    <div class="p-room set-room">
+                      <input id="setRoomInput" class="p-room-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: gd-demo-01" aria-label="가족방 코드">
+                      <button type="button" class="p-room-btn" id="setRoomApplyBtn">적용</button>
+                      <button type="button" class="p-room-btn" id="setRoomCopyBtn">복사</button>
+                    </div>
+                  </article>
+
+                  <article class="p-card set-card">
+                    <header class="pc-head"><strong>등록된 가족</strong><button type="button" class="fam-edit" id="setFamEditBtn"><svg class="ic"><use href="#i-pencil"/></svg>가족 편집</button></header>
+                    <div class="set-fam-list" id="setFamList"></div>
+                  </article>
+
+                  <button type="button" class="set-elder-btn" id="setElderBtn"><svg class="ic"><use href="#i-external"/></svg>어르신 테이블 화면 체험하기</button>
+                  <p class="p-note">어르신 화면의 5단계 흐름(두 버튼 → 말하기 → 보내는 방법 → 누구에게 → 전송 완료)을 그대로 체험할 수 있어요.</p>
                 </section>
               </main>
 
               <nav class="p-tabs" aria-label="주요 메뉴">
-                <button type="button" data-tab-btn="chat" class="on">
+                <button type="button" data-tab-btn="home" class="on">
+                  <span class="pt-ic"><svg class="ic"><use href="#i-home"/></svg></span>
+                  <span>홈</span>
+                </button>
+                <button type="button" data-tab-btn="chat">
                   <span class="pt-ic"><svg class="ic"><use href="#i-chat"/></svg><i class="pt-badge" id="chatTabBadge" hidden>0</i></span>
-                  <span>안부</span>
+                  <span>안부톡</span>
                 </button>
-                <button type="button" data-tab-btn="health">
-                  <span class="pt-ic"><svg class="ic"><use href="#i-heart"/></svg></span>
-                  <span>오늘 건강</span>
+                <button type="button" data-tab-btn="reminders">
+                  <span class="pt-ic"><svg class="ic"><use href="#i-pill"/></svg><i class="pt-badge" id="remTabBadge" hidden>0</i></span>
+                  <span>알림·일정</span>
                 </button>
-                <button type="button" data-tab-btn="meds">
-                  <span class="pt-ic"><svg class="ic"><use href="#i-pill"/></svg></span>
-                  <span>약·일정</span>
+                <button type="button" data-tab-btn="settings">
+                  <span class="pt-ic"><svg class="ic"><use href="#i-gear"/></svg></span>
+                  <span>가족·설정</span>
                 </button>
               </nav>
 
@@ -684,6 +739,62 @@
         <button type="button" class="mh-close" id="viewerClose"><svg class="ic"><use href="#i-x"/></svg>닫기</button>
       </header>
       <div class="viewer-list" id="viewerList"></div>
+    </div>
+  </div>
+
+
+  <!-- ===== 알림·일정 추가/편집 (v0.1.5) ===== -->
+  <div class="modal" id="reminderModal" hidden>
+    <div class="modal-card rem-modal-card" role="dialog" aria-modal="true" aria-labelledby="remModalTitle">
+      <header class="modal-head">
+        <div class="mh-title">
+          <strong id="remModalTitle">새 알림 추가</strong>
+          <span>어르신 화면과 홈에 함께 보여요</span>
+        </div>
+        <button type="button" class="mh-close" id="remClose"><svg class="ic"><use href="#i-x"/></svg>닫기</button>
+      </header>
+      <div class="rem-form">
+        <input type="hidden" id="remId" value="">
+        <div class="rem-field">
+          <span>분류</span>
+          <div class="seg four rem-cat-btns" role="tablist" aria-label="알림 분류">
+            <button type="button" data-cat="복약" class="on">복약</button>
+            <button type="button" data-cat="식사">식사</button>
+            <button type="button" data-cat="병원">병원</button>
+            <button type="button" data-cat="일정">일정</button>
+          </div>
+        </div>
+        <div class="rem-field">
+          <span>반복</span>
+          <div class="seg rem-rep-btns" role="tablist" aria-label="반복">
+            <button type="button" data-rep="daily" class="on">매일</button>
+            <button type="button" data-rep="once">1회</button>
+          </div>
+        </div>
+        <label class="af-field">
+          <span>제목</span>
+          <input id="remTitleInput" type="text" maxlength="24" placeholder="예: 아침 약 드시기" autocomplete="off">
+        </label>
+        <div class="af-row">
+          <label class="af-field">
+            <span>시간</span>
+            <input id="remTime" type="time" value="08:30">
+          </label>
+          <label class="af-field" id="remDateField" hidden>
+            <span>날짜 (1회)</span>
+            <input id="remDate" type="date">
+          </label>
+        </div>
+        <label class="af-field">
+          <span>메모 (선택)</span>
+          <input id="remMemo" type="text" maxlength="30" placeholder="예: 식사 후 한 알" autocomplete="off">
+        </label>
+        <div class="rem-msg" id="remMsg" role="status" hidden></div>
+        <div class="edit-foot">
+          <button type="button" class="e-secondary" id="remCancel">취소</button>
+          <button type="button" class="e-primary" id="remSave"><span>저장하기</span><svg class="ic"><use href="#i-check"/></svg></button>
+        </div>
+      </div>
     </div>
   </div>
 

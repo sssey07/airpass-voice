@@ -1,16 +1,21 @@
 /* ==========================================================================
-   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.4
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.5
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
-   흐름
-     1단계  어르신 첫 선택 화면 — [할머니비서와 대화하기] / [등록된 가족에게 말로 전하기]
+   가족 앱 (v0.1.5 — 하단 4탭)
+     홈        부모님 안심 상태(3단계) · 마지막 연락 경과 · 오늘의 하루 5칸 타임라인 · 빠른 소통 4버튼 · 최근 안부 2건
+     안부톡    실시간 안부·목소리·읽음·답장(v0.1.4 유지) + 사진 보내기(Canvas JPEG <=180KB) · 빠른 안부 문구 · 필터
+     알림·일정  복약·식사·병원·일정 리마인더 (families/{roomId}/reminders 실시간) · 오늘 완료 · 추천 알림 3가지
+     가족·설정  내 정보·가족 등록 · 부모님 호칭/연락처 · 방해 금지 시간 · 알림 · 가족방 코드 · 어르신 화면 체험
+
+   어르신 화면 (기존 5단계 흐름 100% 보존 + 연동)
+     1단계  첫 선택 화면 — [할머니비서와 대화하기] / [등록된 가족에게 말로 전하기]
      2단계  전용 음성 입력 — SpeechRecognition 실시간 글자 변환 + MediaRecorder 녹음 (미지원·거절 시 텍스트 폴백)
      3단계  수신 가족 선택 — 다중 선택 + [모두에게] 토글 + [확인하고 보내기]
      완료   전송 완료 화면 + 읽음("딸이 확인했어요") + 큰 글씨 답장 카드 · [읽어 주기]
-     4단계  가족 앱 — 안부 타임라인(글+녹음 재생), 푸시 배너/알림, 답장, 오늘 건강, 약·일정
+     연동   가족 사진·빠른 안부 표시 · 오늘의 알림 [완료] → 가족 앱 홈 타임라인·알림·일정에 실시간 반영
 
-   저장: localStorage (+ 탭 간 BroadcastChannel / storage 동기화)
-   외부 서버 없음: 모든 데이터는 가상의 샘플이며 기기 안에서만 동작합니다.
+   저장: localStorage (+ 탭 간 BroadcastChannel / storage 동기화) · Cloud Firestore 실시간 가족방
    ========================================================================== */
 (function () {
   'use strict';
@@ -25,7 +30,27 @@
 
   var data = null;
   var bc = null;
-  var state = { view: 'both', tab: 'chat', unread: 0, native: false, elderStep: 'home', selected: [] };
+  var state = { view: 'both', tab: 'home', unread: 0, native: false, elderStep: 'home', selected: [], msgFilter: 'all' };
+  var remDraft = null;
+  var PHOTO_MAX_CHARS = 180 * 1024; /* 사진 Data URL 최대 길이 — JPEG 리사이즈·압축 후 180KB Base64 이하 */
+  var STATUS_SLOTS = [
+    { key: 'morning', label: '아침인사', icon: 'i-sun' },
+    { key: 'exercise', label: '체조', icon: 'i-walk' },
+    { key: 'meds', label: '복약', icon: 'i-pill' },
+    { key: 'brain', label: '두뇌운동', icon: 'i-brain' },
+    { key: 'family', label: '가족안부', icon: 'i-heart' }
+  ];
+  var REM_CATS = [
+    { key: '복약', icon: 'i-pill' },
+    { key: '식사', icon: 'i-water' },
+    { key: '병원', icon: 'i-cal' },
+    { key: '일정', icon: 'i-bell' }
+  ];
+  var REM_PRESETS = [
+    { title: '아침 약 드시기', time: '08:30', category: '복약', memo: '식사 후 한 알' },
+    { title: '점심 식사', time: '12:30', category: '식사', memo: '가볍게 든든히' },
+    { title: '물 한 잔 드시기', time: '15:00', category: '복약', memo: '시원하게 한 잔' }
+  ];
   var pending = { text: '', audio: null, durMs: 0 };
   var voice = {
     phase: 'idle', gen: 0, rec: null, mr: null, stream: null, chunks: [],
@@ -124,18 +149,17 @@
       messages: [
         { id: 'msg-seed-1', from: 'elder', text: '아침 약 잘 먹었어', at: now - 52 * 60000, targets: ['fam-daughter', 'fam-son', 'fam-dil'], audio: null, durMs: 0, readBy: ['fam-daughter', 'fam-son'] },
         { id: 'msg-seed-2', from: 'family', authorId: 'fam-daughter', text: '네 어머니, 오늘 날씨가 춥대요. 따뜻하게 입으세요.', at: now - 44 * 60000 },
-        { id: 'msg-seed-3', from: 'elder', text: '어제 보내준 국은 아주 맛있었어', at: now - 16 * 60000, targets: ['fam-daughter'], audio: null, durMs: 0, readBy: ['fam-daughter'] }
+        { id: 'msg-seed-3', from: 'elder', text: '어제 보내준 국은 아주 맛있었어', at: now - 26 * 60000, targets: ['fam-daughter'], audio: null, durMs: 0, readBy: ['fam-daughter'] },
+        { id: 'msg-seed-4', from: 'elder', text: '저녁에 들를 수 있니?', at: now - 8 * 60000, targets: ['fam-daughter'], audio: null, durMs: 0, readBy: [] }
       ],
-      meds: [
-        { id: 'med-seed-1', title: '아침 혈압약', time: '08:00', detail: '식사 후 한 알', active: true, done: true },
-        { id: 'med-seed-2', title: '점심 당뇨약', time: '12:30', detail: '식사 전 한 알', active: true, done: false },
-        { id: 'med-seed-3', title: '저녁 혈압약', time: '19:00', detail: '식사 후 한 알', active: true, done: false }
-      ],
-      hospitals: [
-        { id: 'hosp-seed-1', title: '정형외과 정기검진', date: '2026-12-26', time: '10:30', detail: '김포우리병원 2층', active: true },
-        { id: 'hosp-seed-2', title: '치과 스케일링', date: '2027-01-08', time: '14:00', detail: '연세미소치과', active: false }
-      ],
-      settings: { autoRead: false, viewerId: 'fam-daughter' }
+      meds: [],
+      hospitals: [],
+      reminders: [],
+      status: null,
+      settings: {
+        autoRead: false, viewerId: 'fam-daughter', parentRole: '어머니', parentPhone: '',
+        dnd: { enabled: false, start: '22:00', end: '07:00' }
+      }
     };
   }
 
@@ -145,9 +169,19 @@
       if (!raw) return false;
       var parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.families) || !parsed.families.length) return false;
-      if (!Array.isArray(parsed.messages) || !Array.isArray(parsed.meds) || !Array.isArray(parsed.hospitals)) return false;
+      if (!Array.isArray(parsed.messages)) return false;
+      if (!Array.isArray(parsed.meds)) parsed.meds = [];
+      if (!Array.isArray(parsed.hospitals)) parsed.hospitals = [];
+      if (!Array.isArray(parsed.reminders)) parsed.reminders = [];
+      if (!parsed.status || typeof parsed.status !== 'object') parsed.status = null;
       parsed.settings = parsed.settings || {};
       if (typeof parsed.settings.autoRead !== 'boolean') parsed.settings.autoRead = false;
+      if (!parsed.settings.parentRole) parsed.settings.parentRole = '어머니';
+      if (typeof parsed.settings.parentPhone !== 'string') parsed.settings.parentPhone = '';
+      if (!parsed.settings.dnd || typeof parsed.settings.dnd !== 'object') parsed.settings.dnd = { enabled: false, start: '22:00', end: '07:00' };
+      if (typeof parsed.settings.dnd.enabled !== 'boolean') parsed.settings.dnd.enabled = false;
+      if (!parsed.settings.dnd.start) parsed.settings.dnd.start = '22:00';
+      if (!parsed.settings.dnd.end) parsed.settings.dnd.end = '07:00';
       parsed.families.forEach(function (f) { if (!f.id) f.id = uid('fam'); });
       if (!parsed.settings.viewerId || !parsed.families.some(function (f) { return f.id === parsed.settings.viewerId; })) {
         parsed.settings.viewerId = parsed.families[0].id;
@@ -155,6 +189,7 @@
       parsed.messages.forEach(function (m) {
         if (!Array.isArray(m.targets)) m.targets = [];
         if (!Array.isArray(m.readBy)) m.readBy = [];
+        if (!m.photo) m.photo = null;
         if (m.from === 'elder' && m.audio) {
           m.readBy = m.readBy.filter(function (id) { return parsed.families.some(function (f) { return f.id === id; }); });
         }
@@ -195,7 +230,8 @@
   var cloud = {
     forcedOff: false, app: null, db: null, roomId: CLOUD_DEFAULT_ROOM,
     status: 'local', ready: false, unsub: null, known: {}, pending: {}, seq: 0, error: '',
-    membersUnsub: null, members: null, membersReady: false
+    membersUnsub: null, members: null, membersReady: false,
+    statusUnsub: null, statusReady: false, remUnsub: null, remReady: false, profileUnsub: null, profileReady: false
   };
   var PROFILE_ROLES = ['딸', '아들', '며느리', '사위', '배우자', '보호자', '관리자'];
   function cloudConfig() {
@@ -230,6 +266,13 @@
     });
     var inp = $('#roomInput');
     if (inp && document.activeElement !== inp) inp.value = cloud.roomId;
+    var inp2 = $('#setRoomInput');
+    if (inp2 && document.activeElement !== inp2) inp2.value = cloud.roomId;
+    var shortLabel = online ? ('연결됨 · 방 ' + cloud.roomId) : (connecting ? ('연결 중… · 방 ' + cloud.roomId) : '로컬 모드');
+    var hcl = $('#homeConnLabel');
+    if (hcl) hcl.textContent = shortLabel;
+    var psub = $('.p-header .p-sub');
+    if (psub) psub.classList.toggle('off', cloud.status === 'local');
     var app = $('#app');
     if (app) app.dataset.cloud = cloud.status;
   }
@@ -301,7 +344,8 @@
     for (var i = data.messages.length - 1; i >= 0; i--) if (data.messages[i].from === 'elder') { lastElder = data.messages[i]; break; }
     return {
       id: m.id, from: 'family', senderId: m.authorId || '', senderName: (f && f.name) || '', senderRole: (f && f.rel) || '가족',
-      targets: [], text: m.text, audioDataUrl: '', durMs: 0,
+      targets: [], text: m.text || '', audioDataUrl: '', durMs: 0,
+      photoDataUrl: (m.photo && m.photo.length <= PHOTO_MAX_CHARS) ? m.photo : '', photoW: m.photoW || 0, photoH: m.photoH || 0,
       createdAt: m.at, readBy: [], replyToId: lastElder ? lastElder.id : null
     };
   }
@@ -321,6 +365,9 @@
       l.senderRole = d.senderRole || '';
       l.senderName = d.senderName || '';
       l.replyToId = d.replyToId || null;
+      l.photo = d.photoDataUrl ? String(d.photoDataUrl) : null;
+      l.photoW = Number(d.photoW) || 0;
+      l.photoH = Number(d.photoH) || 0;
     }
     return l;
   }
@@ -328,12 +375,16 @@
     cloud.seq += 1;
     if (cloud.unsub) { try { cloud.unsub(); } catch (e) {} cloud.unsub = null; }
     if (cloud.membersUnsub) { try { cloud.membersUnsub(); } catch (e) {} cloud.membersUnsub = null; }
+    if (cloud.statusUnsub) { try { cloud.statusUnsub(); } catch (e) {} cloud.statusUnsub = null; }
+    if (cloud.remUnsub) { try { cloud.remUnsub(); } catch (e) {} cloud.remUnsub = null; }
+    if (cloud.profileUnsub) { try { cloud.profileUnsub(); } catch (e) {} cloud.profileUnsub = null; }
   }
   function cloudConnect() {
     cloudDisconnect();
     cloud.roomId = currentRoomId();
     cloud.ready = false; cloud.known = {}; cloud.pending = {}; cloud.error = '';
     cloud.members = null; cloud.membersReady = false;
+    cloud.statusReady = false; cloud.remReady = false; cloud.profileReady = false;
     if (!cloudAvailable()) { setCloudStatus('local'); return; }
     try {
       if (!cloud.app) {
@@ -363,6 +414,19 @@
         if (seq !== cloud.seq) return;
         cloud.membersReady = false;
       });
+      /* v0.1.5: 홈 ‘오늘의 하루’ 타임라인 · 알림·일정 · 부모님/방해금지 설정 실시간 구독 */
+      cloud.statusUnsub = cloud.db.collection('families').doc(room).collection('status').doc('today').onSnapshot(function (snap) {
+        if (seq !== cloud.seq) return;
+        cloudHandleStatus(snap, room);
+      }, function () { if (seq === cloud.seq) cloud.statusReady = false; });
+      cloud.remUnsub = cloud.db.collection('families').doc(room).collection('reminders').onSnapshot(function (snap) {
+        if (seq !== cloud.seq) return;
+        cloudHandleReminders(snap, room);
+      }, function () { if (seq === cloud.seq) cloud.remReady = false; });
+      cloud.profileUnsub = cloud.db.collection('families').doc(room).collection('settings').doc('profile').onSnapshot(function (snap) {
+        if (seq !== cloud.seq) return;
+        cloudHandleProfile(snap, room);
+      }, function () { if (seq === cloud.seq) cloud.profileReady = false; });
     } catch (e) { cloud.error = String((e && e.message) || e); setCloudStatus('local'); }
   }
   function cloudHandleSnapshot(snap, room) {
@@ -497,6 +561,563 @@
     return c ? c.slice(0, 80) : '알 수 없는 오류';
   }
 
+  /* ==========================================================================
+     v0.1.5 — 홈(안심 상태·오늘의 하루) · 알림·일정 · 부모님 설정 · 사진
+       · status/today      families/{roomId}/status/today  { date, morning, exercise, meds, brain, family, lastActivity, updatedAt }
+       · reminders/{id}    families/{roomId}/reminders/{id} { id, time, title, category, repeat, date, memo, active, doneDate, createdAt }
+       · settings/profile  families/{roomId}/settings/profile { parentRole, parentPhone, dndEnabled, dndStart, dndEnd, updatedAt }
+     ========================================================================== */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function todayStr(ts) {
+    var d = new Date(ts == null ? Date.now() : ts);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function fmtRel(ts) {
+    var diff = Date.now() - (ts || 0);
+    if (diff < 60000) return '방금 전';
+    var m = Math.floor(diff / 60000); if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60); if (h < 24) return h + '시간 전';
+    var d = Math.floor(h / 24); return d + '일 전';
+  }
+  function parentRole() { return (data && data.settings && data.settings.parentRole) || '어머니'; }
+  function emptyStatusItems() { return { morning: 0, exercise: 0, meds: 0, brain: 0, family: 0 }; }
+  function ensureTodayStatus() {
+    var t = todayStr();
+    if (!data.status || data.status.date !== t) data.status = { date: t, items: emptyStatusItems(), lastActivity: 0 };
+    if (!data.status.items) data.status.items = emptyStatusItems();
+    STATUS_SLOTS.forEach(function (sl) { if (!data.status.items[sl.key]) data.status.items[sl.key] = 0; });
+    return data.status;
+  }
+  function slotLabel(key) { for (var i = 0; i < STATUS_SLOTS.length; i++) if (STATUS_SLOTS[i].key === key) return STATUS_SLOTS[i].label; return key; }
+  function cloudHandleStatus(snap, room) {
+    if (room !== cloud.roomId) return;
+    cloud.statusReady = true;
+    var d = (snap && snap.exists) ? snap.data() : null;
+    if (!d || d.date !== todayStr()) return; /* 오늘 것이 아니면 로컬 기본값 유지 — 다음 토글 때 오늘 날짜로 새로 씀 */
+    data.status = {
+      date: d.date,
+      items: {
+        morning: Number(d.morning) || 0, exercise: Number(d.exercise) || 0, meds: Number(d.meds) || 0,
+        brain: Number(d.brain) || 0, family: Number(d.family) || 0
+      },
+      lastActivity: Number(d.lastActivity) || 0
+    };
+    persist();
+    renderAll();
+  }
+  function cloudWriteStatus() {
+    var s = ensureTodayStatus();
+    var doc = {
+      date: s.date, morning: s.items.morning || 0, exercise: s.items.exercise || 0, meds: s.items.meds || 0,
+      brain: s.items.brain || 0, family: s.items.family || 0, lastActivity: s.lastActivity || 0,
+      updatedAt: Date.now(), updatedBy: (getViewer() && getViewer().id) || ''
+    };
+    if (cloud.status !== 'online' || !cloud.db) return Promise.resolve({ ok: false, offline: true });
+    try {
+      return cloud.db.collection('families').doc(cloud.roomId).collection('status').doc('today').set(doc)
+        .then(function () { return { ok: true }; }, function (e) { return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function toggleSlot(key, silent) {
+    var s = ensureTodayStatus();
+    var now = Date.now();
+    if (s.items[key]) s.items[key] = 0;
+    else { s.items[key] = now; s.lastActivity = now; }
+    persist();
+    renderAll();
+    broadcast({ table: true });
+    cloudWriteStatus();
+    if (!silent) toast(s.items[key] ? (slotLabel(key) + ' 완료로 표시했어요') : (slotLabel(key) + ' 완료를 풀었어요'));
+  }
+
+  function cloudRemDoc(r) {
+    return {
+      id: r.id, title: r.title || '', time: r.time || '08:00', category: r.category || '복약',
+      repeat: r.repeat === 'once' ? 'once' : 'daily', date: r.repeat === 'once' ? (r.date || '') : '',
+      memo: r.memo || '', active: r.active !== false, doneDate: r.doneDate || '',
+      createdAt: r.createdAt || Date.now(), updatedAt: Date.now()
+    };
+  }
+  function cloudHandleReminders(snap, room) {
+    if (room !== cloud.roomId) return;
+    cloud.remReady = true;
+    var list = snap.docs.map(function (ds) {
+      var d = ds.data() || {};
+      return {
+        id: ds.id, title: String(d.title || ''), time: String(d.time || '08:00'), category: String(d.category || '복약'),
+        repeat: d.repeat === 'once' ? 'once' : 'daily', date: String(d.date || ''), memo: String(d.memo || ''),
+        active: d.active !== false, doneDate: String(d.doneDate || ''), createdAt: Number(d.createdAt) || 0
+      };
+    }).filter(function (r) { return !!r.title; });
+    data.reminders = list;
+    persist();
+    renderAll();
+  }
+  function cloudWriteReminder(r) {
+    if (cloud.status !== 'online' || !cloud.db) return Promise.resolve({ ok: false, offline: true });
+    try {
+      return cloud.db.collection('families').doc(cloud.roomId).collection('reminders').doc(r.id).set(cloudRemDoc(r))
+        .then(function () { return { ok: true }; }, function (e) { return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function cloudDeleteReminder(id) {
+    if (cloud.status !== 'online' || !cloud.db) return Promise.resolve({ ok: false, offline: true });
+    try {
+      return cloud.db.collection('families').doc(cloud.roomId).collection('reminders').doc(id).delete()
+        .then(function () { return { ok: true }; }, function (e) { return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function todayReminders() {
+    var t = todayStr();
+    return (data.reminders || []).filter(function (r) {
+      if (r.active === false) return false;
+      if (r.repeat === 'once') return !r.date || r.date === t;
+      return true;
+    }).slice().sort(function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')); });
+  }
+  function remIcon(cat) { for (var i = 0; i < REM_CATS.length; i++) if (REM_CATS[i].key === cat) return REM_CATS[i].icon; return 'i-bell'; }
+  function findReminder(id) { var list = data.reminders || []; for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+  function addPresetReminder(preset) {
+    if (!preset) return;
+    var r = {
+      id: uid('rem'), title: preset.title, time: preset.time, category: preset.category || '복약', repeat: 'daily', date: '',
+      memo: preset.memo || '', active: true, doneDate: '', createdAt: Date.now()
+    };
+    (data.reminders = data.reminders || []).push(r);
+    persist(); renderAll(); broadcast({ table: true });
+    Promise.resolve(cloudWriteReminder(r)).then(function (res) {
+      if (res && res.ok === false && !res.offline) toast('알림을 추가했어요 · 가족방에는 ' + (res.reason || '못했어요'));
+      else toast('"' + r.title + '" 알림을 등록했어요');
+    });
+  }
+  function toggleReminderDone(id, fromElder) {
+    var r = findReminder(id);
+    if (!r) return;
+    var t = todayStr();
+    var nowDone = r.doneDate !== t;
+    r.doneDate = nowDone ? t : '';
+    if (nowDone) {
+      if (r.category === '복약') {
+        var s = ensureTodayStatus();
+        if (!s.items.meds) s.items.meds = Date.now();
+        s.lastActivity = Date.now();
+        cloudWriteStatus();
+      }
+    }
+    persist();
+    cloudWriteReminder(r);
+    renderAll();
+    broadcast({ table: true });
+    if (fromElder) { try { speakText(nowDone ? (r.title + ', 완료했어요') : '완료를 풀었어요', {}); } catch (e) {} }
+    else toast(nowDone ? ('"' + r.title + '" 완료로 표시했어요') : ('"' + r.title + '" 완료를 풀었어요'));
+  }
+  function toggleReminderActive(id, on) {
+    var r = findReminder(id);
+    if (!r) return;
+    r.active = !!on;
+    persist(); renderAll(); broadcast({ table: true });
+    cloudWriteReminder(r);
+    toast(r.active ? '알림을 켰어요' : '알림을 잠시 껐어요');
+  }
+  function deleteReminderById(id) {
+    var r = findReminder(id);
+    if (!r) return;
+    data.reminders = (data.reminders || []).filter(function (x) { return x.id !== id; });
+    persist(); renderAll(); broadcast({ table: true });
+    Promise.resolve(cloudDeleteReminder(id)).then(function (res) {
+      if (res && res.ok === false && !res.offline) toast('지웠어요 · 가족방에는 ' + (res.reason || '못했어요'));
+      else toast('알림을 지웠어요');
+    });
+  }
+  function syncRemSegs() {
+    if (!remDraft) return;
+    $$('#reminderModal .rem-cat-btns button').forEach(function (b) { b.classList.toggle('on', b.dataset.cat === remDraft.category); });
+    $$('#reminderModal .rem-rep-btns button').forEach(function (b) { b.classList.toggle('on', b.dataset.rep === remDraft.repeat); });
+    var df = $('#remDateField'); if (df) df.hidden = remDraft.repeat !== 'once';
+  }
+  function openReminderModal(rem) {
+    var modal = $('#reminderModal');
+    if (!modal) return;
+    remDraft = rem ? { id: rem.id, category: rem.category || '복약', repeat: rem.repeat === 'once' ? 'once' : 'daily' } : { id: '', category: '복약', repeat: 'daily' };
+    $('#remModalTitle').textContent = rem ? '알림 수정' : '새 알림 추가';
+    $('#remId').value = rem ? rem.id : '';
+    $('#remTitleInput').value = rem ? rem.title : '';
+    $('#remTime').value = rem ? (rem.time || '08:30') : '08:30';
+    $('#remDate').value = rem ? (rem.date || todayStr()) : todayStr();
+    $('#remMemo').value = rem ? (rem.memo || '') : '';
+    $('#remMsg').hidden = true;
+    syncRemSegs();
+    modal.hidden = false;
+    try { if (!rem) $('#remTitleInput').focus(); } catch (e) {}
+  }
+  function closeReminderModal() { var m = $('#reminderModal'); if (m) m.hidden = true; remDraft = null; }
+  function saveReminderFromForm() {
+    if (!remDraft) return;
+    var title = ($('#remTitleInput').value || '').trim();
+    var msgEl = $('#remMsg');
+    if (!title) { msgEl.textContent = '제목을 적어 주세요'; msgEl.hidden = false; try { $('#remTitleInput').focus(); } catch (e) {} return; }
+    var id = remDraft.id || uid('rem');
+    var existing = remDraft.id ? findReminder(remDraft.id) : null;
+    var r = {
+      id: id, title: title.slice(0, 24), time: $('#remTime').value || '08:30',
+      category: remDraft.category, repeat: remDraft.repeat,
+      date: remDraft.repeat === 'once' ? ($('#remDate').value || todayStr()) : '',
+      memo: ($('#remMemo').value || '').trim().slice(0, 30),
+      active: existing ? existing.active !== false : true,
+      doneDate: existing ? (existing.doneDate || '') : '', createdAt: existing ? existing.createdAt : Date.now()
+    };
+    data.reminders = data.reminders || [];
+    if (existing) { for (var i = 0; i < data.reminders.length; i++) if (data.reminders[i].id === id) data.reminders[i] = r; }
+    else data.reminders.push(r);
+    persist();
+    closeReminderModal();
+    renderAll();
+    broadcast({ table: true });
+    Promise.resolve(cloudWriteReminder(r)).then(function (res) {
+      if (res && res.ok === false && !res.offline) toast('저장했어요 · 가족방에는 ' + (res.reason || '못했어요'));
+      else toast(existing ? '알림을 수정했어요' : '알림을 추가했어요');
+    });
+  }
+
+  function cloudHandleProfile(snap, room) {
+    if (room !== cloud.roomId) return;
+    cloud.profileReady = true;
+    var d = (snap && snap.exists) ? snap.data() : null;
+    if (!d) return;
+    data.settings = data.settings || {};
+    data.settings.parentRole = String(d.parentRole || '어머니').slice(0, 8) || '어머니';
+    data.settings.parentPhone = String(d.parentPhone || '').slice(0, 20);
+    data.settings.dnd = { enabled: !!d.dndEnabled, start: String(d.dndStart || '22:00'), end: String(d.dndEnd || '07:00') };
+    persist();
+    renderAll();
+  }
+  function cloudWriteProfile() {
+    var st = data.settings || {};
+    var dnd = st.dnd || {};
+    var doc = {
+      parentRole: st.parentRole || '어머니', parentPhone: st.parentPhone || '',
+      dndEnabled: !!dnd.enabled, dndStart: dnd.start || '22:00', dndEnd: dnd.end || '07:00',
+      updatedAt: Date.now(), updatedBy: (getViewer() && getViewer().id) || ''
+    };
+    if (cloud.status !== 'online' || !cloud.db) return Promise.resolve({ ok: false, offline: true });
+    try {
+      return cloud.db.collection('families').doc(cloud.roomId).collection('settings').doc('profile').set(doc)
+        .then(function () { return { ok: true }; }, function (e) { return { ok: false, reason: friendlyCloudError(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, reason: friendlyCloudError(e) }); }
+  }
+  function saveParentSettings(silent) {
+    var roleEl = $('#setParentRole'), phoneEl = $('#setParentPhone');
+    var role = ((roleEl && roleEl.value) || '').trim().slice(0, 8) || '어머니';
+    var phone = ((phoneEl && phoneEl.value) || '').trim().slice(0, 20);
+    var dndOn = $('#setDndOn') ? !!$('#setDndOn').checked : false;
+    var dndStart = ($('#setDndStart') && $('#setDndStart').value) || '22:00';
+    var dndEnd = ($('#setDndEnd') && $('#setDndEnd').value) || '07:00';
+    data.settings = data.settings || {};
+    data.settings.parentRole = role;
+    data.settings.parentPhone = phone;
+    data.settings.dnd = { enabled: dndOn, start: dndStart, end: dndEnd };
+    persist();
+    renderAll();
+    broadcast({ settings: true });
+    return Promise.resolve(cloudWriteProfile()).then(function (res) {
+      if (silent) return res;
+      if (res && res.ok) toast('부모님 정보를 저장했어요');
+      else if (res && res.offline) toast('이 기기에 저장했어요 · 가족방에 연결되면 함께 저장돼요');
+      else toast('저장했어요 · 가족방에는 ' + ((res && res.reason) || '못했어요'));
+      return res;
+    });
+  }
+  function inDndNow() {
+    var d = data && data.settings && data.settings.dnd;
+    if (!d || !d.enabled) return false;
+    var now = new Date();
+    var cur = now.getHours() * 60 + now.getMinutes();
+    var p1 = String(d.start || '22:00').split(':'), p2 = String(d.end || '07:00').split(':');
+    var s = (parseInt(p1[0], 10) || 0) * 60 + (parseInt(p1[1], 10) || 0);
+    var e = (parseInt(p2[0], 10) || 0) * 60 + (parseInt(p2[1], 10) || 0);
+    if (s === e) return false;
+    return s < e ? (cur >= s && cur < e) : (cur >= s || cur < e);
+  }
+
+  /* ---------------------------------------------------------- 사진 보내기(압축) */
+  function fileToPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file) return reject(new Error('no_file'));
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error('read_failed')); };
+      fr.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('decode_failed')); };
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            if (!w || !h) return reject(new Error('empty_image'));
+            var maxSide = 960;
+            var scale = Math.min(1, maxSide / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+            var canvas = document.createElement('canvas');
+            var ctx = canvas.getContext('2d');
+            var quality = 0.74, dataUrl = '';
+            for (var attempt = 0; attempt < 10; attempt++) {
+              canvas.width = cw; canvas.height = ch;
+              ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+              ctx.drawImage(img, 0, 0, cw, ch);
+              dataUrl = canvas.toDataURL('image/jpeg', quality);
+              if (dataUrl.length <= PHOTO_MAX_CHARS) break;
+              if (quality > 0.5) quality = Math.max(0.5, quality - 0.08);
+              if (attempt >= 2) { cw = Math.max(64, Math.round(cw * 0.8)); ch = Math.max(64, Math.round(ch * 0.8)); }
+            }
+            if (dataUrl.length > PHOTO_MAX_CHARS) return reject(new Error('too_big'));
+            resolve({ dataUrl: dataUrl, w: cw, h: ch });
+          } catch (e) { reject(e); }
+        };
+        img.src = String(fr.result || '');
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function sendPhotoFromFile(file) {
+    if (!file) return;
+    var viewer = getViewer();
+    if (!viewer) return;
+    toast('사진을 줄여서 보내는 중…');
+    fileToPhoto(file).then(function (ph) {
+      var m = {
+        id: uid('msg'), from: 'family', authorId: viewer.id, text: '',
+        photo: ph.dataUrl, photoW: ph.w, photoH: ph.h, at: Date.now()
+      };
+      data.messages.push(m);
+      cloudWriteReply(m);
+      persist();
+      renderAll();
+      broadcast({ reply: m.id });
+      onNewReplyArrived();
+      toast('사진을 보냈어요 · ' + Math.round(ph.dataUrl.length / 1024) + 'KB');
+    }, function (err) {
+      var code = (err && err.message) || '';
+      toast('사진을 보내지 못했어요 · ' + (code === 'too_big' ? '사진이 너무 커요' : '사진을 읽지 못했어요'));
+    });
+  }
+
+  /* ------------------------------------------------- 홈: 안심 상태 · 최근 안부 */
+  function visibleMessagesFor(viewer) {
+    if (!viewer) return [];
+    return data.messages.filter(function (m) {
+      if (m.from === 'elder') return (m.targets || []).indexOf(viewer.id) >= 0;
+      return m.authorId === viewer.id;
+    });
+  }
+  function filterMessagesByChip(list, viewer) {
+    var f = state.msgFilter;
+    if (f === 'voice') return list.filter(function (m) { return !!m.audio; });
+    if (f === 'photo') return list.filter(function (m) { return !!m.photo; });
+    if (f === 'unread') {
+      /* 미확인 = 아직 내가 답장(확인)하지 않은 어르신 안부 — 마지막 내 답장 이후에 도착한 어르신 메시지 */
+      var lastReplyAt = 0;
+      (data.messages || []).forEach(function (x) { if (x.from === 'family' && x.authorId === viewer.id && x.at > lastReplyAt) lastReplyAt = x.at; });
+      return list.filter(function (m) { return m.from === 'elder' && m.at > lastReplyAt; });
+    }
+    return list;
+  }
+  function computeSafety() {
+    var now = Date.now();
+    var s = ensureTodayStatus();
+    var activity = [];
+    STATUS_SLOTS.forEach(function (sl) { if (s.items[sl.key]) activity.push(s.items[sl.key]); });
+    if (s.lastActivity) activity.push(s.lastActivity);
+    var lastElder = null;
+    for (var i = data.messages.length - 1; i >= 0; i--) { if (data.messages[i].from === 'elder') { lastElder = data.messages[i]; break; } }
+    if (lastElder) activity.push(lastElder.at);
+    var last = activity.length ? Math.max.apply(null, activity) : 0;
+    var hours = last ? (now - last) / 3600000 : 999;
+    var doneCount = STATUS_SLOTS.filter(function (sl) { return !!s.items[sl.key]; }).length;
+    var hour = new Date(now).getHours();
+    var level = 'calm';
+    if (!last || hours >= 24) level = 'alert';
+    else if (hours >= 8 || (doneCount === 0 && hour >= 14)) level = 'warn';
+    return { level: level, last: last, doneCount: doneCount, lastElder: lastElder };
+  }
+  function stayInTouchText(lastElder) {
+    if (!lastElder) return '오늘 첫 안부 전';
+    if (todayStr(lastElder.at) === todayStr()) return '마지막 안부 ' + fmtRel(lastElder.at);
+    var days = Math.floor((Date.now() - lastElder.at) / 86400000);
+    return '마지막 안부 ' + (days <= 1 ? '어제' : (days + '일 전'));
+  }
+  function renderDayTimeline() {
+    var box = $('#dayTimeline');
+    if (!box) return;
+    var s = ensureTodayStatus();
+    var doneCount = 0;
+    box.innerHTML = STATUS_SLOTS.map(function (sl) {
+      var ts = s.items[sl.key];
+      if (ts) doneCount++;
+      return '<button type="button" class="dt-slot' + (ts ? ' done' : '') + '" data-slot="' + sl.key + '" aria-pressed="' + (ts ? 'true' : 'false') + '" aria-label="' + sl.label + ' ' + (ts ? '완료' : '미완료') + '">' +
+        '<span class="dt-ic"><svg class="ic"><use href="#' + sl.icon + '"/></svg></span>' +
+        '<span class="dt-label">' + sl.label + '</span>' +
+        '<span class="dt-state">' + (ts ? fmtClockShort(ts) : '남음') + '</span></button>';
+    }).join('');
+    var pg = $('#dayProgress'); if (pg) pg.textContent = doneCount + ' / ' + STATUS_SLOTS.length + ' 완료';
+  }
+  var lastHomeRecentSig = '';
+  function renderHomeRecent(viewer) {
+    var box = $('#homeRecent');
+    if (!box) return;
+    var list = visibleMessagesFor(viewer).slice(-2).reverse();
+    var sig = viewer.id + '~' + list.map(function (m) {
+      return [m.id, m.at, m.text || '', m.photo ? m.photo.length : 0, m.audio ? m.audio.length : 0, m.authorId || '', (m.readBy || []).join(',')].join('|');
+    }).join('~');
+    if (sig === lastHomeRecentSig) return;
+    lastHomeRecentSig = sig;
+    if (!list.length) { box.innerHTML = '<div class="rc-empty">아직 도착한 안부가 없어요.</div>'; return; }
+    box.innerHTML = list.map(function (m) {
+      var isElder = m.from === 'elder';
+      var tag, cls;
+      if (isElder) { tag = parentRole(); cls = 'elder'; }
+      else { var f = m.authorId ? getFamily(m.authorId) : null; tag = f ? (f.rel || f.name) : (m.senderRole || '가족'); cls = 'fam'; }
+      var kind = isElder ? (m.audio ? '음성' : '') : (m.photo ? '사진' : '');
+      var parts = '';
+      if (m.audio && isElder) {
+        var total = fmtDur(m.durMs);
+        parts += '<div class="sa-box">' +
+          '<button type="button" class="sa-play" aria-label="녹음 재생"><svg class="ic"><use href="#i-play"/></svg></button>' +
+          '<div class="sa-main"><div class="sa-top"><span class="sel-audio-label"><svg class="ic"><use href="#i-mic"/></svg>어머니 목소리 · ' + esc(total) + '</span>' +
+          '<span class="sa-time"><span class="sa-cur">00:00</span> / <span class="sa-dur">' + esc(total) + '</span></span></div>' +
+          '<div class="sa-bar" role="slider" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="sa-fill"></i></div></div>' +
+          '<audio preload="metadata" src="' + esc(m.audio) + '"></audio></div>';
+      }
+      if (m.photo) parts += '<img class="rc-photo" src="' + esc(m.photo) + '" alt="보낸 사진">';
+      if (m.text) parts += '<div class="rc-text">' + esc(m.text) + '</div>';
+      else if (m.photo) parts += '<div class="rc-text">사진을 보냈어요</div>';
+      if (!parts) parts = '<div class="rc-text">새 안부</div>';
+      return '<div class="rc-item" data-msg-id="' + esc(m.id) + '">' +
+        '<div class="rc-head"><span class="rc-tag ' + cls + '">' + esc(tag) + '</span><span>' + fmtTime(m.at) + '</span>' +
+        '<span class="rc-time">' + esc(kind) + '</span></div><div class="rc-body">' + parts + '</div></div>';
+    }).join('');
+  }
+  function renderHome() {
+    if (!data) return;
+    var viewer = getViewer();
+    var role = parentRole();
+    var greet = $('#homeGreet');
+    if (greet) greet.textContent = viewer ? ('안녕하세요, ' + famLabel(viewer) + '님') : '안녕하세요';
+    var nd = $('#homeDate'); if (nd) nd.textContent = fmtDateLong(new Date());
+    var hr = $('#hParentRole'); if (hr) hr.textContent = role;
+
+    var sf = computeSafety();
+    var card = $('#safetyCard');
+    if (card) card.dataset.level = sf.level;
+    var av = $('#safetyAvatar'); if (av) av.textContent = role;
+    var badgeTxt = sf.level === 'calm' ? '편안히 계세요' : (sf.level === 'warn' ? '주의' : '안부 확인 필요');
+    var st = $('#safetyBadgeText'); if (st) st.textContent = badgeTxt;
+    var title = $('#safetyTitle');
+    if (title) {
+      title.textContent = sf.level === 'calm'
+        ? (role + josa(role, '은', '는') + ' 편안히 계세요')
+        : (sf.level === 'warn' ? (role + ' 안부를 한번 챙겨 보세요') : (role + ' 안부 확인이 필요해요'));
+    }
+    var sub = $('#safetySub');
+    if (sub) sub.textContent = '마지막 활동 · ' + (sf.last ? (fmtRel(sf.last) + ' (' + fmtTime(sf.last) + ')') : '기록 없음');
+    var sti = $('#stayInTouch'); if (sti) sti.textContent = stayInTouchText(sf.lastElder);
+
+    renderDayTimeline();
+    renderHomeRecent(viewer);
+  }
+  function renderReminders() {
+    var box = $('#reminderList');
+    if (!box) return;
+    var t = todayStr();
+    var list = (data.reminders || []).slice().sort(function (a, b) {
+      if ((a.repeat === 'once') !== (b.repeat === 'once')) return a.repeat === 'once' ? -1 : 1;
+      return String(a.time || '').localeCompare(String(b.time || ''));
+    });
+    var presets = $('#remPresets');
+    if (presets) presets.hidden = !!list.length;
+    var todays = todayReminders();
+    var doneToday = todays.filter(function (r) { return r.doneDate === t; }).length;
+    var sum = $('#remSummary');
+    if (sum) sum.textContent = todays.length ? ('오늘 ' + doneToday + ' / ' + todays.length + ' 완료') : '어르신 화면에 함께 보여요';
+    if (!list.length) {
+      box.innerHTML = '<div class="p-card rem-empty-card"><div class="rem-empty">등록된 알림이 없어요.<br>아래 추천 알림을 눌러 바로 등록해 보세요.</div></div>';
+      return;
+    }
+    box.innerHTML = list.map(function (r) {
+      var isDone = r.doneDate === t;
+      var isOff = r.active === false;
+      var cat = r.category || '복약';
+      var sub = [cat, (r.repeat === 'once' && r.date) ? fmtHospDate(r.date) : '', (r.memo || '')].filter(Boolean).join(' · ');
+      return '<div class="rem-item' + (isOff ? ' off' : '') + (isDone ? ' done' : '') + '" data-rem-id="' + esc(r.id) + '">' +
+        '<div class="rem-row">' +
+          '<span class="rem-ic cat-' + esc(cat) + '"><svg class="ic"><use href="#' + remIcon(cat) + '"/></svg></span>' +
+          '<div class="rem-main">' +
+            '<div class="rem-top"><strong class="rem-time">' + esc(r.time) + '</strong><strong class="rem-title">' + esc(r.title) + '</strong><em class="rem-rep">' + (r.repeat === 'once' ? '1회' : '매일') + '</em></div>' +
+            '<span class="rem-sub">' + esc(sub) + '</span>' +
+          '</div>' +
+          '<button type="button" class="rem-done' + (isDone ? ' on' : '') + '" data-rem-done="' + esc(r.id) + '" aria-pressed="' + (isDone ? 'true' : 'false') + '">' + (isDone ? '✓ 완료' : '완료') + '</button>' +
+        '</div>' +
+        '<div class="rem-actions">' +
+          '<label class="sw" aria-label="알림 켜기/끄기"><input type="checkbox" data-rem-active="' + esc(r.id) + '"' + (isOff ? '' : ' checked') + '><i></i></label>' +
+          '<span class="rem-onlabel">' + (isOff ? '꺼짐' : '켜짐') + '</span>' +
+          '<button type="button" class="rem-mini-btn del" data-rem-del="' + esc(r.id) + '">삭제</button>' +
+          '<button type="button" class="rem-mini-btn" data-rem-edit="' + esc(r.id) + '">수정</button>' +
+        '</div></div>';
+    }).join('');
+  }
+  function renderSettings() {
+    if (!data) return;
+    var viewer = getViewer();
+    var me = getMyMember();
+    var myAv = $('#setMyAv');
+    if (myAv) { var avTxt = (me ? me.rel : (viewer && viewer.rel)) || '보호자'; myAv.textContent = avTxt; myAv.classList.toggle('long', avTxt.length >= 3); }
+    var mn = $('#setMyName'); if (mn) mn.textContent = me ? famLabel(me) : '내 정보 미등록';
+    var ms = $('#setMySub'); if (ms) ms.textContent = me ? ((me.phone ? me.phone + ' · ' : '') + '이 기기에서 사용 중') : '이름·호칭을 등록해 주세요';
+    var pr = $('#setParentRole'); if (pr && document.activeElement !== pr) pr.value = parentRole();
+    var pp = $('#setParentPhone'); if (pp && document.activeElement !== pp) pp.value = (data.settings && data.settings.parentPhone) || '';
+    var dnd = (data.settings && data.settings.dnd) || { enabled: false, start: '22:00', end: '07:00' };
+    var dOn = $('#setDndOn'); if (dOn) dOn.checked = !!dnd.enabled;
+    var dS = $('#setDndStart'); if (dS) dS.value = dnd.start || '22:00';
+    var dE = $('#setDndEnd'); if (dE) dE.value = dnd.end || '07:00';
+    var sr = $('#setRoomInput'); if (sr && document.activeElement !== sr) sr.value = currentRoomId();
+    var fl = $('#setFamList');
+    if (fl) {
+      var myId = data.settings && data.settings.myMemberId;
+      fl.innerHTML = data.families.length ? data.families.map(function (f) {
+        return '<div class="set-fam-item">' +
+          '<span class="pf-av' + avClass(f.rel) + '">' + esc(f.rel || '가족') + '</span>' +
+          '<span class="set-fam-main"><strong>' + esc(famLabel(f)) + '</strong><small>' + (f.registered ? '가족방에 등록됨' : '기본 목록') + '</small></span>' +
+          (f.id === myId ? '<em class="set-fam-me">나</em>' : '') + '</div>';
+      }).join('') : '<div class="rem-empty">등록된 가족이 없어요</div>';
+    }
+    var hr = $('#hParentRole'); if (hr) hr.textContent = parentRole();
+  }
+  function renderElderExtras() {
+    var t = todayStr();
+    var list = todayReminders();
+    var done = list.filter(function (r) { return r.doneDate === t; }).length;
+    var dc = $('#eRemDoneCount'); if (dc) dc.textContent = done + ' / ' + list.length + ' 완료';
+    var box = $('#eReminderList');
+    if (box) {
+      box.innerHTML = list.length ? list.map(function (r) {
+        var isDone = r.doneDate === t;
+        return '<div class="e-rem-item' + (isDone ? ' done' : '') + '" data-rem-id="' + esc(r.id) + '">' +
+          '<span class="e-rem-time">' + hmToKorean(r.time) + '</span>' +
+          '<span class="e-rem-title">' + esc(r.title) + '</span>' +
+          '<button type="button" class="e-rem-done' + (isDone ? ' on' : '') + '" data-e-rem-done="' + esc(r.id) + '" aria-pressed="' + (isDone ? 'true' : 'false') + '">' + (isDone ? '완료됨' : '완료') + '</button>' +
+          '</div>';
+      }).join('') : '<div class="e-rem-empty">오늘 예정된 알림이 없어요</div>';
+    }
+    var card = $('#eFamilyPhotoCard');
+    if (card) {
+      var photoMsg = null;
+      for (var i = data.messages.length - 1; i >= 0; i--) { var m = data.messages[i]; if (m.from === 'family' && m.photo) { photoMsg = m; break; } }
+      if (photoMsg) {
+        card.hidden = false;
+        var img = $('#eFamilyPhoto'); if (img) img.src = photoMsg.photo;
+        var when = $('#eFamilyPhotoWhen'); if (when) when.textContent = fmtTime(photoMsg.at);
+        var cap = $('#eFamilyPhotoCaption'); if (cap) cap.textContent = photoMsg.text || '';
+      } else card.hidden = true;
+    }
+  }
+
   /* 전송 결과를 Promise 로 돌려줌 — 성공/실패를 화면에 그대로 보여 주기 위해 */
   function cloudWriteElder(msg) {
     var tooBig = !!(msg.audio && msg.audio.length > CLOUD_AUDIO_MAX_CHARS);
@@ -540,8 +1161,8 @@
         .catch(function () {});
     } catch (e) {}
   }
-  function applyRoomFromInput() {
-    var inp = $('#roomInput');
+  function applyRoomFromInput(src) {
+    var inp = (src && src.value != null) ? src : $('#roomInput');
     var v = sanitizeRoom(inp ? inp.value : '');
     if (!v) { toast('가족방 코드는 영문·숫자·-·_ 로 1~40자 입력해 주세요'); return; }
     var keep = currentRoomId();
@@ -638,7 +1259,7 @@
       if (len > 64) text.classList.add('len-xl');
       else if (len > 40) text.classList.add('len-lg');
       else if (len > 22) text.classList.add('len-md');
-      text.textContent = msg.text;
+      text.textContent = msg.text || (msg.photo ? '가족이 사진을 보냈어요.' : '');
       btn.disabled = false;
       var sp = btn.querySelector('span');
       if (sp) sp.textContent = '읽어 주기';
@@ -651,6 +1272,12 @@
     }
     card.classList.remove('reading');
     text.scrollTop = 0;
+    var pw = $('#' + (which === 'sent' ? 'eReplyPhotoSentWrap' : 'eReplyPhotoWrap'));
+    var pi = $('#' + (which === 'sent' ? 'eReplyPhotoSent' : 'eReplyPhoto'));
+    if (pw && pi) {
+      if (msg && msg.photo) { pw.hidden = false; pi.src = msg.photo; }
+      else { pw.hidden = true; pi.removeAttribute('src'); }
+    }
   }
 
   function avClass(rel) { return String(rel || '').length >= 3 ? ' long' : ''; }
@@ -688,21 +1315,24 @@
   }
 
   function renderMini() {
-    var meds = data.meds.filter(function (m) { return m.active; }).sort(byWhen);
-    var med = null;
-    for (var i = 0; i < meds.length; i++) if (!meds[i].done) { med = meds[i]; break; }
-    if (!med && meds.length) med = meds[0];
-    $('#eMiniMed').textContent = med ? med.title : '표시할 약이 없어요';
-    $('#eMiniMedTime').textContent = med ? (hmToKorean(med.time) + (med.detail ? ' · ' + med.detail : '')) : '약·일정에서 추가해 주세요';
-    var hosps = data.hospitals.filter(function (h) { return h.active; }).sort(byWhen);
-    var h = hosps[0] || null;
-    $('#eMiniHosp').textContent = h ? h.title : '예정된 일정이 없어요';
-    $('#eMiniHospWhen').textContent = h ? (fmtHospDate(h.date) + ' ' + hmToKorean(h.time)) : '약·일정에서 추가해 주세요';
+    var list = todayReminders();
+    var t = todayStr();
+    var med = null, hosp = null;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!med && r.category === '복약' && r.doneDate !== t) med = r;
+      if (!hosp && (r.category === '병원' || r.category === '일정')) hosp = r;
+    }
+    $('#eMiniMed').textContent = med ? med.title : '오늘 챙길 약이 없어요';
+    $('#eMiniMedTime').textContent = med ? (hmToKorean(med.time) + (med.memo ? ' · ' + med.memo : '')) : '알림·일정에서 추가해 주세요';
+    $('#eMiniHosp').textContent = hosp ? hosp.title : '예정된 일정이 없어요';
+    $('#eMiniHospWhen').textContent = hosp ? (hmToKorean(hosp.time) + (hosp.memo ? ' · ' + hosp.memo : '')) : '알림·일정에서 추가해 주세요';
   }
 
   function renderElder() {
     renderReplyCards();
     renderMini();
+    renderElderExtras();
     var ar = $('#autoReadToggle');
     if (ar) ar.checked = !!(data.settings && data.settings.autoRead);
     if (state.elderStep === 'select') renderSelect();
@@ -842,6 +1472,11 @@
     }
     var fa = m.authorId ? getFamily(m.authorId) : null;
     var ff = fa || { rel: m.senderRole || '가족', name: m.senderName || '' };
+    if (m.photo) {
+      return '<div class="msg family" data-id="' + esc(m.id) + '">' +
+        '<div class="msg-meta"><span>' + fmtTime(m.at) + '</span><span>' + esc(famLabel(ff)) + '</span><span class="msg-to">사진</span></div>' +
+        '<div class="msg-bubble has-photo"><img class="msg-photo" src="' + esc(m.photo) + '" alt="보낸 사진">' + (m.text ? '<div class="mb-text">' + esc(m.text) + '</div>' : '') + '</div></div>';
+    }
     return '<div class="msg family" data-id="' + esc(m.id) + '">' +
       '<div class="msg-meta"><span>' + fmtTime(m.at) + '</span><span>' + esc(famLabel(ff)) + '</span></div>' +
       '<div class="msg-bubble">' + esc(m.text) + '</div></div>';
@@ -851,49 +1486,33 @@
   function renderTimeline() {
     var viewer = getViewer();
     if (!viewer) return;
-    var list = data.messages.filter(function (m) {
-      if (m.from === 'elder') return (m.targets || []).indexOf(viewer.id) >= 0;
-      return m.authorId === viewer.id;
-    });
-    var sig = viewer.id + '~' + list.map(function (m) {
-      return [m.id, m.at, m.text || '', m.audio ? m.audio.length : 0, m.durMs || 0, (m.targets || []).join(','), m.authorId || ''].join('|');
+    var all = visibleMessagesFor(viewer);
+    var list = filterMessagesByChip(all, viewer);
+    var sig = state.msgFilter + '~' + viewer.id + '~' + list.map(function (m) {
+      return [m.id, m.at, m.text || '', m.audio ? m.audio.length : 0, m.durMs || 0, m.photo ? m.photo.length : 0, (m.targets || []).join(','), (m.readBy || []).join(','), m.authorId || ''].join('|');
     }).join('~');
     var tl = $('#timeline');
-    // 내용이 그대로면 DOM 을 다시 그리지 않음 — 읽음 처리·다른 탭 동기화 때 재생 중인 목소리가 끊기지 않게
+    // 내용이 그대로면 DOM 을 다시 그리지 않음 — 읽음 처리·다른 탭 동기화 때 재생 중인 목소리가 끊어지지 않게
     if (sig !== lastTimelineSig) {
       lastTimelineSig = sig;
       if (!list.length) {
-        tl.innerHTML = '<div class="tl-empty">아직 도착한 안부가 없어요.<br>어르신이 말씀하시면 글이나 녹음이 여기로 바로 와요.</div>';
+        var emptyMsg = state.msgFilter === 'voice' ? '음성 안부가 아직 없어요.'
+          : state.msgFilter === 'photo' ? '보낸 사진이 아직 없어요.'
+          : state.msgFilter === 'unread' ? '새로 확인할 안부가 없어요.'
+          : '아직 도착한 안부가 없어요.<br>어르신이 말씀하시면 글이나 녹음이 여기로 바로 와요.';
+        tl.innerHTML = '<div class="tl-empty">' + emptyMsg + '</div>';
       } else {
         tl.innerHTML = list.map(bubbleHtml).join('');
       }
     }
     scrollTimelineToBottom();
   }
-
-  function itemHtmlPhone(item, kind) {
-    var isMed = kind === 'med';
-    var when = isMed ? ('매일 ' + hmToKorean(item.time)) : (fmtHospDate(item.date) + ' ' + hmToKorean(item.time));
-    var sub = '<span class="it-when">' + esc(when) + '</span>' +
-      (item.detail ? '<span class="it-detail">' + esc(item.detail) + '</span>' : '');
-    var ic = isMed ? '<svg class="ic"><use href="#i-pill"/></svg>' : '<svg class="ic"><use href="#i-cal"/></svg>';
-    return '<li class="' + (item.active ? '' : 'off') + '" data-item-id="' + esc(item.id) + '">' +
-      '<span class="it-ic ' + kind + '">' + ic + '</span>' +
-      '<div class="it-main"><strong>' + esc(item.title) + '</strong>' + sub + '</div>' +
-      '<label class="sw lg" aria-label="어르신 화면에 표시"><input type="checkbox" data-kind="' + kind + '" data-id="' + esc(item.id) + '"' + (item.active ? ' checked' : '') + '><i></i></label>' +
-      '<button type="button" class="it-del" data-kind="' + kind + '" data-id="' + esc(item.id) + '" aria-label="삭제"><svg class="ic"><use href="#i-x"/></svg></button>' +
-      '</li>';
-  }
-
-  function renderPhoneMeds() {
-    var meds = data.meds.slice().sort(byWhen);
-    var hosps = data.hospitals.slice().sort(byWhen);
-    $('#medListPhone').innerHTML = meds.length
-      ? meds.map(function (m) { return itemHtmlPhone(m, 'med'); }).join('')
-      : '<li class="item-empty">등록된 약 알림이 없어요</li>';
-    $('#hospListPhone').innerHTML = hosps.length
-      ? hosps.map(function (h) { return itemHtmlPhone(h, 'hospital'); }).join('')
-      : '<li class="item-empty">등록된 병원 일정이 없어요</li>';
+  function syncFilterUi() {
+    $$('#msgFilter button').forEach(function (b) {
+      var on = b.dataset.filter === state.msgFilter;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
   }
 
   function renderViewerHeader() {
@@ -937,9 +1556,12 @@
     renderElder();
     renderViewerHeader();
     renderTimeline();
-    renderPhoneMeds();
+    renderHome();
+    renderReminders();
+    renderSettings();
     renderBadges();
     updateProfileBanner();
+    syncFilterUi();
   }
 
   /* --------------------------------------------------------- 시계·날짜 표시 */
@@ -949,7 +1571,7 @@
     $('#eClockDate').textContent = fmtDateLong(d);
     $('#pStatusTime').textContent = fmtClockShort(now);
     $('#heroDate').textContent = fmtDateLong(d);
-    $('#healthDate').textContent = fmtDateLong(d);
+    if (data) renderHome();
   }
 
   /* --------------------------------------------------------------- 토스트 */
@@ -1081,18 +1703,22 @@
     if (!btn) return;
     var labelEl = btn.querySelector('span') || btn;
     var statusEl = $('#heroBarStatus');
+    var sbtn = $('#setNotifyBtn'), slbl = $('#setNotifyLabel'), sstate = $('#setNotifyState');
     if (st === 'unsupported') {
       btn.disabled = true;
       btn.classList.remove('granted');
       labelEl.textContent = '이 환경은 휴대폰 알림 미지원';
       if (statusEl) statusEl.textContent = '알림 미지원';
+      if (sstate) sstate.textContent = '미지원';
+      if (slbl) slbl.textContent = '이 환경은 알림 미지원';
       return;
     }
     btn.disabled = false;
     btn.classList.toggle('granted', st === 'granted');
-    if (st === 'granted') { labelEl.textContent = '휴대폰 알림 켜짐'; if (statusEl) statusEl.textContent = '알림 켜짐'; }
-    else if (st === 'denied') { labelEl.textContent = '설정에서 알림 허용 필요'; if (statusEl) statusEl.textContent = '알림 꺼짐'; }
-    else { labelEl.textContent = '휴대폰 알림 받기'; if (statusEl) statusEl.textContent = '알림 받기'; }
+    if (sbtn) { sbtn.classList.toggle('granted', st === 'granted'); }
+    if (st === 'granted') { labelEl.textContent = '휴대폰 알림 켜짐'; if (statusEl) statusEl.textContent = '알림 켜짐'; if (sstate) sstate.textContent = '켜짐'; if (slbl) slbl.textContent = '휴대폰 알림 켜짐'; }
+    else if (st === 'denied') { labelEl.textContent = '설정에서 알림 허용 필요'; if (statusEl) statusEl.textContent = '알림 꺼짐'; if (sstate) sstate.textContent = '꺼짐'; if (slbl) slbl.textContent = '설정에서 알림 허용 필요'; }
+    else { labelEl.textContent = '휴대폰 알림 받기'; if (statusEl) statusEl.textContent = '알림 받기'; if (sstate) sstate.textContent = '꺼짐'; if (slbl) slbl.textContent = '휴대폰 알림 받기'; }
   }
   function refreshNotifyState() {
     var native = getNativeNotify();
@@ -1120,7 +1746,8 @@
       .catch(function () { return { shown: false }; });
   }
   function tryNativeNotification(msg) {
-    var body = msg.text ? (msg.text + (msg.audio ? ' (녹음 포함)' : '')) : (msg.audio ? '목소리 녹음을 보냈어요' : '새 안부가 도착했어요');
+    if (inDndNow()) return; /* 방해 금지 시간에는 소리·알림을 조용히 (긴급/SOS는 별도 예외) */
+    var body = msg.text ? (msg.text + (msg.audio ? ' (녹음 포함)' : '')) : (msg.photo ? '사진을 보냈어요' : (msg.audio ? '목소리 녹음을 보냈어요' : '새 안부가 도착했어요'));
     if (getNativeNotify()) {
       // APK: 실제 Android 상단 알림바·헤드업 배너 (소리/진동)
       nativeShowNotification('어머니의 새 안부', body, 'elder-' + msg.id);
@@ -1133,6 +1760,18 @@
     } catch (e) { /* 일부 브라우저·웹뷰는 페이지 밖 알림을 막음 */ }
   }
   function showTestNotification() {
+    if (!getNativeNotify()) {
+      /* 웹 브라우저: 권한이 있으면 알림 표시, 없으면 권한 요청(허용되면 바로 표시) */
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('어머니의 새 안부', { body: '테스트 알림이에요. 어머니가 안부를 보내면 이렇게 알려 드려요.', icon: 'icons/icon-192.png', tag: 'test-' + Date.now() });
+          toast('테스트 알림을 보냈어요');
+          return;
+        } catch (e) {}
+      }
+      requestNotifyPermission();
+      return;
+    }
     nativeShowNotification('어머니의 새 안부', '테스트 알림이에요. 어머니가 안부를 보내면 이렇게 알려 드려요.', 'test-' + Date.now())
       .then(function (r) {
         if (r && r.shown) { toast('테스트 알림을 보냈어요'); return; }
@@ -1171,8 +1810,11 @@
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'default') { updateNotifyBtn(); return; }
     try {
-      var res = Notification.requestPermission(function () { updateNotifyBtn(); });
-      if (res && typeof res.then === 'function') res.then(updateNotifyBtn, updateNotifyBtn);
+      var res = Notification.requestPermission(function () {
+        updateNotifyBtn();
+        if (Notification.permission === 'granted') showTestNotification();
+      });
+      if (res && typeof res.then === 'function') res.then(function () { updateNotifyBtn(); if (Notification.permission === 'granted') showTestNotification(); }, updateNotifyBtn);
     } catch (e) { updateNotifyBtn(); }
   }
 
@@ -1234,8 +1876,8 @@
   }
   function showReplyAlert(msg) {
     replyAlertMsgId = msg.id;
-    $('#eReplyAlertTitle').textContent = familySenderLabel(msg) + '의 답장이 왔어요';
-    $('#eReplyAlertText').textContent = msg.text;
+    $('#eReplyAlertTitle').textContent = familySenderLabel(msg) + (msg.photo && !msg.text ? ' 사진이 왔어요' : '의 답장이 왔어요');
+    $('#eReplyAlertText').textContent = msg.text || (msg.photo ? '사진을 보냈어요' : '');
     $('#eReplyAlert').hidden = false;
   }
   function hideReplyAlert() {
@@ -1248,8 +1890,8 @@
     if (!msg) return;
     pulse($('#eReplyCard'));
     pulse($('#eReplyCardSent'));
-    toast(familySenderLabel(msg) + '의 답장이 도착했어요');
-    if (data.settings && data.settings.autoRead) speakReply(msg);
+    toast(familySenderLabel(msg) + (msg.photo && !msg.text ? ' 사진이 도착했어요' : '의 답장이 도착했어요'));
+    if (data.settings && data.settings.autoRead && msg.text) speakReply(msg);
     // 전송 완료 화면은 큰 답장 카드를 함께 보여 주므로 배너를 띄우지 않습니다.
     if (state.elderStep !== 'home' && state.elderStep !== 'sent') showReplyAlert(msg);
   }
@@ -2285,8 +2927,15 @@
     if (tab === 'chat') {
       state.unread = 0;
       renderBadges();
+      renderTimeline();
       scrollTimelineToBottom();
       scheduleMarkRead(600);
+    } else if (tab === 'home') {
+      renderHome();
+    } else if (tab === 'reminders') {
+      renderReminders();
+    } else if (tab === 'settings') {
+      renderSettings();
     }
   }
 
@@ -2372,18 +3021,6 @@
         ph.style.height = '';
       }
     }
-  }
-
-  /* -------------------------------------------------------------- 추가 폼 */
-  var addKind = 'med';
-  function setAddKind(kind) {
-    addKind = kind;
-    $$('.seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.kind === kind); });
-    $('#afDateField').hidden = kind !== 'hospital';
-    $('#afTitleLabel').textContent = kind === 'med' ? '약 이름' : '일정 이름';
-    $('#afTitle').placeholder = kind === 'med' ? '예: 저녁 혈압약' : '예: 안과 정기검진';
-    $('#afTime').value = kind === 'med' ? '19:00' : '10:30';
-    $('#afDetail').placeholder = kind === 'med' ? '예: 식사 후 한 알' : '예: 김포우리병원 2층';
   }
 
   /* -------------------------------------------------------------- 모달들 */
@@ -2632,6 +3269,7 @@
     closeChatModal();
     closeFamilyEdit();
     closeProfileModal();
+    closeReminderModal();
   }
 
   /* ---------------------------------------------------------------- 초기화 */
@@ -2650,10 +3288,12 @@
     voice.phase = 'idle';
     updateVoiceUI();
     persist();
+    state.msgFilter = 'all';
+    lastHomeRecentSig = '';
+    lastTimelineSig = '';
     goStep('home');
-    renderAll();
     setView(defaultView());
-    switchTab('chat');
+    switchTab('home');
     renderAll();
     toast('처음 상태로 돌렸어요');
     broadcast({ reset: true });
@@ -2790,14 +3430,15 @@
     $('#sentAgainBtn').addEventListener('click', startNewTalk);
     $('#sentHomeBtn').addEventListener('click', function () { hideReplyAlert(); goStep('home'); fillReplyCard('home'); });
 
-    // 가족 앱 탭·답장·알림
+    // 가족 앱 하단 4탭 (홈 · 안부톡 · 알림·일정 · 가족·설정)
     $$('[data-tab-btn]').forEach(function (b) {
       b.addEventListener('click', function () {
         hidePushToast();
         switchTab(b.dataset.tabBtn);
-        if (b.dataset.tabBtn === 'health') pulse($('.hm-card'));
-        else if (b.dataset.tabBtn === 'meds') { pulse($('.list-card')); }
-        else pulse($('#eReplyCard'));
+        if (b.dataset.tabBtn === 'home') pulse($('#safetyCard'));
+        else if (b.dataset.tabBtn === 'reminders') pulse($('#reminderList'));
+        else if (b.dataset.tabBtn === 'settings') pulse($('.set-me-card'));
+        else pulse($('#heroBarBtn'));
       });
     });
     $('#notifyBtn').addEventListener('click', requestNotifyPermission);
@@ -2924,57 +3565,132 @@
       if (p.dur && isFinite(audio.duration) && audio.duration > 0) p.dur.textContent = fmtDur(audio.duration * 1000);
     }, true);
 
-    // 약·일정 목록 — 토글·삭제
-    var pContent = $('#pContent');
-    pContent.addEventListener('change', function (e) {
-      var inp = e.target.closest('input[data-kind]');
-      if (!inp) return;
-      var arr = inp.dataset.kind === 'med' ? data.meds : data.hospitals;
-      var item = null;
-      for (var i = 0; i < arr.length; i++) if (arr[i].id === inp.dataset.id) { item = arr[i]; break; }
-      if (!item) return;
-      item.active = inp.checked;
-      persist();
-      renderAll();
-      broadcast({ table: true });
-      toast(inp.checked ? '어르신 화면에 다시 표시할게요' : '어르신 화면에서 잠시 숨겼어요');
+    // ===== v0.1.5 — 홈 타임라인 · 빠른 소통 · 안부톡 필터/사진 =====
+    var dayTl = $('#dayTimeline');
+    if (dayTl) dayTl.addEventListener('click', function (e) {
+      var b = e.target.closest('.dt-slot');
+      if (b && b.dataset.slot) toggleSlot(b.dataset.slot);
     });
-    pContent.addEventListener('click', function (e) {
-      var btn = e.target.closest('.it-del');
-      if (!btn) return;
-      var kind = btn.dataset.kind, id = btn.dataset.id;
-      if (kind === 'med') data.meds = data.meds.filter(function (x) { return x.id !== id; });
-      else data.hospitals = data.hospitals.filter(function (x) { return x.id !== id; });
-      persist();
-      renderAll();
-      broadcast({ table: true });
-      toast(kind === 'med' ? '약 알림을 지웠어요' : '병원 일정을 지웠어요');
+    var moreBtn = $('#homeMoreBtn');
+    if (moreBtn) moreBtn.addEventListener('click', function () { switchTab('chat'); });
+    var qaVoice = $('#qaVoice');
+    if (qaVoice) qaVoice.addEventListener('click', function () {
+      switchTab('chat');
+      toast('안부톡에서 문구를 누르거나 답장을 적어 보내요');
+      try { $('#replyInput').focus(); } catch (e) {}
+    });
+    var qaRemind = $('#qaRemind');
+    if (qaRemind) qaRemind.addEventListener('click', function () { switchTab('reminders'); });
+    var qaPhoto = $('#qaPhoto');
+    if (qaPhoto) qaPhoto.addEventListener('click', function () {
+      switchTab('chat');
+      try { $('#photoInput').click(); } catch (e) {}
+    });
+    var qaCall = $('#qaCall');
+    if (qaCall) qaCall.addEventListener('click', function () {
+      var phone = String((data.settings && data.settings.parentPhone) || '').replace(/[^0-9+]/g, '');
+      if (!phone) {
+        switchTab('settings');
+        toast(parentRole() + ' 연락처를 먼저 등록해 주세요');
+        try { $('#setParentPhone').focus(); } catch (e) {}
+        return;
+      }
+      try { location.href = 'tel:' + phone; } catch (e) {}
+      toast(parentRole() + '에게 안부 전화를 겁니다 · ' + phone);
+    });
+    var msgFilter = $('#msgFilter');
+    if (msgFilter) msgFilter.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-filter]');
+      if (!b) return;
+      state.msgFilter = b.dataset.filter;
+      syncFilterUi();
+      lastTimelineSig = '';
+      renderTimeline();
+      if (state.msgFilter !== 'unread') scheduleMarkRead(300);
+    });
+    var photoBtn = $('#photoBtn'), photoInput = $('#photoInput');
+    if (photoBtn && photoInput) {
+      photoBtn.addEventListener('click', function () { try { photoInput.click(); } catch (e) {} });
+      photoInput.addEventListener('change', function () {
+        var f = photoInput.files && photoInput.files[0];
+        if (f) sendPhotoFromFile(f);
+        try { photoInput.value = ''; } catch (e) {}
+      });
+    }
+
+    // ===== v0.1.5 — 알림·일정 =====
+    var remList = $('#reminderList');
+    if (remList) {
+      remList.addEventListener('click', function (e) {
+        var done = e.target.closest('[data-rem-done]');
+        if (done) { toggleReminderDone(done.dataset.remDone, false); return; }
+        var edit = e.target.closest('[data-rem-edit]');
+        if (edit) { var r1 = findReminder(edit.dataset.remEdit); if (r1) openReminderModal(r1); return; }
+        var del = e.target.closest('[data-rem-del]');
+        if (del) { deleteReminderById(del.dataset.remDel); return; }
+      });
+      remList.addEventListener('change', function (e) {
+        var inp = e.target.closest('input[data-rem-active]');
+        if (inp) toggleReminderActive(inp.dataset.remActive, inp.checked);
+      });
+    }
+    var remAdd = $('#remAddBtn');
+    if (remAdd) remAdd.addEventListener('click', function () { openReminderModal(null); });
+    var remPresets = $('#remPresets');
+    if (remPresets) remPresets.addEventListener('click', function (e) {
+      var b = e.target.closest('.rem-preset');
+      if (!b) return;
+      var parts = String(b.dataset.preset || '').split('|');
+      addPresetReminder({ title: parts[0] || '', time: parts[1] || '08:30', category: parts[2] || '복약', memo: parts[3] || '' });
+    });
+    var remClose = $('#remClose'), remCancel = $('#remCancel'), remSave = $('#remSave'), remModal = $('#reminderModal');
+    if (remClose) remClose.addEventListener('click', closeReminderModal);
+    if (remCancel) remCancel.addEventListener('click', closeReminderModal);
+    if (remModal) remModal.addEventListener('click', function (e) { if (e.target === remModal) closeReminderModal(); });
+    if (remSave) remSave.addEventListener('click', saveReminderFromForm);
+    $$('#reminderModal .rem-cat-btns button').forEach(function (b) {
+      b.addEventListener('click', function () { if (remDraft) { remDraft.category = b.dataset.cat; syncRemSegs(); } });
+    });
+    $$('#reminderModal .rem-rep-btns button').forEach(function (b) {
+      b.addEventListener('click', function () { if (remDraft) { remDraft.repeat = b.dataset.rep; syncRemSegs(); } });
+    });
+    var remTitleInput = $('#remTitleInput');
+    if (remTitleInput) remTitleInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveReminderFromForm(); } });
+
+    // 어르신 화면 — 오늘의 알림 [완료]
+    var eRemList = $('#eReminderList');
+    if (eRemList) eRemList.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-e-rem-done]');
+      if (b) toggleReminderDone(b.dataset.eRemDone, true);
     });
 
-    // 알림 추가 폼
-    $$('.seg button').forEach(function (b) {
-      b.addEventListener('click', function () { setAddKind(b.dataset.kind); });
+    // ===== v0.1.5 — 가족·설정 =====
+    var setProfileBtn = $('#setProfileBtn');
+    if (setProfileBtn) setProfileBtn.addEventListener('click', openProfileModal);
+    var setFamEditBtn = $('#setFamEditBtn');
+    if (setFamEditBtn) setFamEditBtn.addEventListener('click', openFamilyEdit);
+    var setParentSave = $('#setParentSave');
+    if (setParentSave) setParentSave.addEventListener('click', function () { saveParentSettings(false); });
+    ['#setDndOn', '#setDndStart', '#setDndEnd'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener('change', function () { saveParentSettings(true).then(function () { toast('방해 금지 시간을 저장했어요'); }); });
     });
-    $('#addForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var titleEl = $('#afTitle');
-      var title = titleEl.value.trim();
-      if (!title) { try { titleEl.focus(); } catch (err) {} return; }
-      var time = $('#afTime').value || (addKind === 'med' ? '19:00' : '10:30');
-      var detail = $('#afDetail').value.trim();
-      if (addKind === 'med') {
-        data.meds.push({ id: uid('med'), title: title, time: time, detail: detail, active: true, done: false });
-        toast('약 알림을 추가했어요');
-      } else {
-        var date = $('#afDate').value || '2026-12-26';
-        data.hospitals.push({ id: uid('hosp'), title: title, date: date, time: time, detail: detail, active: true });
-        toast('병원 일정을 추가했어요');
-      }
-      persist();
-      $('#addForm').reset();
-      setAddKind(addKind);
-      renderAll();
-      broadcast({ table: true });
+    var setNotifyBtn = $('#setNotifyBtn');
+    if (setNotifyBtn) setNotifyBtn.addEventListener('click', requestNotifyPermission);
+    var setTestNotifyBtn = $('#setTestNotifyBtn');
+    if (setTestNotifyBtn) setTestNotifyBtn.addEventListener('click', function () {
+      if (!getNativeNotify() && !('Notification' in window)) { toast('이 환경은 휴대폰 알림을 지원하지 않아요'); return; }
+      showTestNotification();
+    });
+    var setRoomApply = $('#setRoomApplyBtn'), setRoomCopy = $('#setRoomCopyBtn');
+    if (setRoomApply) setRoomApply.addEventListener('click', function () { applyRoomFromInput($('#setRoomInput')); });
+    if (setRoomCopy) setRoomCopy.addEventListener('click', copyRoomCode);
+    var setRoomInput = $('#setRoomInput');
+    if (setRoomInput) setRoomInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyRoomFromInput(setRoomInput); } });
+    var setElderBtn = $('#setElderBtn');
+    if (setElderBtn) setElderBtn.addEventListener('click', function () {
+      if (!state.native && !isMobile()) { setView('both'); toast('PC 나란히 보기 — 왼쪽 어르신 화면 · 오른쪽 가족 앱'); }
+      else { setView('elder'); toast('어르신 테이블 화면을 체험해요 — 위 [가족 앱 화면]으로 돌아와요'); }
     });
 
     // 모달 — 할머니비서
@@ -3156,11 +3872,10 @@
     updateUiMode();
     loadOrSeed();
     bindEvents();
-    setAddKind('med');
     updateClock();
     goStep('home');
     setView(defaultView());
-    switchTab('chat');
+    switchTab('home');
     renderAll();
     updateVoiceUI();
     updateNotifyBtn();
