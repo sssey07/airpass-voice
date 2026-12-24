@@ -1,20 +1,23 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v0.2.0 — 심플 리뉴얼 · 텍스트 전용 · 긴급 사이렌 · 매일 리포트
+   시니어테이블 가족앱 v0.2.1 — 음성인식 중복 수정 · 테이블 이용 기록 기준 중립 표현 ·
+   최근 안부 오름차순 · 관리 아코디언 · 말로 전하기 자동 STT · 어르신 하단 2버튼 ·
+   보호자 폰 소리/진동/무음 설정 존중
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
    가족 앱 (하단 3탭)
-     홈·리포트  안심 상태 배지 · 활동 부족 안부 유도 배너([전화 걸기]) · 오늘의 테이블 이용 리포트 · 지난 리포트 · 최근 안부
+     홈·리포트  안심 상태 배지(테이블 이용 기록 기준: 이용 확인됨 / 안부 확인 권장 / 안부 확인 필요) · 안부 확인 배너([전화 걸기]) · 오늘의 테이블 이용 리포트 · 지난 리포트 · 최근 안부(위=이전, 아래=신규)
      대화       텍스트 전용 말풍선(읽음·전송 실패 [다시 보내기]) · 필터(전체/안부) · 입력 + [보내기]
-     관리       내 정보·보호자 등록 · 테이블 사용자 정보(긴급 전화번호) · 매일 리포트/미활동 기준 · 알림·긴급 사이렌 테스트 · 가족방 코드 · 어르신 화면 체험
+     관리       내 정보·보호자 등록 · 테이블 사용자 정보 · 매일 리포트/미활동 기준(이 3개는 기본 접힘 아코디언) · 알림·긴급 사이렌 테스트 · 가족방 코드 · 어르신 화면 미리보기/체험
 
-   어르신 화면 (초심플 3단 흐름 + 전역 팝업 + 빨간 병원 [긴급연락])
-     메인 UI    빨간 병원 [긴급연락](한 번 누르면 발송) · 최신 받은 안부(큰 글씨 + 읽어 주기) · [가족에게 말로 전하기] · 받은 안부 확인 · 할머니비서 · 리모컨
-     말하기     큰 텍스트 박스 + [말하기]/[다시 말하기] + 직접 수정 + [보낼 사람 고르기]   (녹음 없음 · STT 단독)
+   어르신 화면 (초심플 흐름 + 전역 팝업 + 빨간 병원 [긴급연락])
+     메인 UI    빨간 병원 [긴급연락](한 번 누르면 발송) · 최신 받은 안부(큰 글씨 + 읽어 주기) · [가족에게 말로 전하기] · 받은 안부 확인 · 홈으로 돌아가기
+     말하기     누르면 즉시 STT 자동 시작 · 큰 텍스트 박스 + [듣고 있어요/말하기]/[다시 말하기] + 직접 수정 + [보낼 사람 고르기]   (녹음 없음 · STT 단독)
      보낼 사람  보호자 다중 선택 + [모두에게] + [전송하기] → 초기화면 즉시 복귀 + "전송했어요"
      전역 팝업  어느 화면에서든 가족 답장 도착 → "OOO님으로부터 안부연락이 왔습니다" [확인하기] → 메인 UI 큰 글씨
 
    보호자 긴급 사이렌
-     어르신 [긴급연락] → 모든 보호자 화면에 전체 화면 빨간 알람 + 반복 사이렌 소리/진동 → [확인] → 정지 + ackBy/ackAt 기록 + tel: 전화 연결
+     어르신 [긴급연락] → 모든 보호자 화면에 전체 화면 빨간 알람 → 폰의 벨소리 모드 존중
+     (normal=사이렌+진동 / vibrate=진동만 / silent=화면 표시만, 웹=사이렌+진동) → [확인] → 정지 + ackBy/ackAt 기록 + tel: 전화 연결
 
    저장: localStorage(로컬 모드·시드) + Cloud Firestore 실시간 가족방
      families/{roomId}/messages/{id} · members/{id} · settings/profile · activity/{yyyy-mm-dd} · reports/{yyyy-mm-dd} · emergencies/{id}
@@ -32,13 +35,14 @@
 
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
   var DEFAULT_ROOM = 'gd-demo-01';
-  var ESTEPS = ['main', 'talk', 'select', 'inbox', 'assistant', 'remote'];
+  var ESTEPS = ['main', 'talk', 'select', 'inbox'];
 
   var state = {
     native: false, view: 'family', trial: false, tab: 'home', filter: 'all', estep: 'main',
     listening: false, sel: [], selAll: false, pendingText: '',
     focusMsgId: null, popupMsgId: null, elderEmgId: null,
-    lastTel: '', notifyState: 'web', lastListenId: '', demo: false
+    lastTel: '', notifyState: 'web', lastListenId: '', demo: false,
+    acc: { profile: false, parent: false, report: false }
   };
 
   var data = null;
@@ -47,7 +51,7 @@
     unsubs: [], pending: {}, known: {}, knownEmerg: {}, emgReady: false,
     writingReport: false, error: '', readMarkTimers: {}
   };
-  var alarm = { active: false, test: false, emgId: null, ctx: null, osc: null, gain: null, toneTimer: null, vibTimer: null, hi: false };
+  var alarm = { active: false, test: false, emgId: null, ctx: null, osc: null, gain: null, toneTimer: null, vibTimer: null, hi: false, mode: 'web', modeToken: 0 };
 
   /* ------------------------------------------------------------------ 유틸 */
   function uid(p) { return (p || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
@@ -83,7 +87,7 @@
     if (min < 1) return '방금 전';
     if (min < 60) return min + '분 전';
     var hr = Math.floor(min / 60);
-    if (hr < 24) return hr + '시간 전' + (min % 60 ? ' ' + (min % 60) + '분' : '');
+    if (hr < 24) return hr + '시간' + (min % 60 ? ' ' + (min % 60) + '분' : '') + ' 전';
     return Math.floor(hr / 24) + '일 전';
   }
   function byAt(a, b) { return (a.at || 0) - (b.at || 0); }
@@ -509,10 +513,11 @@
     });
     return order.map(function (k) { return k + ' ' + map[k] + '회'; }).join(' · ');
   }
+  /** v0.2.1: 건강·상태를 단정하지 않고 '테이블 이용 기록'만 객관적으로 전한다 */
   function reportComment(count) {
-    if (!count) return '오늘은 아직 테이블 사용 기록이 없어요. 안부 전화를 드려 보세요.';
-    if (count < 3) return '오늘 테이블을 ' + count + '번 사용하셨어요. 한 번 더 안부를 전해 보세요.';
-    return '오늘 테이블을 ' + count + '번 사용하셨어요. 활발하게 지내고 계세요.';
+    if (!count) return '오늘은 아직 테이블 이용 기록이 없어요. 시간이 되실 때 안부 연락해 보세요.';
+    if (count < 3) return '오늘 테이블 이용 기록이 ' + count + '회예요. 시간이 되실 때 안부 연락해 보세요.';
+    return '오늘 테이블을 ' + count + '회 이용하셨어요.';
   }
   function buildReport(date, act, slot, genAt) {
     var count = (act && act.count) || 0;
@@ -591,9 +596,14 @@
     var emg = activeEmergency();
     if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) + (emg.status === 'ack' && emg.ackBy ? ' · ' + emg.ackBy + '님 확인' : '') };
     var inact = inactivity();
-    var sub = inact.lastAt ? ('마지막 활동 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 활동 · 기록 없음';
-    if (inact.low) return { level: 'warn', title: role + '의 테이블 활동이 적어요', badge: '활동 부족 · 안부 연락 권장', sub: sub };
-    return { level: 'calm', title: role + '는 편안히 계세요', badge: '편안히 계세요', sub: sub };
+    var sub = inact.lastAt ? ('마지막 이용 기록 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 이용 기록 · 없음';
+    if (inact.low) {
+      var todayLow = inact.todayCount < inact.minUses;
+      var longGap = inact.lastAt > 0 && (Date.now() - inact.lastAt) > inact.hours * 3600000;
+      if (!todayLow && longGap) return { level: 'warn', title: '장시간 미이용 · 안부 확인 필요', badge: '안부 확인 필요', sub: sub, reason: 'long' };
+      return { level: 'warn', title: '최근 이용 없음 · 안부 확인 권장', badge: '안부 확인 권장', sub: sub, reason: 'low' };
+    }
+    return { level: 'calm', title: role + ' 테이블 이용 기록이 있어요', badge: '이용 확인됨', sub: sub };
   }
 
   /* ==========================================================================
@@ -688,7 +698,7 @@
     if (step !== 'talk' && state.listening) stopListening(true);
     state.estep = step;
     var app = $('#app'); if (app) app.dataset.estep = step;
-    var map = { main: 'eStepMain', talk: 'eStepTalk', select: 'eStepSelect', inbox: 'eStepInbox', assistant: 'eStepAssistant', remote: 'eStepRemote' };
+    var map = { main: 'eStepMain', talk: 'eStepTalk', select: 'eStepSelect', inbox: 'eStepInbox' };
     ESTEPS.forEach(function (s) { var el = $('#' + map[s]); if (el) el.classList.toggle('on', s === step); });
     if (step === 'talk') { hideSttNote(); updateTalkButtons(); setTimeout(function () { var ta = $('#eTalkText'); if (ta && state.pendingText) ta.value = state.pendingText; }, 0); }
     if (step === 'select') renderSelect();
@@ -811,8 +821,27 @@
     renderElderMain();
   }
 
+  /* ------------------------------------------------------------ v0.2.1: 홈으로 돌아가기 */
+  function goElderHome() {
+    if (state.view === 'both') {
+      // PC 나란히 보기에서는 체험 화면을 닫지 않고 메인으로 돌아간 뒤 실제 동작을 안내
+      setElderStep('main');
+      showElderToast('실제 테이블에서는 마음On 홈으로 돌아가요');
+      return;
+    }
+    showElderToast('마음On 홈으로 돌아가요');
+    setTimeout(function () {
+      if (state.view === 'elder') switchView('family', false);
+      showPToast('어르신 화면 체험을 마쳤어요 · 실제 테이블에서는 마음On 홈으로 돌아가요');
+    }, 450);
+  }
+
   /* ------------------------------------------------------------ 말하기 · STT (텍스트 전용) */
-  var stt = { gen: 0, rec: null, listening: false, finalText: '', nativeHandles: [] };
+  /* v0.2.1 — Android Chrome Web Speech 중복 폭주 버그 수정
+     · final 은 같은 resultIndex 재전달 시 덮어쓰기 (finalChunks[i] = text)
+     · interim 은 매 이벤트마다 초기화하고 표시용으로만 합친다 (영구 누적 금지)
+     · 이전 final 접두어가 다음 결과에 또 포함되어 오는 경우 접미-접두 겹침을 제거한다 */
+  var stt = { gen: 0, rec: null, listening: false, finalText: '', interimText: '', finalChunks: {}, finalPrefix: '', nativeHandles: [] };
 
   function webSR() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
   function showSttNote(msg) { var el = $('#eSttNote'); if (!el) return; el.textContent = msg; el.hidden = false; }
@@ -822,7 +851,7 @@
     var btn = $('#eTalkListenBtn'); if (btn) btn.classList.toggle('on', !!on);
     var lbl = $('#eTalkListenLabel'); if (lbl) lbl.textContent = on ? '듣고 있어요' : '말하기';
     var st = $('#eListenState'); if (st) st.classList.toggle('on', !!on);
-    var tx = $('#eListenText'); if (tx) tx.textContent = on ? '듣고 있어요. 천천히 말씀하세요…' : '[말하기]를 누르고 말씀하시면 글로 바뀌어요';
+    var tx = $('#eListenText'); if (tx) tx.textContent = on ? '듣고 있어요. 천천히 말씀하세요…' : '[말하기]를 누르면 다시 들을 수 있어요';
   }
   function setTalkText(t) {
     var ta = $('#eTalkText'); if (!ta) return;
@@ -840,6 +869,76 @@
     if (code === 'busy') return '음성 인식기가 바빠요. 잠시 뒤 [다시 말하기]를 눌러 주세요.';
     return '음성 인식에 문제가 생겼어요. [다시 말하기]를 눌러 주세요.';
   }
+  function sttResetBuffer() {
+    stt.finalText = ''; stt.interimText = '';
+    stt.finalChunks = {}; stt.finalPrefix = '';
+  }
+  /** 이전 문자열의 끝(접미)과 다음 문자열의 앞(접두)이 겹치면 겹친 부분을 잘라낸다 */
+  function sttOverlapTrim(prev, next) {
+    prev = String(prev == null ? '' : prev).trim();
+    next = String(next == null ? '' : next).trim();
+    if (!next) return '';
+    if (!prev) return next;
+    var max = Math.min(prev.length, next.length);
+    for (var len = max; len >= 2; len--) {
+      if (prev.slice(prev.length - len) === next.slice(0, len)) return next.slice(len).replace(/^[\s.,!?~]+/, '').trim();
+    }
+    if (prev.length === 1 && next.charAt(0) === prev) return next.slice(1).replace(/^[\s.,!?~]+/, '').trim();
+    // 띄어쓰기만 다른 겹침도 제거
+    var ps = prev.replace(/\s+/g, ''), ns = next.replace(/\s+/g, '');
+    var nl = 0, m2 = Math.min(ps.length, ns.length);
+    for (var l = m2; l >= 2; l--) { if (ps.slice(ps.length - l) === ns.slice(0, l)) { nl = l; break; } }
+    if (nl) {
+      var cnt = 0, k = 0;
+      for (; k < next.length && cnt < nl; k++) { if (!/\s/.test(next.charAt(k))) cnt++; }
+      return next.slice(k).replace(/^[\s.,!?~]+/, '').trim();
+    }
+    return next;
+  }
+  function sttJoin(prev, next) {
+    prev = String(prev == null ? '' : prev).trim();
+    next = String(next == null ? '' : next).trim();
+    if (!next) return prev;
+    if (!prev) return next;
+    var add = sttOverlapTrim(prev, next);
+    if (!add) return prev;
+    return prev + ' ' + add;
+  }
+  function sttFinalFromChunks(beforeIdx) {
+    var keys = Object.keys(stt.finalChunks || {}).map(Number).filter(function (n) { return !isNaN(n); }).sort(function (a, b) { return a - b; });
+    if (typeof beforeIdx === 'number') keys = keys.filter(function (k) { return k < beforeIdx; });
+    var out = stt.finalPrefix || '';
+    keys.forEach(function (k) { out = sttJoin(out, stt.finalChunks[k]); });
+    return out;
+  }
+  function sttOnFinal(idx, text) {
+    text = String(text == null ? '' : text).trim();
+    if (!text) return;
+    var cur = stt.finalChunks[idx];
+    if (cur === text) return;                 // 같은 인덱스 재전달 — 덮어쓰기(무시)로 중복 차단
+    if (cur == null) { stt.finalChunks[idx] = text; return; }
+    var merged = sttJoin(cur, text);
+    if (merged === text) { stt.finalChunks[idx] = text; return; }  // 이전 문장 전체를 포함해 다시 온 경우 → 최신 전체로 덮어쓰기
+    if (merged === cur) return;               // 더 짧은 재전달 → 무시
+    if (text.indexOf(cur) === 0) { stt.finalChunks[idx] = text; return; }
+    // Android Chrome 누적 재전달: 이번 final 이 앞선 확정 문장까지 통째로 포함한 '전체 문장'인 경우
+    // (예: idx1 final = "잘 지내고 있냐 아침은 잘 먹었다") → 전체 문장 하나로 덮어쓰기
+    if (text.length > cur.length && text.slice(text.length - cur.length) === cur) {
+      var before = sttFinalFromChunks(idx);
+      if (!before) { stt.finalPrefix = ''; stt.finalChunks = {}; stt.finalChunks[idx] = text; return; }
+      var head = text.slice(0, text.length - cur.length).trim();
+      if (head === before || head.replace(/\s+/g, '') === before.replace(/\s+/g, '') || sttJoin(before, head) === before) {
+        stt.finalPrefix = '';
+        stt.finalChunks = {};
+        stt.finalChunks[idx] = text;
+        return;
+      }
+    }
+    // 같은 인덱스가 새 문장으로 재시작된 경우: 기존 확정 문장은 prefix 로 고정하고 새 문장 시작
+    stt.finalPrefix = sttFinalFromChunks();
+    stt.finalChunks = {};
+    stt.finalChunks[idx] = text;
+  }
   function startListening() {
     if (state.listening) return;
     hideSttNote();
@@ -855,21 +954,23 @@
     var gen = ++stt.gen;
     try {
       var r = new SR();
-      stt.rec = r; stt.finalText = '';
+      stt.rec = r; sttResetBuffer();
       r.lang = 'ko-KR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
       r.onstart = function () { if (gen !== stt.gen) return; setListeningUI(true); };
       r.onresult = function (ev) {
         if (gen !== stt.gen || !ev) return;
-        var finals = stt.finalText || '', interim = '';
         var res = ev.results || [];
-        var idx = (typeof ev.resultIndex === 'number') ? ev.resultIndex : 0;
-        for (var i = idx; i < res.length; i++) {
+        var interimParts = [];
+        for (var i = 0; i < res.length; i++) {
           var rr = res[i]; if (!rr) continue;
-          var t = (rr[0] && rr[0].transcript) || '';
-          if (rr.isFinal) finals += t; else interim += t;
+          var t = String((rr[0] && rr[0].transcript) || '').trim();
+          if (!t) continue;
+          if (rr.isFinal) sttOnFinal(i, t);   // isFinal 항목만 인덱스별 덮어쓰기
+          else interimParts.push(t);          // interim 은 이번 이벤트의 값으로만 사용
         }
-        stt.finalText = finals;
-        var combined = (finals + interim).trim();
+        stt.interimText = interimParts.join(' ').trim();  // 매 이벤트마다 초기화 (영구 누적 금지)
+        stt.finalText = sttFinalFromChunks();
+        var combined = sttJoin(stt.finalText, stt.interimText);
         if (combined) setTalkText(combined);
       };
       r.onerror = function (ev) {
@@ -910,12 +1011,14 @@
     stopListening(true);
     $('#eTalkText').value = '';
     state.pendingText = '';
+    sttResetBuffer();
     updateTalkButtons();
     hideSttNote();
-    setTimeout(function () { startListening(); }, 140);
+    setTimeout(function () { startListening(); }, 100);
   }
   function startNativeStt(n) {
     var gen = ++stt.gen;
+    sttResetBuffer();
     unbindNativeStt();
     var add = function (name, cb) {
       try {
@@ -924,9 +1027,10 @@
         else if (p) stt.nativeHandles.push(p);
       } catch (e) { }
     };
+    // FamilyStt 는 항상 '전체 최신 문장'을 보낸다 — 받은 문장으로 통째로 덮어쓴다(누적 금지)
     add('begin', function () { setListeningUI(true); });
-    add('partial', function (d) { if (d.text) { setTalkText(String(d.text).trim()); stt.finalText = String(d.text); } });
-    add('result', function (d) { if (d.text) setTalkText(String(d.text).trim()); });
+    add('partial', function (d) { if (d.text) { var t = String(d.text).trim(); stt.finalText = t; stt.interimText = ''; setTalkText(t); } });
+    add('result', function (d) { if (d.text) { var t = String(d.text).trim(); stt.finalText = t; stt.interimText = ''; setTalkText(t); } });
     add('error', function (d) { showSttNote(sttErrorText(d.code || '')); });
     add('end', function () { stt.listening = false; setListeningUI(false); });
     try {
@@ -940,8 +1044,11 @@
   function openTalk() {
     state.pendingText = '';
     var ta = $('#eTalkText'); if (ta) ta.value = '';
+    sttResetBuffer();
     setElderStep('talk');
     updateTalkButtons();
+    // v0.2.1: [가족에게 말로 전하기]를 누르면 말하기 화면 진입과 동시에 음성인식을 바로 시작
+    if (!state.listening) startListening();
   }
   function talkNext() {
     var ta = $('#eTalkText');
@@ -1024,24 +1131,62 @@
     var n = getNativeNotify();
     if (n && n.vibrate) { try { n.vibrate({ pattern: [600, 250, 600, 250] }); } catch (e) { } }
   }
+  /* v0.2.1: 보호자 폰의 소리/진동/무음 설정을 존중한다
+     normal → 사이렌 소리 + 진동 반복 · vibrate → 진동만 반복 · silent → 전체 화면 빨간 표시만 */
+  function ringerModeNote(mode) {
+    if (mode === 'vibrate') return '휴대폰 진동 모드에 맞춰 진동으로만 알려 드려요.';
+    if (mode === 'silent') return '휴대폰 무음 모드에 맞춰 소리·진동 없이 화면으로만 알려 드려요.';
+    if (mode === 'normal') return '';
+    return '웹에서는 OS 진동 모드를 감지하지 못할 수 있어요.';
+  }
+  function getRingerMode(cb) {
+    var n = getNativeNotify();
+    if (!(state.native && n && typeof n.getRingerMode === 'function')) { cb(state.native ? 'normal' : 'web'); return; }
+    var done = false;
+    var finish = function (res) {
+      if (done) return; done = true;
+      var m = (res && res.mode) ? String(res.mode) : 'normal';
+      if (m !== 'normal' && m !== 'vibrate' && m !== 'silent') m = 'normal';
+      cb(m);
+    };
+    try {
+      var p = n.getRingerMode();
+      if (p && typeof p.then === 'function') p.then(finish, function () { finish({ mode: 'normal' }); });
+      else finish(p);
+    } catch (e) { finish({ mode: 'normal' }); }
+    setTimeout(function () { finish({ mode: 'normal' }); }, 1500);
+  }
+  function applyAlarmFeedback(mode) {
+    alarm.mode = mode;
+    window.__sirenMode = mode;
+    var note = $('#emgNote'); if (note) note.textContent = ringerModeNote(mode);
+    if (alarm.vibTimer) { clearInterval(alarm.vibTimer); alarm.vibTimer = null; }
+    stopSirenAudio();
+    window.__sirenAudio = false;
+    if (mode === 'silent') return;                 // 무음: 빨간 전체 화면 표시만 (소리·진동 없음)
+    if (mode !== 'vibrate') {                      // 소리 모드(또는 웹): Web Audio 사이렌
+      startSirenAudio();
+      window.__sirenAudio = !!(alarm.ctx || alarm.osc);
+    }
+    doVibrate();                                   // 소리 모드·진동 모드 모두 진동 반복
+    alarm.vibTimer = setInterval(doVibrate, 1750);
+  }
   function startAlarm(emg, isTest) {
     if (alarm.active && !isTest) return;
     if (alarm.active) stopAlarm();
-    alarm.active = true; alarm.test = !!isTest; alarm.emgId = emg.id;
-    window.__sirenActive = true;
+    alarm.active = true; alarm.test = !!isTest; alarm.emgId = emg.id; alarm.mode = 'pending';
+    var token = ++alarm.modeToken;
+    window.__sirenActive = true; window.__sirenAudio = false;
     var role = parentRole();
     $('#emgTag').textContent = isTest ? '긴급 알림 테스트' : '긴급연락';
     $('#emgTitle').textContent = isTest ? '긴급 알림 테스트' : (role + ' 긴급연락!');
-    $('#emgSub').innerHTML = isTest ? '사이렌과 진동이 반복해서 울려요.<br>[확인]을 누르면 멈춰요.'
+    $('#emgSub').innerHTML = isTest ? '긴급 알림 테스트예요.<br>[확인]을 누르면 멈춰요.'
       : (esc(role) + '가 긴급연락을 보냈어요.<br>[확인]을 누르면 바로 전화가 연결돼요.');
     $('#emgWhen').textContent = '보낸 시각 · ' + fmtTime(emg.createdAt || Date.now());
     $('#emgNote').textContent = '';
     $('#emgAckBtn').textContent = '확인';
     $('#emgAlarm').hidden = false;
-    startSirenAudio();
-    doVibrate();
-    if (alarm.vibTimer) clearInterval(alarm.vibTimer);
-    alarm.vibTimer = setInterval(doVibrate, 1750);
+    getRingerMode(function (mode) { if (!alarm.active || token !== alarm.modeToken) return; applyAlarmFeedback(mode); });
     if (!isTest) {
       var n = getNativeNotify();
       if (n && n.showEmergency) {
@@ -1051,8 +1196,8 @@
   }
   function stopAlarm() {
     if (!alarm.active && $('#emgAlarm').hidden) return;
-    alarm.active = false;
-    window.__sirenActive = false;
+    alarm.active = false; alarm.modeToken += 1; alarm.mode = 'web';
+    window.__sirenActive = false; window.__sirenAudio = false;
     if (alarm.vibTimer) { clearInterval(alarm.vibTimer); alarm.vibTimer = null; }
     try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) { }
     var n = getNativeNotify();
@@ -1249,7 +1394,8 @@
       elFirst.textContent = rep.firstAt ? fmtClock(rep.firstAt) : '-';
       elLast.textContent = rep.lastAt ? fmtClock(rep.lastAt) : '-';
       elSum.textContent = rep.count > 0 ? ('주요 이용 내역 · ' + (rep.summary || '기록 없음')) : '오늘은 이용 내역이 없어요.';
-      elCom.textContent = rep.comment || '';
+      // 저장된 옛 문구가 남아 있어도 항상 중립적인 '이용 기록' 문구로 표시
+      elCom.textContent = reportComment(rep.count || 0);
     } else {
       elStatus.textContent = times.length ? ('오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + (act.count || 0) + '회 이용') : '리포트 시각을 관리 탭에서 정해 주세요';
       elCount.textContent = (act.count || 0) + '회';
@@ -1263,12 +1409,13 @@
     if (cnt) cnt.textContent = keys.length ? (keys.length + '일') : '';
     if (hist) hist.innerHTML = keys.length ? keys.map(function (k) {
       var r = data.reports[k];
-      return '<div class="rh-row" data-report="' + esc(k) + '"><span class="rh-date">' + esc(fmtDateShort(k)) + '</span><span class="rh-count">' + (r.count || 0) + '회</span><span class="rh-sum">' + esc(r.summary || r.comment || '이용 기록 없음') + '</span></div>';
+      return '<div class="rh-row" data-report="' + esc(k) + '"><span class="rh-date">' + esc(fmtDateShort(k)) + '</span><span class="rh-count">' + (r.count || 0) + '회</span><span class="rh-sum">' + esc(r.summary || reportComment(r.count || 0)) + '</span></div>';
     }).join('') : '<div class="rh-empty">아직 지난 리포트가 없어요.</div>';
   }
   function renderRecent() {
     var me = myMember();
-    var list = visibleMessagesFor(me).slice(-2).reverse();
+    // v0.2.1: 대화 탭과 동일하게 위쪽=이전, 아래쪽=신규(오름차순)
+    var list = visibleMessagesFor(me).slice(-2);
     var box = $('#homeRecent'); if (!box) return;
     box.innerHTML = list.length ? list.map(function (m) {
       var who = m.from === 'elder' ? (m.senderName || parentRole()) : msgSenderLabel(m);
@@ -1343,6 +1490,62 @@
         + '<span class="mm-txt"><strong>' + esc(memberLabel(f)) + '</strong><small>' + esc(f.phone || '연락처 없음') + (f.registered ? '' : ' · 기본 예시') + '</small></span>'
         + (isMe ? '<span class="mm-me">나</span>' : '') + '</div>';
     }).join('') : '<div class="mm-empty">아직 등록된 보호자가 없어요.</div>';
+    renderAccSummaries();
+  }
+  /* ------------------------------------------------ v0.2.1: 관리 탭 아코디언 */
+  var ACC_MAP = {
+    profile: { card: '#accProfile', head: '#accProfileHead', body: '#accProfileBody' },
+    parent: { card: '#accParent', head: '#accParentHead', body: '#accParentBody' },
+    report: { card: '#accReport', head: '#accReportHead', body: '#accReportBody' }
+  };
+  var accTimers = {};
+  function renderAccSummaries() {
+    if (!data) return;
+    var me = myMember();
+    var n = (data.families || []).length;
+    var ps = $('#accProfileSum');
+    if (ps) ps.textContent = (me ? memberLabel(me) : '보호자 미등록') + ' · 등록 ' + n + '명';
+    var pas = $('#accParentSum');
+    if (pas) pas.textContent = parentRole() + ' · ' + (parentPhone() || '전화번호 미등록');
+    var rs = $('#accReportSum');
+    if (rs) {
+      var rt = validReportTimes(data.settings.reportTimes);
+      var h = data.settings.inactiveHours == null ? 4 : data.settings.inactiveHours;
+      var mu = data.settings.minUses == null ? 1 : data.settings.minUses;
+      rs.textContent = '매일 ' + (rt.length ? rt.join(' · ') : '시각 없음') + ' / ' + h + '시간·' + mu + '회';
+    }
+  }
+  function setAccordion(name, open) {
+    var m = ACC_MAP[name]; if (!m) return;
+    var card = $(m.card), head = $(m.head), body = $(m.body);
+    if (!card || !head || !body) return;
+    open = !!open;
+    state.acc[name] = open;
+    clearTimeout(accTimers[name]);
+    card.classList.toggle('open', open);
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var txt = head.querySelector('.acc-chev-txt'); if (txt) txt.textContent = open ? '접기' : '펼치기';
+    if (open) {
+      body.hidden = false;
+      body.style.maxHeight = '0px';
+      void body.offsetHeight;
+      requestAnimationFrame(function () {
+        if (!state.acc[name]) return;
+        body.style.maxHeight = (body.scrollHeight + 18) + 'px';
+        accTimers[name] = setTimeout(function () { if (state.acc[name]) body.style.maxHeight = 'none'; }, 300);
+      });
+    } else {
+      body.style.maxHeight = body.scrollHeight + 'px';
+      void body.offsetHeight;
+      requestAnimationFrame(function () { if (!state.acc[name]) body.style.maxHeight = '0px'; });
+      accTimers[name] = setTimeout(function () { if (!state.acc[name]) body.hidden = true; }, 290);
+    }
+  }
+  function toggleAccordion(name) { setAccordion(name, !state.acc[name]); }
+  function collapseAfterSave(name, toastMsg) {
+    renderAccSummaries();
+    setAccordion(name, false);
+    showPToast(toastMsg || '저장했어요');
   }
   function syncRoleChips() {
     var roleEl = $('#mgRole'); var cur = roleEl ? roleEl.value.trim() : '';
@@ -1402,16 +1605,16 @@
   /* ==========================================================================
      이벤트
      ========================================================================== */
-  function saveSettings(patch, msgEl, okMsg) {
+  function saveSettings(patch, msgEl, okMsg, accName) {
     Object.keys(patch).forEach(function (k) { data.settings[k] = patch[k]; });
     persist();
     checkDailyReport();
     renderAll();
-    if (cloud.status === 'online' && cloud.db) {
-      cloudWriteProfile().then(function (ok) {
-        if (msgEl) { $(msgEl).textContent = ok ? okMsg : (okMsg + ' · 가족방에는 연결되면 함께 저장돼요'); $(msgEl).classList.remove('err'); }
-      });
-    } else if (msgEl) { $(msgEl).textContent = okMsg; $(msgEl).classList.remove('err'); }
+    var finish = function (ok) {
+      if (msgEl) { $(msgEl).textContent = ok ? okMsg : (okMsg + ' · 가족방에는 연결되면 함께 저장돼요'); $(msgEl).classList.remove('err'); }
+      if (accName) collapseAfterSave(accName, ok ? '저장했어요' : '이 기기에 저장했어요 · 가족방 연결 시 함께 저장돼요');
+    };
+    if (cloud.status === 'online' && cloud.db) { cloudWriteProfile().then(finish); } else finish(true);
   }
   function saveMyProfile() {
     var name = ($('#mgName').value || '').trim();
@@ -1436,12 +1639,13 @@
     renderAll();
     if (cloud.status === 'online' && cloud.db) {
       cloudWriteMember(m).then(function (ok) {
-        if (ok) { data.settings.pendingProfile = false; persist(); msg.textContent = '저장했어요 · 가족방에 보호자로 등록됐어요.'; msg.classList.remove('err'); }
+        if (ok) { data.settings.pendingProfile = false; persist(); msg.textContent = '저장했어요 · 가족방에 보호자로 등록됐어요.'; msg.classList.remove('err'); collapseAfterSave('profile', '보호자 정보를 저장했어요'); }
         else { msg.textContent = '이 기기에는 저장했어요 · 가족방에 연결되면 함께 등록돼요.'; msg.classList.add('err'); }
       });
     } else {
       msg.textContent = '이 기기에는 저장했어요 · 가족방에 연결되면 함께 등록돼요.';
       msg.classList.remove('err');
+      collapseAfterSave('profile', '보호자 정보를 저장했어요');
     }
   }
   function saveParentInfo() {
@@ -1449,7 +1653,7 @@
     var phone = ($('#mgParentPhone').value || '').trim();
     var msg = $('#mgParentMsg');
     if (!phone) { msg.textContent = '긴급 시 연결할 전화번호를 적어 주세요.'; msg.classList.add('err'); return; }
-    saveSettings({ parentRole: role, parentPhone: phone }, '#mgParentMsg', '저장했어요 · 긴급 시 이 번호로 전화가 연결돼요.');
+    saveSettings({ parentRole: role, parentPhone: phone }, '#mgParentMsg', '저장했어요 · 긴급 시 이 번호로 전화가 연결돼요.', 'parent');
   }
   function saveReportSettings() {
     var t1 = ($('#mgReport1').value || '').trim();
@@ -1461,7 +1665,7 @@
     if (!rt.length) { msg.textContent = '리포트 시각을 하나 이상 정해 주세요.'; msg.classList.add('err'); return; }
     if (isNaN(hours) || hours < 1 || hours > 24) { msg.textContent = '미활동 기준 시간은 1~24 사이로 적어 주세요.'; msg.classList.add('err'); return; }
     if (isNaN(minUses) || minUses < 0 || minUses > 20) { msg.textContent = '오늘 최소 이용 횟수는 0~20 사이로 적어 주세요.'; msg.classList.add('err'); return; }
-    saveSettings({ reportTimes: rt, inactiveHours: hours, minUses: minUses }, '#mgSettingsMsg', '저장했어요 · 리포트 시각 ' + rt.join(', ') + ' · 미활동 ' + hours + '시간');
+    saveSettings({ reportTimes: rt, inactiveHours: hours, minUses: minUses }, '#mgSettingsMsg', '저장했어요 · 리포트 시각 ' + rt.join(', ') + ' · 미활동 ' + hours + '시간', 'report');
   }
   function applyRoomFromInput() {
     var raw = ($('#mgRoomInput').value || '');
@@ -1558,6 +1762,9 @@
     on('#mgRoomApply', 'click', applyRoomFromInput);
     on('#mgRoomCopy', 'click', copyRoomCode);
     on('#mgElderTrial', 'click', function () { switchView('elder', true); setElderStep('main'); renderElder(); });
+    Object.keys(ACC_MAP).forEach(function (name) {
+      on(ACC_MAP[name].head, 'click', function () { toggleAccordion(name); });
+    });
 
     // 어르신 화면
     on('#elderExitBtn', 'click', function () { switchView('family', false); });
@@ -1565,13 +1772,10 @@
     on('#elderEmgCancel', 'click', cancelElderEmergency);
     on('#btnElderTalk', 'click', openTalk);
     on('#btnElderInbox', 'click', function () { setElderStep('inbox'); });
-    on('#btnElderAssistant', 'click', function () { setElderStep('assistant'); });
-    on('#btnElderRemote', 'click', function () { setElderStep('remote'); });
+    on('#btnElderHome', 'click', goElderHome);
     on('#talkBack', 'click', function () { setElderStep('main'); });
-    on('#selectBack', 'click', function () { setElderStep('talk'); });
+    on('#selectBack', 'click', function () { setElderStep('talk'); if (!state.listening) startListening(); });
     on('#inboxBack', 'click', function () { setElderStep('main'); });
-    on('#assistantBack', 'click', function () { setElderStep('main'); });
-    on('#remoteBack', 'click', function () { setElderStep('main'); });
     on('#eTalkText', 'input', updateTalkButtons);
     on('#eTalkListenBtn', 'click', function () { if (state.listening) stopListening(false); else startListening(); });
     on('#eTalkAgainBtn', 'click', restartListening);

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v0.2.0 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v0.2.1 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v0.2.0 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 어르신 초심플 3단 흐름 · 긴급연락 사이렌 · 매일 리포트.">
+<meta name="description" content="시니어테이블 가족앱 v0.2.1 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 어르신 초심플 흐름 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -49,7 +49,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v0.2.0</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v0.2.1</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -96,10 +96,9 @@
               <span class="e-big-t"><strong>가족에게 말로 전하기</strong><small>말씀하면 글로 바꿔서 가족에게 보내요</small></span>
             </button>
 
-            <div class="e-sub-row">
+            <div class="e-sub-row e-sub-row2">
               <button type="button" class="e-sub-btn" id="btnElderInbox"><svg class="ic"><use href="#i-inbox"/></svg><span>받은 안부 확인</span></button>
-              <button type="button" class="e-sub-btn" id="btnElderAssistant"><svg class="ic"><use href="#i-robot"/></svg><span>할머니비서</span></button>
-              <button type="button" class="e-sub-btn" id="btnElderRemote"><svg class="ic"><use href="#i-remote"/></svg><span>리모컨</span></button>
+              <button type="button" class="e-sub-btn" id="btnElderHome"><svg class="ic"><use href="#i-home"/></svg><span>홈으로 돌아가기</span></button>
             </div>
             <p class="e-hint">몸이 안 좋거나 급한 일이 생기면 빨간 <b>긴급연락</b>을 한 번만 누르세요.</p>
           </section>
@@ -109,7 +108,7 @@
             <button type="button" class="e-back" id="talkBack"><svg class="ic"><use href="#i-arrow-left"/></svg>처음으로</button>
             <h2 class="e-h2">가족에게 말로 전하기</h2>
             <div class="e-listen" id="eListenState" aria-live="polite">
-              <i class="e-listen-dot" id="eListenDot"></i><span id="eListenText">[말하기]를 누르고 말씀하시면 글로 바뀌어요</span>
+              <i class="e-listen-dot" id="eListenDot"></i><span id="eListenText">[말하기]를 누르면 다시 들을 수 있어요</span>
             </div>
             <textarea class="e-talk-text" id="eTalkText" rows="3" maxlength="200" placeholder="여기에 말씀하신 내용이 글로 보여요. 직접 고쳐도 돼요." aria-label="보낼 말 글자"></textarea>
             <div class="e-talk-btns">
@@ -139,32 +138,6 @@
             <div class="e-inbox-list" id="eInboxList"></div>
           </section>
 
-          <!-- 할머니비서 (답장 전역 팝업 검증용 서브 화면) -->
-          <section class="e-step" id="eStepAssistant" data-estep="assistant">
-            <button type="button" class="e-back" id="assistantBack"><svg class="ic"><use href="#i-arrow-left"/></svg>처음으로</button>
-            <h2 class="e-h2">할머니비서</h2>
-            <div class="e-mock">
-              <div class="e-mock-card"><svg class="ic"><use href="#i-robot"/></svg><strong>오늘 날씨</strong><span>서울 영하 3도 · 아주 추워요</span></div>
-              <div class="e-mock-card"><svg class="ic"><use href="#i-bell"/></svg><strong>오늘의 약</strong><span>아침 약 · 점심 약 드셨어요?</span></div>
-              <div class="e-mock-card"><svg class="ic"><use href="#i-speaker"/></svg><strong>좋아하는 노래</strong><span>트로트 한 곡 틀어 드릴게요</span></div>
-              <p class="e-hint">이 화면에 있어도 가족 답장이 오면 팝업이 뜹니다.</p>
-            </div>
-          </section>
-
-          <!-- 리모컨 (답장 전역 팝업 검증용 서브 화면) -->
-          <section class="e-step" id="eStepRemote" data-estep="remote">
-            <button type="button" class="e-back" id="remoteBack"><svg class="ic"><use href="#i-arrow-left"/></svg>처음으로</button>
-            <h2 class="e-h2">리모컨</h2>
-            <div class="e-mock e-remote-grid">
-              <button type="button" class="e-rm-btn e-rm-power"><svg class="ic"><use href="#i-reset"/></svg>전원</button>
-              <button type="button" class="e-rm-btn">채널 +</button>
-              <button type="button" class="e-rm-btn">채널 −</button>
-              <button type="button" class="e-rm-btn">볼륨 +</button>
-              <button type="button" class="e-rm-btn">볼륨 −</button>
-              <button type="button" class="e-rm-btn">음소거</button>
-              <p class="e-hint">이 화면에 있어도 가족 답장이 오면 팝업이 뜹니다.</p>
-            </div>
-          </section>
         </div>
 
         <!-- 긴급연락 보냄 상태 -->
@@ -213,17 +186,18 @@
               <div class="safety-main">
                 <span class="safety-ic"><svg class="ic"><use href="#i-shield"/></svg></span>
                 <div class="safety-txt">
-                  <strong id="safetyTitle">어머니는 편안히 계세요</strong>
-                  <small id="safetySub">마지막 활동 · 기록 없음</small>
+                  <strong id="safetyTitle">어머니 테이블 이용 기록이 있어요</strong>
+                  <small id="safetySub">마지막 이용 기록 · 없음</small>
                 </div>
               </div>
-              <span class="safety-badge" id="safetyBadge">편안히 계세요</span>
+              <span class="safety-badge" id="safetyBadge">이용 확인됨</span>
+              <p class="safety-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
             <article class="p-card warn" id="inactiveBanner" hidden>
               <div class="warn-txt">
-                <strong>오늘 테이블 활동이 적어요</strong>
-                <span>안부 전화 드려 보세요</span>
+                <strong id="inactiveTitle">최근 테이블 이용 기록이 적어요</strong>
+                <span id="inactiveSub">시간이 되실 때 안부 연락해 보세요</span>
               </div>
               <button type="button" class="btn-call" id="btnCallElder"><svg class="ic"><use href="#i-phone"/></svg>전화 걸기</button>
             </article>
@@ -241,6 +215,7 @@
               </div>
               <p class="rep-summary" id="repSummary"></p>
               <p class="rep-comment" id="repComment"></p>
+              <p class="rep-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
             <article class="p-card rep-history">
@@ -267,53 +242,77 @@
             </form>
           </section>
 
-          <!-- 탭 3 · 관리 -->
+          <!-- 탭 3 · 관리 (v0.2.1: 4~6번 섹션은 기본 접힘 아코디언 · 헤더를 누르면 펼침) -->
           <section class="p-panel" data-panel="manage" id="panelManage">
-            <article class="p-card">
-              <header class="pc-head"><strong><svg class="ic"><use href="#i-users"/></svg>내 정보 · 보호자 등록</strong></header>
-              <label class="fld">이름<input id="mgName" type="text" maxlength="20" placeholder="예: 이성원"></label>
-              <label class="fld">호칭<input id="mgRole" type="text" maxlength="10" placeholder="예: 아들" list="roleList">
-                <datalist id="roleList"><option value="딸"></option><option value="아들"></option><option value="며느리"></option><option value="사위"></option><option value="배우자"></option><option value="보호자"></option></datalist>
-              </label>
-              <div class="role-chips" id="mgRoleChips" role="group" aria-label="호칭 빠른 선택">
-                <button type="button" data-role="딸">딸</button><button type="button" data-role="아들">아들</button><button type="button" data-role="며느리">며느리</button><button type="button" data-role="보호자">보호자</button>
+            <article class="p-card acc" data-acc="profile" id="accProfile">
+              <button type="button" class="acc-head" id="accProfileHead" aria-expanded="false" aria-controls="accProfileBody">
+                <span class="acc-top">
+                  <span class="acc-title"><svg class="ic"><use href="#i-users"/></svg><strong>내 정보 · 보호자 등록</strong></span>
+                  <span class="acc-chev"><span class="acc-chev-txt">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                </span>
+                <span class="acc-sum" id="accProfileSum">보호자 정보 없음</span>
+              </button>
+              <div class="acc-body" id="accProfileBody" hidden>
+                <label class="fld">이름<input id="mgName" type="text" maxlength="20" placeholder="예: 이성원"></label>
+                <label class="fld">호칭<input id="mgRole" type="text" maxlength="10" placeholder="예: 아들" list="roleList">
+                  <datalist id="roleList"><option value="딸"></option><option value="아들"></option><option value="며느리"></option><option value="사위"></option><option value="배우자"></option><option value="보호자"></option></datalist>
+                </label>
+                <div class="role-chips" id="mgRoleChips" role="group" aria-label="호칭 빠른 선택">
+                  <button type="button" data-role="딸">딸</button><button type="button" data-role="아들">아들</button><button type="button" data-role="며느리">며느리</button><button type="button" data-role="보호자">보호자</button>
+                </div>
+                <label class="fld">연락처 (선택)<input id="mgPhone" type="tel" maxlength="20" placeholder="예: 010-0000-0000"></label>
+                <button type="button" class="btn-save" id="mgSaveProfile">보호자로 저장</button>
+                <p class="form-msg" id="mgSaveMsg"></p>
+                <div class="mg-sub">등록된 보호자</div>
+                <div class="mg-members" id="mgMembers"></div>
+                <p class="hint">카카오톡 · 문자로 초대하는 연동은 추후 예정이에요.</p>
               </div>
-              <label class="fld">연락처 (선택)<input id="mgPhone" type="tel" maxlength="20" placeholder="예: 010-0000-0000"></label>
-              <button type="button" class="btn-save" id="mgSaveProfile">보호자로 저장</button>
-              <p class="form-msg" id="mgSaveMsg"></p>
-              <div class="mg-sub">등록된 보호자</div>
-              <div class="mg-members" id="mgMembers"></div>
-              <p class="hint">카카오톡 · 문자로 초대하는 연동은 추후 예정이에요.</p>
             </article>
 
-            <article class="p-card">
-              <header class="pc-head"><strong>테이블 사용자 정보</strong></header>
-              <label class="fld">성함 · 호칭<input id="mgParentRole" type="text" maxlength="12" placeholder="예: 어머니"></label>
-              <label class="fld">긴급 시 연결할 전화번호 (필수)<input id="mgParentPhone" type="tel" maxlength="20" placeholder="예: 010-0000-0000"></label>
-              <p class="hint">긴급연락을 [확인]하거나 [전화 걸기]를 누르면 이 번호로 바로 전화가 연결돼요.</p>
-              <button type="button" class="btn-save" id="mgSaveParent">저장</button>
-              <p class="form-msg" id="mgParentMsg"></p>
+            <article class="p-card acc" data-acc="parent" id="accParent">
+              <button type="button" class="acc-head" id="accParentHead" aria-expanded="false" aria-controls="accParentBody">
+                <span class="acc-top">
+                  <span class="acc-title"><strong>테이블 사용자 정보</strong></span>
+                  <span class="acc-chev"><span class="acc-chev-txt">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                </span>
+                <span class="acc-sum" id="accParentSum">어머니 · 전화번호 미등록</span>
+              </button>
+              <div class="acc-body" id="accParentBody" hidden>
+                <label class="fld">성함 · 호칭<input id="mgParentRole" type="text" maxlength="12" placeholder="예: 어머니"></label>
+                <label class="fld">긴급 시 연결할 전화번호 (필수)<input id="mgParentPhone" type="tel" maxlength="20" placeholder="예: 010-0000-0000"></label>
+                <p class="hint">긴급연락을 [확인]하거나 [전화 걸기]를 누르면 이 번호로 바로 전화가 연결돼요.</p>
+                <button type="button" class="btn-save" id="mgSaveParent">저장</button>
+                <p class="form-msg" id="mgParentMsg"></p>
+              </div>
             </article>
 
-            <article class="p-card">
-              <header class="pc-head"><strong>매일 리포트 · 미활동 기준</strong></header>
-              <div class="two-col">
-                <label class="fld">아침 리포트 시각<input id="mgReport1" type="time" value="10:00"></label>
-                <label class="fld">저녁 리포트 시각<input id="mgReport2" type="time" value="20:00"></label>
+            <article class="p-card acc" data-acc="report" id="accReport">
+              <button type="button" class="acc-head" id="accReportHead" aria-expanded="false" aria-controls="accReportBody">
+                <span class="acc-top">
+                  <span class="acc-title"><strong>매일 리포트 · 미활동 기준</strong></span>
+                  <span class="acc-chev"><span class="acc-chev-txt">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                </span>
+                <span class="acc-sum" id="accReportSum">매일 10:00 · 20:00 / 4시간·1회</span>
+              </button>
+              <div class="acc-body" id="accReportBody" hidden>
+                <div class="two-col">
+                  <label class="fld">아침 리포트 시각<input id="mgReport1" type="time" value="10:00"></label>
+                  <label class="fld">저녁 리포트 시각<input id="mgReport2" type="time" value="20:00"></label>
+                </div>
+                <div class="two-col">
+                  <label class="fld">미활동 기준 (시간)<input id="mgInactiveHours" type="number" min="1" max="24" value="4"></label>
+                  <label class="fld">오늘 최소 이용 (회)<input id="mgMinUses" type="number" min="0" max="20" value="1"></label>
+                </div>
+                <button type="button" class="btn-save" id="mgSaveSettings">저장</button>
+                <p class="form-msg" id="mgSettingsMsg"></p>
+                <p class="hint">정해진 시각이 지나면 그때까지의 테이블 이용 기록을 리포트로 정리해 드려요. 기준에 못 미치면 홈에 안부 확인 배너가 떠요.</p>
               </div>
-              <div class="two-col">
-                <label class="fld">미활동 기준 (시간)<input id="mgInactiveHours" type="number" min="1" max="24" value="4"></label>
-                <label class="fld">오늘 최소 이용 (회)<input id="mgMinUses" type="number" min="0" max="20" value="1"></label>
-              </div>
-              <button type="button" class="btn-save" id="mgSaveSettings">저장</button>
-              <p class="form-msg" id="mgSettingsMsg"></p>
-              <p class="hint">정해진 시각이 지나면 그때까지의 테이블 이용 내역을 리포트로 정리해 드려요. 미활동 기준에 못 미치면 홈에 안부 전화 배너가 떠요.</p>
             </article>
 
             <article class="p-card">
               <header class="pc-head"><strong>알림 · 긴급</strong></header>
               <button type="button" class="btn-line" id="mgNotifyBtn"><svg class="ic"><use href="#i-bell"/></svg><span>휴대폰 알림 받기</span></button>
-              <p class="hint">앱이 열려 있을 때 실시간 알림과 긴급 사이렌이 울려요. 앱을 완전히 끈 상태의 백그라운드 푸시(FCM)는 아직 연결되지 않았어요.</p>
+              <p class="hint">앱이 열려 있을 때 실시간 알림·긴급 사이렌이 울려요. 앱을 완전히 끈 백그라운드 푸시(FCM)는 아직 미연결이에요.</p>
               <button type="button" class="btn-line btn-danger-line" id="mgSirenTest"><svg class="ic"><use href="#i-alert"/></svg><span>긴급 알림(사이렌) 테스트</span></button>
               <div class="mg-room">
                 <label class="fld">가족방 코드<input id="mgRoomInput" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: gd-demo-01"></label>
@@ -325,9 +324,14 @@
               <p class="form-msg" id="mgRoomMsg"></p>
             </article>
 
-            <button type="button" class="btn-trial" id="mgElderTrial"><svg class="ic"><use href="#i-wave"/></svg>어르신 화면 체험하기</button>
+            <div class="trial-card" id="trialCard">
+              <div class="trial-head"><svg class="ic"><use href="#i-wave"/></svg><strong>어르신 화면 미리보기</strong></div>
+              <p class="trial-desc">부모님이 실제 시니어테이블에서 보시는 큰 글씨 화면·말로 전하기·긴급연락 버튼을 미리 확인해 볼 수 있어요.</p>
+              <button type="button" class="btn-trial" id="mgElderTrial"><svg class="ic"><use href="#i-wave"/></svg>어르신 화면 체험하기</button>
+            </div>
           </section>
-        </main>
+        
+</main>
 
         <nav class="p-tabs" id="pTabs" aria-label="가족 앱 메뉴">
           <button type="button" data-tab="home" class="on"><svg class="ic"><use href="#i-home"/></svg><span>홈·리포트</span></button>
