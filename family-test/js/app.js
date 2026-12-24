@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.2
+   시니어테이블 가족 — 가족 앱 · 어르신 화면 테스트 v0.1.3
    공통 웹 소스: GitHub Pages 테스트 페이지(family-test/) 와 Android APK(Capacitor) 가 함께 씁니다.
 
    흐름
@@ -528,8 +528,8 @@
 
   /* ---------------------------------------------------------- 3단계 가족 선택 */
   function renderSelect() {
-    $('#selPreviewText').textContent = pending.text || '';
-    var hasAudio = !!pending.audio;
+    $('#selPreviewText').textContent = pending.text || (pending.withAudio && pending.audio ? '녹음한 목소리' : '');
+    var hasAudio = !!(pending.withAudio && pending.audio);
     $('#selAudioWrap').hidden = !hasAudio;
     if (hasAudio) {
       $('#selAudioLabel').textContent = '녹음 ' + fmtDur(pending.durMs);
@@ -610,6 +610,7 @@
     var active = $('.e-step.on');
     if (active) active.scrollTop = 0;
     if (step === 'voice') refreshVoicePanel();
+    if (step === 'mode') renderMode();
   }
 
   /* ==========================================================================
@@ -625,14 +626,19 @@
       else if (viewer) toHtml = '<span class="msg-to">' + esc(viewer.rel || '가족') + '에게</span>';
       var audioHtml = '';
       if (m.audio) {
+        var total = fmtDur(m.durMs);
         audioHtml = '<div class="mb-audio">' +
           '<button type="button" class="mb-play" data-audio-play="' + esc(m.id) + '" aria-label="녹음 재생"><svg class="ic"><use href="#i-play"/></svg></button>' +
-          '<div class="mb-audio-main"><span class="mb-audio-label">어머니 목소리 · ' + esc(fmtDur(m.durMs)) + '</span>' +
-          '<audio controls preload="metadata" data-audio="' + esc(m.id) + '" src="' + esc(m.audio) + '"></audio></div></div>';
+          '<div class="mb-audio-main">' +
+            '<div class="mb-audio-top"><span class="mb-audio-label">어머니 목소리 · ' + esc(total) + '</span>' +
+              '<span class="mb-audio-time"><span class="mb-cur">00:00</span> / <span class="mb-dur">' + esc(total) + '</span></span></div>' +
+            '<div class="mb-audio-bar" data-audio-bar="' + esc(m.id) + '" role="slider" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="mb-audio-fill"></i></div>' +
+          '</div>' +
+          '<audio preload="metadata" data-audio="' + esc(m.id) + '" src="' + esc(m.audio) + '"></audio></div>';
       }
       return '<div class="msg elder" data-id="' + esc(m.id) + '">' +
         '<div class="msg-meta"><span class="msg-av">어머니</span><span>' + fmtTime(m.at) + '</span>' + toHtml + '</div>' +
-        '<div class="msg-bubble"><div class="mb-text">' + esc(m.text) + '</div>' + audioHtml + '</div></div>';
+        '<div class="msg-bubble">' + (m.text ? '<div class="mb-text">' + esc(m.text) + '</div>' : '') + audioHtml + '</div></div>';
     }
     var fa = m.authorId ? getFamily(m.authorId) : null;
     var ff = fa || { rel: m.senderRole || '가족', name: m.senderName || '' };
@@ -641,6 +647,7 @@
       '<div class="msg-bubble">' + esc(m.text) + '</div></div>';
   }
 
+  var lastTimelineSig = '';
   function renderTimeline() {
     var viewer = getViewer();
     if (!viewer) return;
@@ -648,11 +655,18 @@
       if (m.from === 'elder') return (m.targets || []).indexOf(viewer.id) >= 0;
       return m.authorId === viewer.id;
     });
+    var sig = viewer.id + '~' + list.map(function (m) {
+      return [m.id, m.at, m.text || '', m.audio ? m.audio.length : 0, m.durMs || 0, (m.targets || []).join(','), m.authorId || ''].join('|');
+    }).join('~');
     var tl = $('#timeline');
-    if (!list.length) {
-      tl.innerHTML = '<div class="tl-empty">아직 도착한 안부가 없어요.<br>어르신이 말씀하시면 글이나 녹음이 여기로 바로 와요.</div>';
-    } else {
-      tl.innerHTML = list.map(bubbleHtml).join('');
+    // 내용이 그대로면 DOM 을 다시 그리지 않음 — 읽음 처리·다른 탭 동기화 때 재생 중인 목소리가 끊기지 않게
+    if (sig !== lastTimelineSig) {
+      lastTimelineSig = sig;
+      if (!list.length) {
+        tl.innerHTML = '<div class="tl-empty">아직 도착한 안부가 없어요.<br>어르신이 말씀하시면 글이나 녹음이 여기로 바로 와요.</div>';
+      } else {
+        tl.innerHTML = list.map(bubbleHtml).join('');
+      }
     }
     scrollTimelineToBottom();
   }
@@ -815,7 +829,7 @@
   /* ------------------------------------------------------------- 인앱 푸시 */
   function showPushToast(msg) {
     var el = $('#pushToast');
-    $('#pushToastText').textContent = '어머니: ' + msg.text + (msg.audio ? ' · 녹음' : '');
+    $('#pushToastText').textContent = '어머니: ' + (msg.text || (msg.audio ? '목소리 녹음' : '안부')) + (msg.audio ? ' · 녹음' : '');
     $('#pushToastTime').textContent = '지금';
     el.classList.add('show');
     clearTimeout(pushTimer);
@@ -886,7 +900,7 @@
       .catch(function () { return { shown: false }; });
   }
   function tryNativeNotification(msg) {
-    var body = msg.text + (msg.audio ? ' (녹음 포함)' : '');
+    var body = msg.text ? (msg.text + (msg.audio ? ' (녹음 포함)' : '')) : (msg.audio ? '목소리 녹음을 보냈어요' : '새 안부가 도착했어요');
     if (getNativeNotify()) {
       // APK: 실제 Android 상단 알림바·헤드업 배너 (소리/진동)
       nativeShowNotification('어머니의 새 안부', body, 'elder-' + msg.id);
@@ -1022,10 +1036,17 @@
 
   /* ---------------------------------------------------------- 메시지 주고받기 */
   function doSend() {
-    if (!state.selected.length || !pending.text) return;
+    if (!state.selected.length) return;
+    var withAudio = !!(pending.withAudio && pending.audio && pending.audio.length <= CLOUD_AUDIO_MAX_CHARS);
+    if (!pending.text && !withAudio) return;
+    if (pending.withAudio && !withAudio) {
+      var big = !!(pending.audio && pending.audio.length > CLOUD_AUDIO_MAX_CHARS);
+      pending.audioNotice = big ? '녹음이 너무 커서 글자만 보내 드려요' : (pending.audioNotice || '녹음된 목소리가 없어 글자만 보내 드려요');
+    }
     var msg = {
-      id: uid('msg'), from: 'elder', text: pending.text, at: Date.now(),
-      targets: state.selected.slice(), audio: pending.audio || null, durMs: pending.durMs || 0, readBy: []
+      id: uid('msg'), from: 'elder', text: pending.text || '', at: Date.now(),
+      targets: state.selected.slice(), audio: withAudio ? pending.audio : null,
+      durMs: withAudio ? (pending.durMs || 0) : 0, readBy: []
     };
     data.messages.push(msg);
     lastSentId = msg.id;
@@ -1038,6 +1059,7 @@
     announce('전송했습니다');
     broadcast({ elder: msg.id });
     onNewElderArrived(msg);
+    if (pending.audioNotice) toast(pending.audioNotice);
   }
 
   function sendReply(text) {
@@ -1056,14 +1078,15 @@
   }
 
   /* ==========================================================================
-     음성 입력 — 실시간 글자 변환(STT) 우선 · 필요할 때만 녹음 모드
-       · Android APK : 네이티브 플러그인 FamilyStt (SpeechRecognizer, ko-KR, partial)
-       · 웹 브라우저 : SpeechRecognition / webkitSpeechRecognition
-       · [음성 녹음도 붙이기] · [녹음으로 보내기] → MediaRecorder 녹음 전용
-         (SpeechRecognizer 와 MediaRecorder 가 마이크를 동시에 잡으면 충돌하는 기기가 많아
-          한 번에 하나만 사용합니다)
+     음성 입력 — 말하기 하나로 실시간 글자 변환(STT) + 목소리 녹음 동시 진행 (v0.1.3)
+       · 1단계 · 말하기 진입 → 안내 TTS 완료 300ms 뒤 자동 시작 (3.5초 안전 타임아웃)
+       · 웹 브라우저 : SpeechRecognition + getUserMedia/MediaRecorder 동시 실행
+       · Android APK : FamilyStt(SpeechRecognizer) + FamilyStt.startRecording(MediaRecorder) 병행 시도
+         (OS 가 동시 마이크 사용을 막아도 STT 는 계속 동작 — 녹음이 성공했을 때만 목소리를 함께 보냄)
+       · 전송하기 → [내 목소리 같이 보내기] / [글로만 보내기] 선택
      ========================================================================== */
   var STT_UNSUPPORTED_MSG = '현재 브라우저는 실시간 변환을 지원하지 않아요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.';
+  var VOICE_REC_START_DELAY_MS = 600;
 
   function getNativeStt() {
     try {
@@ -1076,6 +1099,9 @@
   }
   function sttSupported() {
     return !!(getNativeStt() || webSttCtor());
+  }
+  function webRecordSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   }
 
   function setVFallback(msg, focus) {
@@ -1094,108 +1120,68 @@
     setVFallback(STT_UNSUPPORTED_MSG, false);
   }
 
-  function updateSendBtn() { $('#vSendBtn').disabled = !(($('#vText').value || '').trim()); }
-
-  function updateRecModeUI() {
-    var rec = voice.mode === 'rec';
-    var btn = $('#vRecModeBtn');
-    if (btn) {
-      btn.classList.toggle('on', rec);
-      btn.setAttribute('aria-pressed', rec ? 'true' : 'false');
-    }
-    var lbl = $('#vRecModeLabel');
-    if (lbl) lbl.textContent = rec ? '녹음 모드 끄기' : '음성 녹음도 붙이기';
-  }
-
-  function setVoiceMode(mode, opts) {
-    cancelAutoListen();
-    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') stopVoice();
-    var rec = mode === 'rec';
-    if (voice.mode !== (rec ? 'rec' : 'stt')) clearVFallback();
-    voice.mode = rec ? 'rec' : 'stt';
-    updateRecModeUI();
-    if (!rec) {
-      voice.sttUnsupported = !sttSupported();
-      if (voice.sttUnsupported) showSttUnavailable();
-    } else {
-      voice.sttUnsupported = false;
-    }
-    updateVoiceUI();
-    if (rec && opts && opts.start) startVoice();
-  }
-
-  function refreshVoicePanel() {
-    updateRecModeUI();
-    var su = (voice.mode === 'stt' && !sttSupported());
-    voice.sttUnsupported = su;
-    if (su) showSttUnavailable(); else clearVFallback();
-    updateVoiceUI();
+  function hasVoiceText() { return !!(($('#vText').value || '').trim()); }
+  function updateSendBtn() {
+    var audioOk = !!(voice.audioUrl && voice.audioUrl.length <= CLOUD_AUDIO_MAX_CHARS);
+    $('#vSendBtn').disabled = !(hasVoiceText() || audioOk);
   }
 
   function updateVoiceUI() {
     var p = voice.phase;
-    var live = (p === 'listening' || p === 'recording');
-    var recMode = voice.mode === 'rec';
-    var waiting = !!(autoListen.waiting && !live && !recMode && (p === 'idle' || p === 'ready') && state.elderStep === 'voice');
+    var live = (p === 'listening');
+    var recOn = live && !!(voice.recActive || voice.nativeRecActive || voice.recStartTimer || (voice.mr && voice.mr.state && voice.mr.state !== 'inactive'));
+    var waiting = !!(autoListen.waiting && !live && (p === 'idle' || p === 'ready') && state.elderStep === 'voice');
     var btn = $('#vMicBtn');
     btn.classList.toggle('on', live);
     btn.setAttribute('aria-pressed', live ? 'true' : 'false');
-    $('#vMicLabel').textContent = live
-      ? (p === 'recording' ? '녹음 중 · 멈추기' : '듣는 중… (누르면 멈춤)')
-      : (recMode ? '녹음 시작하기' : '눌러서 말하기');
+    $('#vMicLabel').textContent = live ? '듣는 중… (누르면 멈춤)' : '눌러서 말하기';
     $('#vMicSub').textContent = live
       ? '말씀을 마치시면 다시 눌러 멈춰 주세요'
       : (p === 'starting' ? '마이크를 준비하고 있어요…'
         : (waiting ? '안내가 끝나면 자동으로 듣기 시작해요'
-          : (recMode ? '목소리를 녹음해 함께 보내요 (글자도 적어 주세요)'
-            : (voice.sttUnsupported ? '녹음이나 직접 입력을 이용해 주세요' : '실시간으로 글자로 바꿔 드려요'))));
-    $('#vWave').hidden = !live;
-    $('#vLive').classList.toggle('listening', live);
+          : (voice.sttUnsupported ? '녹음하거나 직접 입력할 수 있어요' : '실시간으로 글자로 바꿔 드려요')));
+
+    var liveBox = $('#vLive');
+    if (liveBox) liveBox.classList.toggle('listening', live);
+    var dot = $('#vLiveDot'), time = $('#vRecTime');
+    if (dot) dot.hidden = !recOn;
+    if (time) {
+      time.hidden = !recOn;
+      if (recOn) time.textContent = fmtDur(Date.now() - voice.t0);
+    }
 
     var txt = ($('#vText').value || '').trim();
     var liveText = $('#vLiveText');
     if (live) {
-      liveText.textContent = txt ? ('“' + txt + '”') : (p === 'recording' ? '녹음하고 있어요… 말씀해 주세요' : '듣고 있어요 · 편하게 말씀하세요');
+      liveText.textContent = recOn ? '녹음이 되고 있습니다.' : '듣고 있어요 · 편하게 말씀하세요';
     } else if (p === 'ready') {
-      if (recMode) {
-        liveText.textContent = voice.audioUrl
-          ? '녹음했어요. 다르면 아래 글자를 고쳐 주세요.'
-          : (txt ? '녹음한 목소리와 함께 보낼 글자를 적어 주세요.' : '녹음이 끝났어요. 함께 보낼 글자를 적어 주세요.');
-      } else {
-        liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
-      }
+      liveText.textContent = txt ? '잘 들었어요. 다르면 아래 글자를 고쳐 주세요.' : '말씀을 글로 적거나 빠른 예시를 눌러 주세요.';
     } else if (p === 'starting') {
       liveText.textContent = '마이크를 준비하고 있어요…';
-    } else if (voice.sttUnsupported && !recMode) {
-      liveText.textContent = '실시간 변환을 쓸 수 없어요. 녹음이나 직접 입력을 이용해 주세요.';
+    } else if (voice.sttUnsupported) {
+      liveText.textContent = '실시간 변환을 쓸 수 없어요. 녹음하거나 직접 입력해 주세요.';
     } else if (waiting) {
       liveText.textContent = '잠시만요, 안내가 끝나면 바로 들을게요';
     } else {
-      liveText.textContent = txt ? ('“' + txt + '”') : (recMode ? '녹음 시작하기를 누르면 목소리를 녹음해요' : '눌러서 말하기를 누르고 말씀하세요');
+      liveText.textContent = txt ? ('“' + txt + '”') : '눌러서 말하기를 누르고 말씀하세요';
     }
 
-    var row = $('#vRecRow'), dot = $('#vRecDot'), audio = $('#vRecAudio');
-    if (p === 'recording') {
+    var row = $('#vRecRow'), rdot = $('#vRecDot');
+    if (p === 'ready' && voice.audioUrl) {
       row.hidden = false;
-      row.classList.add('recording');
-      dot.hidden = false;
-      $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
-      audio.hidden = true;
-    } else if (p === 'starting' && recMode) {
-      row.hidden = false;
-      row.classList.add('recording');
-      dot.hidden = false;
-      $('#vRecLabel').textContent = '마이크 준비 중…';
-      audio.hidden = true;
-    } else if (p === 'ready' && (voice.audioUrl || voice.blob)) {
-      row.hidden = false;
+      rdot.hidden = true;
       row.classList.remove('recording');
-      dot.hidden = true;
-      $('#vRecLabel').textContent = '녹음 완료 · ' + fmtDur(voice.durMs);
-      if (voice.audioUrl) {
-        audio.hidden = false;
-        if (audio.getAttribute('src') !== voice.audioUrl) audio.src = voice.audioUrl;
-      }
+      $('#vRecLabel').textContent = '녹음 완료 · ' + fmtDur(voice.durMs) + ' · 내 목소리도 함께 보낼 수 있어요';
+    } else if (p === 'ready' && voice.audioPending) {
+      row.hidden = false;
+      rdot.hidden = true;
+      row.classList.remove('recording');
+      $('#vRecLabel').textContent = '녹음한 목소리를 준비하고 있어요…';
+    } else if (p === 'ready' && voice.recTried && !voice.audioUrl) {
+      row.hidden = false;
+      rdot.hidden = true;
+      row.classList.remove('recording');
+      $('#vRecLabel').textContent = '이번에는 목소리 녹음이 되지 않았어요 · 글자로 보낼 수 있어요';
     } else {
       row.hidden = true;
       row.classList.remove('recording');
@@ -1234,43 +1220,78 @@
     }
   }
 
-  function finishListening(notice, failCode) {
-    clearTimeout(voice.maxTimer); voice.maxTimer = null;
-    clearInterval(voice.timer); voice.timer = null;
-    if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') voice.phase = 'ready';
-    if (failCode && failCode !== 'no-speech' && failCode !== 'aborted') handleSttFailure(failCode);
-    if (state.elderStep === 'voice') {
-      updateVoiceUI();
-      if (notice) $('#vLiveText').textContent = notice;
+  /* ---------------------------------------------------- 녹음 결과(Data URL) 대기 */
+  function resetAudioResult() {
+    clearTimeout(voice.audioWaitTimer); voice.audioWaitTimer = null;
+    voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.chunks = [];
+    voice.recActive = false; voice.recTried = false; voice.recError = ''; voice.audioPending = false;
+    voice.audioReady = null; voice.resolveAudioReady = null;
+    pending.audio = null; pending.durMs = 0; pending.audioNotice = '';
+  }
+  function beginAudioWait() {
+    var res;
+    voice.audioPending = true;
+    voice.audioReady = new Promise(function (r) { res = r; });
+    voice.resolveAudioReady = res;
+    clearTimeout(voice.audioWaitTimer);
+    voice.audioWaitTimer = setTimeout(function () {
+      var r = voice.resolveAudioReady;
+      voice.resolveAudioReady = null; voice.audioWaitTimer = null; voice.audioPending = false;
+      if (r) { try { r(); } catch (e) {} }
+    }, 1500);
+  }
+  function finishAudioWait() {
+    clearTimeout(voice.audioWaitTimer); voice.audioWaitTimer = null;
+    voice.audioPending = false;
+    var r = voice.resolveAudioReady; voice.resolveAudioReady = null;
+    if (r) { try { r(); } catch (e) {} }
+  }
+  function whenAudioReady(cb) {
+    if (voice.audioReady && voice.audioPending) {
+      var p = voice.audioReady;
+      p.then(function () { try { cb(); } catch (e) {} });
+      return;
     }
+    try { cb(); } catch (e) {}
+  }
+
+  function startTimer() {
+    clearInterval(voice.timer);
+    voice.timer = setInterval(function () {
+      if (voice.phase === 'listening') {
+        var t = $('#vRecTime');
+        if (t) t.textContent = fmtDur(Date.now() - voice.t0);
+      }
+    }, 250);
   }
 
   function applyHeardText(heard) {
     var v = (heard || '').trim();
     if (!v) return;
+    voice.heardAny = true;
     $('#vText').value = v;
-    var lt = $('#vLiveText');
-    if (lt) lt.textContent = '“' + v + '”';
     updateSendBtn();
   }
 
   function handleSttFailure(code) {
     var msg;
     if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'permission_denied' || code === 'insufficient_permissions') {
-      msg = '마이크 권한이 없어요. 주소창의 자물쇠에서 마이크를 허용하거나, 녹음·직접 입력을 이용해 주세요.';
+      msg = '마이크 권한이 없어요. 주소창의 자물쇠에서 마이크를 허용하거나, 직접 입력을 이용해 주세요.';
     } else if (code === 'audio' || code === 'audio-capture' || code === 'busy') {
-      msg = '마이크를 잡지 못했어요. 다른 앱의 마이크를 끄거나, 녹음·직접 입력을 이용해 주세요.';
+      msg = '마이크를 잡지 못했어요. 다른 앱의 마이크를 끄거나, 직접 입력을 이용해 주세요.';
     } else if (code === 'network' || code === 'network_timeout' || code === 'server') {
-      msg = '실시간 변환 서버에 연결하지 못했어요. 크롬으로 열거나 녹음·직접 입력을 이용해 주세요.';
+      msg = '실시간 변환 서버에 연결하지 못했어요. 크롬으로 열거나 직접 입력을 이용해 주세요.';
     } else if (code === 'language-not-supported' || code === 'language_unavailable') {
-      msg = '이 기기에는 한국어 실시간 변환이 없어요. 녹음·직접 입력을 이용해 주세요.';
+      msg = '이 기기에는 한국어 실시간 변환이 없어요. 직접 입력을 이용해 주세요.';
     } else {
-      msg = '실시간 글자 변환이 잘 안 돼요. 다시 눌러 말씀하시거나, 녹음·직접 입력을 이용해 주세요.';
+      msg = '실시간 글자 변환이 잘 안 돼요. 다시 눌러 말씀하시거나, 직접 입력을 이용해 주세요.';
     }
     setVFallback(msg, false);
   }
 
+  /* ------------------------------------------------------------- 녹음 (웹) */
   function startRecorder(stream) {
+    voice.recTried = true;
     try {
       var mime = '';
       var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -1281,36 +1302,57 @@
       var gen = voice.gen;
       voice.mr = mr;
       voice.chunks = [];
+      voice.recActive = true;
+      voice.recTried = true;
+      voice.recT0 = Date.now();
       mr.ondataavailable = function (e) { if (e.data && e.data.size > 0 && gen === voice.gen) voice.chunks.push(e.data); };
+      mr.onerror = function () { if (gen === voice.gen) voice.recError = 'recorder_error'; };
       mr.onstop = function () {
-        clearInterval(voice.timer); clearTimeout(voice.maxTimer); voice.timer = null; voice.maxTimer = null;
         if (gen !== voice.gen) { releaseStream(); return; }
+        voice.mr = null;
+        voice.recActive = false;
+        releaseStream();
         var type = mr.mimeType || mime || 'audio/webm';
         var blob = new Blob(voice.chunks, { type: type });
         voice.blob = blob;
-        voice.durMs = Math.max(200, Date.now() - voice.t0);
-        releaseStream();
-        voice.mr = null;
+        voice.durMs = Math.max(200, Date.now() - (voice.recT0 || voice.t0));
         if (blob.size > 0) {
+          if (!voice.audioPending) beginAudioWait();
           var fr = new FileReader();
           fr.onload = function () {
-            if (gen !== voice.gen) return;
+            if (gen !== voice.gen) { finishAudioWait(); return; }
             voice.audioUrl = String(fr.result);
             pending.audio = voice.audioUrl;
             pending.durMs = voice.durMs;
-            if (state.elderStep === 'select') renderSelect();
+            finishAudioWait();
             if (state.elderStep === 'voice') updateVoiceUI();
+            else if (state.elderStep === 'mode') renderMode();
+            else if (state.elderStep === 'select') renderSelect();
           };
+          fr.onerror = function () { if (gen === voice.gen) voice.recError = 'read_failed'; finishAudioWait(); };
           fr.readAsDataURL(blob);
+        } else {
+          voice.recError = 'empty';
+          finishAudioWait();
         }
-        if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') voice.phase = 'ready';
+        if (voice.phase === 'listening' || voice.phase === 'starting') voice.phase = 'ready';
         if (state.elderStep === 'voice') updateVoiceUI();
       };
       mr.start();
       return true;
-    } catch (e) { voice.mr = null; return false; }
+    } catch (e) { voice.mr = null; voice.recActive = false; voice.recError = 'start_failed'; return false; }
   }
 
+  function stopWebRecorder() {
+    if (voice.mr && voice.mr.state !== 'inactive') {
+      if (!voice.audioPending) beginAudioWait();
+      try { voice.mr.stop(); } catch (e) { voice.mr = null; releaseStream(); finishAudioWait(); }
+    } else {
+      releaseStream();
+    }
+  }
+
+  /* ------------------------------------------------------------ STT (웹) */
   function startSTT() {
     var nativeStt = getNativeStt();
     if (nativeStt) { startNativeSTT(nativeStt); return; }
@@ -1356,12 +1398,30 @@
     }
   }
 
+  function finishListening(notice, failCode) {
+    clearTimeout(voice.maxTimer); voice.maxTimer = null;
+    clearInterval(voice.timer); voice.timer = null;
+    clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
+    stopWebRecorder();
+    if (voice.nativeRecActive) stopNativeRecorder(false);
+    if (voice.phase === 'listening' || voice.phase === 'starting') voice.phase = 'ready';
+    if (failCode && failCode !== 'no-speech' && failCode !== 'aborted' && failCode !== 'no_match' && failCode !== 'speech_timeout') {
+      handleSttFailure(failCode);
+    }
+    if (state.elderStep === 'voice') {
+      updateVoiceUI();
+      if (notice) $('#vLiveText').textContent = notice;
+    }
+  }
+
+  /* ---------------------------------------------------------- STT (Android) */
   function startNativeSTT(nativeStt) {
     stopNativeStt(true);
     var gen = voice.gen;
     voice.nativeActive = true;
     voice.nativeStt = nativeStt;
     voice.nativeHandles = [];
+    voice.heardAny = false;
     function add(ev, cb) {
       try {
         var p = nativeStt.addListener(ev, function (payload) {
@@ -1376,6 +1436,7 @@
         } else if (p) voice.nativeHandles.push(p);
       } catch (e) {}
     }
+    add('begin', function () { tryStartNativeRec(nativeStt); });
     add('partial', function (d) {
       if (voice.phase !== 'listening') return;
       if (d && d.text) applyHeardText(d.text);
@@ -1387,7 +1448,24 @@
     });
     add('error', function (d) {
       var code = (d && (d.code || d.error)) || 'unknown';
+      var wasRec = !!(voice.nativeRecActive || voice.recStartTimer);
       stopNativeStt(false);
+      if (voice.phase !== 'listening') return;
+      // 마이크 경합 보호: 녹음 중이고 아직 아무 말도 못 들은 채 인식기가 오류 → 녹음을 멈추고 한 번만 다시 듣기
+      if (wasRec && !voice.heardAny && voice.sttRetry < 1 && !voice.retryNoRec &&
+          (code === 'no_match' || code === 'speech_timeout' || code === 'audio' || code === 'busy' || code === 'client' || code === 'unknown')) {
+        voice.sttRetry += 1;
+        voice.retryNoRec = true;
+        stopNativeRecorder(true);
+        voice.phase = 'listening';
+        if (state.elderStep === 'voice') updateVoiceUI();
+        setTimeout(function () {
+          if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+          var ns = getNativeStt();
+          if (ns) startNativeSTT(ns);
+        }, 250);
+        return;
+      }
       if (code === 'no_match' || code === 'no_speech' || code === 'speech_timeout') finishListening('잘 듣지 못했어요. 다시 눌러 말씀해 주세요.');
       else if (code === 'cancelled' || code === 'aborted') finishListening();
       else finishListening(null, code);
@@ -1411,113 +1489,196 @@
       stopNativeStt(false);
       finishListening(null, 'start_failed');
     }
+    // begin 이벤트가 늦게 오거나 오지 않으면 0.6초 뒤 병행 녹음 시도
+    clearTimeout(voice.recStartTimer);
+    voice.recStartTimer = setTimeout(function () {
+      voice.recStartTimer = null;
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'listening') return;
+      tryStartNativeRec(nativeStt);
+    }, VOICE_REC_START_DELAY_MS);
   }
 
-  function startRecOnly() {
-    var canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-    voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.chunks = [];
-    pending.audio = null; pending.durMs = 0;
-    if (!canRec) {
-      voice.phase = 'ready';
-      setVFallback('이 기기에서는 녹음을 쓸 수 없어요. 글로 적거나 빠른 예시를 눌러 주세요.', true);
-      if (state.elderStep === 'voice') updateVoiceUI();
+  /* APK 병행 녹음 — FamilyStt.startRecording(MediaRecorder) 시도,
+     실패/미지원이면 WebView getUserMedia+MediaRecorder 로 한 번 더 시도. 실패해도 STT 는 계속. */
+  function tryStartNativeRec(nativeStt) {
+    if (voice.nativeRecTried || voice.retryNoRec) return;
+    if (voice.phase !== 'listening') return;
+    clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
+    voice.nativeRecTried = true;
+    voice.recTried = true;
+    var gen = voice.gen;
+    if (nativeStt && typeof nativeStt.startRecording === 'function') {
+      voice.recT0 = Date.now();
+      try {
+        var pr = nativeStt.startRecording();
+        if (pr && typeof pr.then === 'function') {
+          pr.then(function (r) {
+            if (gen !== voice.gen) return;
+            if (r && r.started) {
+              voice.nativeRecActive = true;
+              if (state.elderStep === 'voice') updateVoiceUI();
+            } else {
+              voice.nativeRecActive = false;
+              voice.recError = (r && r.reason) || 'not_started';
+              if (state.elderStep === 'voice') updateVoiceUI();
+            }
+          }, function () { if (gen === voice.gen) voice.nativeRecActive = false; });
+        } else {
+          voice.nativeRecActive = true;
+          if (state.elderStep === 'voice') updateVoiceUI();
+        }
+      } catch (e) { voice.nativeRecActive = false; voice.recError = 'start_failed'; }
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      if (state.elderStep !== 'voice' || voice.mode !== 'rec' || voice.phase !== 'starting') {
-        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-        return;
-      }
-      voice.stream = stream;
-      if (!startRecorder(stream)) {
-        releaseStream();
-        voice.phase = 'ready';
-        setVFallback('녹음을 시작하지 못했어요. 글로 적어 주세요.', true);
+    if (webRecordSupported()) {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        if (gen !== voice.gen || voice.phase !== 'listening' || state.elderStep !== 'voice') {
+          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+          return;
+        }
+        voice.stream = stream;
+        if (!startRecorder(stream)) releaseStream();
         if (state.elderStep === 'voice') updateVoiceUI();
+      }).catch(function () { voice.recError = 'mic_unavailable'; });
+    }
+  }
+
+  function stopNativeRecorder(discard) {
+    clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
+    var wasActive = voice.nativeRecActive;
+    voice.nativeRecActive = false;
+    var ns = getNativeStt();
+    if (!wasActive || !ns || typeof ns.stopRecording !== 'function') { if (discard) finishAudioWait(); return; }
+    var gen = voice.gen;
+    if (!discard) beginAudioWait();
+    try {
+      var pr = ns.stopRecording();
+      if (pr && typeof pr.then === 'function') {
+        pr.then(function (r) {
+          if (gen !== voice.gen) { finishAudioWait(); return; }
+          if (!discard && r && r.recorded && r.dataUrl) {
+            voice.audioUrl = r.dataUrl;
+            voice.durMs = Math.max(200, Number(r.durMs) || (Date.now() - (voice.recT0 || voice.t0)));
+            pending.audio = voice.audioUrl; pending.durMs = voice.durMs;
+          } else if (!discard) {
+            voice.recError = (r && r.reason) || 'no_audio';
+          }
+          finishAudioWait();
+          if (state.elderStep === 'voice') updateVoiceUI();
+          else if (state.elderStep === 'mode') renderMode();
+          else if (state.elderStep === 'select') renderSelect();
+        }, function () { finishAudioWait(); });
+      } else if (!discard) { finishAudioWait(); }
+    } catch (e) { if (!discard) { voice.recError = 'stop_failed'; finishAudioWait(); } }
+  }
+
+  /* --------------------------------------------------- 웹: 마이크 + 녹음 시작 */
+  function startWebCapture(doStt) {
+    var gen = voice.gen;
+    var started = false;
+    function go() {
+      if (started) return; started = true;
+      if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') return;
+      if (!doStt && !voice.mr) {
+        voice.phase = 'ready';
+        setVFallback('이 기기에서는 녹음도 실시간 변환도 쓸 수 없어요. 글로 적어 주세요.', true);
+        updateVoiceUI();
         return;
       }
+      voice.phase = 'listening';
       voice.t0 = Date.now();
-      voice.phase = 'recording';
-      voice.timer = setInterval(function () {
-        if (voice.phase === 'recording') $('#vRecLabel').textContent = '녹음 중 ' + fmtDur(Date.now() - voice.t0);
-      }, 250);
-      voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
-      if (state.elderStep === 'voice') updateVoiceUI();
-    }).catch(function (err) {
-      voice.phase = 'ready';
-      var name = err && err.name;
-      var msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError')
-        ? '마이크 권한이 없어요. 글로 적거나 빠른 예시를 눌러 주세요.'
-        : (name === 'NotFoundError' || name === 'DevicesNotFoundError')
-          ? '마이크를 찾지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.'
-          : '마이크를 시작하지 못했어요. 글로 적거나 빠른 예시를 눌러 주세요.';
-      setVFallback(msg, true);
-      if (state.elderStep === 'voice') updateVoiceUI();
-    });
+      startTimer();
+      if (doStt) startSTT();
+      updateVoiceUI();
+    }
+    if (webRecordSupported()) {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') {
+          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+          return;
+        }
+        voice.stream = stream;
+        if (!startRecorder(stream)) { releaseStream(); voice.recError = 'start_failed'; }
+        go();
+      }).catch(function (err) {
+        if (gen !== voice.gen || state.elderStep !== 'voice' || voice.phase !== 'starting') return;
+        voice.recTried = true;
+        var name = err && err.name;
+        voice.recError = (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError')
+          ? 'permission_denied' : (name === 'NotFoundError' || name === 'DevicesNotFoundError' ? 'not_found' : 'mic_unavailable');
+        go();
+      });
+    } else {
+      voice.recTried = true;
+      voice.recError = 'unsupported';
+      go();
+    }
   }
 
   function startVoice() {
-    if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
-    // 자동 듣기 예약이 걸려 있으면 취소하고, 안내 TTS가 아직 말하는 중이면 멈춰서 마이크가 TTS 소리를 받아 적지 않게 함
+    if (voice.phase === 'starting' || voice.phase === 'listening') return;
     cancelAutoListen();
     stopSpeakingAll();
+    resetAudioResult();
+    voice.sttRetry = 0;
+    voice.retryNoRec = false;
+    voice.heardAny = false;
+    voice.nativeRecTried = false;
     voice.phase = 'starting';
     clearVFallback();
+    var canStt = sttSupported();
+    voice.sttUnsupported = !canStt;
+    voice.t0 = Date.now();
+    clearTimeout(voice.maxTimer);
+    voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
     updateVoiceUI();
-    if (voice.mode === 'rec') { startRecOnly(); return; }
-    if (!sttSupported()) {
-      voice.phase = 'ready';
-      voice.sttUnsupported = true;
-      updateVoiceUI();
-      showSttUnavailable();
+    var nativeStt = getNativeStt();
+    if (nativeStt && canStt) {
+      voice.phase = 'listening';
+      voice.t0 = Date.now();
+      startTimer();
+      startNativeSTT(nativeStt);
       updateVoiceUI();
       return;
     }
-    voice.sttUnsupported = false;
-    voice.t0 = Date.now();
-    voice.phase = 'listening';
-    voice.maxTimer = setTimeout(function () { stopVoice(); }, 30000);
-    updateVoiceUI();
-    startSTT();
+    startWebCapture(canStt);
   }
 
   function stopVoice() {
     stopRecognition();
     stopNativeStt(false);
     clearTimeout(voice.maxTimer); voice.maxTimer = null;
-    if (voice.mr && voice.mr.state !== 'inactive') {
-      try { voice.mr.stop(); } catch (e) {}
-      return;
-    }
     clearInterval(voice.timer); voice.timer = null;
-    releaseStream();
-    if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') {
-      voice.phase = 'ready';
-      if (state.elderStep === 'voice') updateVoiceUI();
-    }
+    stopWebRecorder();
+    if (voice.nativeRecActive) stopNativeRecorder(false);
+    clearTimeout(voice.recStartTimer); voice.recStartTimer = null;
+    if (voice.phase === 'listening' || voice.phase === 'starting') voice.phase = 'ready';
+    if (state.elderStep === 'voice') updateVoiceUI();
   }
 
   function resetVoiceState() {
     cancelAutoListen();
     voice.gen += 1;
-    stopVoice();
-    clearInterval(voice.timer); clearTimeout(voice.maxTimer);
-    voice.timer = null; voice.maxTimer = null;
+    stopRecognition();
+    stopNativeStt(true);
+    stopNativeRecorder(true);
+    stopWebRecorder();
+    clearInterval(voice.timer); clearTimeout(voice.maxTimer); clearTimeout(voice.recStartTimer);
+    voice.timer = null; voice.maxTimer = null; voice.recStartTimer = null;
     releaseStream();
-    voice.phase = 'idle'; voice.mr = null; voice.rec = null;
-    voice.chunks = []; voice.blob = null; voice.audioUrl = null; voice.durMs = 0; voice.t0 = 0;
-    voice.mode = 'stt'; voice.sttUnsupported = false;
-    pending = { text: '', audio: null, durMs: 0 };
+    voice.phase = 'idle'; voice.mr = null; voice.rec = null; voice.nativeRecActive = false;
+    voice.sttUnsupported = false; voice.heardAny = false; voice.sttRetry = 0; voice.retryNoRec = false;
+    voice.audioReady = null; voice.resolveAudioReady = null; voice.audioPending = false;
+    clearTimeout(voice.audioWaitTimer); voice.audioWaitTimer = null;
+    resetAudioResult();
+    pending = { text: '', audio: null, durMs: 0, withAudio: false, audioNotice: '' };
     clearVFallback();
-    updateRecModeUI();
     var t = $('#vText'); if (t) t.value = '';
     var row = $('#vRecRow'); if (row) { row.hidden = true; row.classList.remove('recording'); }
-    var a = $('#vRecAudio');
-    if (a) { a.hidden = true; a.removeAttribute('src'); try { a.load(); } catch (e) {} }
     updateVoiceUI();
   }
 
-  /* 1단계 · 말하기 자동 듣기: TTS 안내 완료(onend / FamilyTts resolve) → 300ms 뒤 STT 시작
+  /* 1단계 · 말하기 자동 듣기: TTS 안내 완료(onend / FamilyTts resolve) → 300ms 뒤 시작
      · TTS onend 가 오지 않거나 음소거·오류 환경이면 3.5초 안전 타임아웃으로 시작
      · 화면을 나가거나 사용자가 직접 누르면 cancelAutoListen() 으로 예약 취소 */
   function cancelAutoListen() {
@@ -1532,8 +1693,8 @@
   function beginGreetingAndAutoListen() {
     var greeting = '보내실 말씀을 편하게 해 주세요';
     cancelAutoListen();
-    // STT 미지원 환경(일부 인앱 브라우저)은 자동 시작을 건너뛰고 기존 안내 + [녹음으로 보내기]/[직접 입력] 유지
-    if (!sttSupported() || voice.mode !== 'stt') {
+    // STT 미지원 환경(일부 인앱 브라우저)은 자동 시작을 건너뛰고 기존 안내 유지
+    if (!sttSupported()) {
       speakText(greeting, {});
       return;
     }
@@ -1552,8 +1713,8 @@
         autoListen.timer = null;
         if (token !== autoListen.token) return;
         if (state.elderStep !== 'voice') return;
-        if (voice.mode !== 'stt' || !sttSupported()) { autoListen.waiting = false; updateVoiceUI(); return; }
-        if (voice.phase === 'starting' || voice.phase === 'listening' || voice.phase === 'recording') return;
+        if (!sttSupported()) { autoListen.waiting = false; updateVoiceUI(); return; }
+        if (voice.phase === 'starting' || voice.phase === 'listening') return;
         autoListen.waiting = false;
         startVoice();
       }, AUTO_LISTEN_DELAY_MS);
@@ -1571,6 +1732,97 @@
     goStep('voice');
     refreshVoicePanel();
     beginGreetingAndAutoListen();
+  }
+
+  function refreshVoicePanel() {
+    var su = !sttSupported();
+    voice.sttUnsupported = su;
+    if (su) showSttUnavailable(); else clearVFallback();
+    updateVoiceUI();
+  }
+
+  /* ------------------------------------------------------- 보내는 방법 선택 */
+  function modeAudioState() {
+    if (voice.audioUrl) return voice.audioUrl.length <= CLOUD_AUDIO_MAX_CHARS ? 'ready' : 'too_big';
+    if (voice.audioPending || voice.blob || voice.nativeRecActive ||
+        (voice.mr && voice.mr.state && voice.mr.state !== 'inactive')) return 'pending';
+    return 'none';
+  }
+
+  function renderMode() {
+    if (state.elderStep !== 'mode') return;
+    var text = (pending.text || '').trim();
+    var st = modeAudioState();
+    var pv = $('#modePreviewText');
+    if (pv) pv.textContent = text || '녹음한 목소리만 보내요';
+    var aut = $('#modePreviewAudioText');
+    if (aut) {
+      if (st === 'ready') aut.textContent = '녹음 ' + fmtDur(voice.durMs || pending.durMs) + ' · 내 목소리도 함께 보낼 수 있어요';
+      else if (st === 'pending') aut.textContent = '녹음한 목소리를 준비하고 있어요…';
+      else if (st === 'too_big') aut.textContent = '녹음이 너무 커서 글자만 보낼 수 있어요';
+      else aut.textContent = '녹음된 목소리가 없어요 · 글자만 보낼 수 있어요';
+    }
+    var au = $('#modePreviewAudio');
+    if (au) au.classList.toggle('ok', st === 'ready');
+    var sub = $('#modeWithAudioSub');
+    if (sub) sub.textContent = st === 'ready'
+      ? '글자와 녹음한 목소리를 함께 보내요'
+      : (st === 'pending' ? '녹음한 목소리를 준비하고 있어요…' : (st === 'too_big' ? '녹음이 너무 커서 글자만 보내요' : '녹음이 없어 글자만 보내요'));
+    var wb = $('#modeWithAudioBtn');
+    if (wb) { wb.disabled = !(text || st === 'ready' || st === 'pending'); wb.classList.toggle('no-audio', !(st === 'ready' || st === 'pending')); }
+    var tb = $('#modeTextOnlyBtn');
+    if (tb) tb.disabled = !text;
+  }
+
+  function openModeStep() {
+    var t = ($('#vText').value || '').trim();
+    if (!t && !voice.audioUrl && !voice.blob && voice.phase !== 'listening') return;
+    pending.text = t;
+    pending.withAudio = false;
+    pending.audioNotice = '';
+    state.selected = [];
+    cancelAutoListen();
+    stopSpeakingAll();
+    stopVoice();
+    goStep('mode');
+    renderMode();
+    whenAudioReady(function () {
+      if (state.elderStep === 'mode') renderMode();
+    });
+  }
+
+  function chooseSendMode(withAudio) {
+    if (withAudio && modeAudioState() === 'pending') {
+      $$('.mode-choice').forEach(function (b) { b.disabled = true; });
+      whenAudioReady(function () {
+        if (state.elderStep !== 'mode') return;
+        renderMode();
+        chooseSendMode(true);
+      });
+      return;
+    }
+    var t = ($('#vText').value || '').trim() || pending.text || '';
+    pending.text = t;
+    pending.withAudio = !!withAudio;
+    pending.audioNotice = '';
+    if (withAudio) {
+      if (pending.audio && pending.audio.length > CLOUD_AUDIO_MAX_CHARS) {
+        pending.audio = null; pending.durMs = 0; pending.withAudio = false;
+        pending.audioNotice = '녹음이 너무 커서 글자만 보내 드려요';
+      } else if (!pending.audio) {
+        pending.withAudio = false;
+        var st = modeAudioState();
+        pending.audioNotice = st === 'too_big' ? '녹음이 너무 커서 글자만 보내 드려요' : '녹음된 목소리가 없어 글자만 보내 드려요';
+        if (st === 'too_big') { pending.audio = null; pending.durMs = 0; }
+      }
+      if (!t && !pending.audio) { toast('보낼 내용이 없어요'); return; }
+      if (pending.audioNotice) toast(pending.audioNotice);
+    } else {
+      if (!t) { toast('보낼 글이 없어요'); return; }
+    }
+    goStep('select');
+    renderSelect();
+    announce('누구에게 보내시겠어요?');
   }
 
   /* ------------------------------------------------------------------ 탭·뷰 */
@@ -1847,15 +2099,12 @@
       updateVoiceUI();
     });
     $('#vMicBtn').addEventListener('click', function () {
-      if (voice.phase === 'listening' || voice.phase === 'recording' || voice.phase === 'starting') stopVoice();
+      if (voice.phase === 'listening' || voice.phase === 'starting') stopVoice();
       else startVoice();
     });
-    $('#vRecModeBtn').addEventListener('click', function () {
-      if (voice.mode === 'rec') setVoiceMode('stt');
-      else setVoiceMode('rec');
-    });
     $('#vFallbackRecBtn').addEventListener('click', function () {
-      setVoiceMode('rec', { start: true });
+      // STT 미지원 환경: 녹음만으로 목소리를 담아 전송 (녹음 버튼은 이 안내를 눌렀을 때만 동작)
+      startVoice();
     });
     $('#vFallbackTypeBtn').addEventListener('click', function () {
       clearVFallback();
@@ -1874,8 +2123,8 @@
     $('#vText').addEventListener('input', function () {
       updateSendBtn();
       var v = $('#vText').value.trim();
-      if (voice.phase !== 'listening' && voice.phase !== 'recording') {
-        $('#vLiveText').textContent = v ? ('“' + v + '”') : (autoListen.waiting ? '잠시만요, 안내가 끝나면 바로 들을게요' : '눌러서 말하기를 누르고 말씀하세요');
+      if (voice.phase !== 'listening') {
+        $('#vLiveText').textContent = v ? ('“' + v + '”') : (autoListen.waiting ? '잠시만요, 안내가 끝나면 바로 들을게요' : (voice.phase === 'ready' ? '말씀을 글로 적거나 빠른 예시를 눌러 주세요.' : '눌러서 말하기를 누르고 말씀하세요'));
       }
     });
     $('#vExamples').addEventListener('click', function (e) {
@@ -1886,25 +2135,29 @@
       $('#vLiveText').textContent = '“' + t + '”';
       updateSendBtn();
     });
-    $('#vSendBtn').addEventListener('click', function () {
-      var t = ($('#vText').value || '').trim();
-      if (!t) return;
-      pending.text = t;
+    $('#vSendBtn').addEventListener('click', openModeStep);
+
+    // 보내는 방법 선택: 내 목소리 같이 보내기 / 글로만 보내기
+    $('#modeWithAudioBtn').addEventListener('click', function () { chooseSendMode(true); });
+    $('#modeTextOnlyBtn').addEventListener('click', function () { chooseSendMode(false); });
+    $('#modeBack').addEventListener('click', function () {
+      pending.text = ($('#vText').value || pending.text || '').trim();
+      goStep('voice');
+      $('#vText').value = pending.text;
+      updateVoiceUI();
+    });
+    $('#modeCancelBtn').addEventListener('click', function () {
       cancelAutoListen();
       stopSpeakingAll();
       stopVoice();
-      state.selected = [];
-      goStep('select');
-      renderSelect();
-      announce('누구에게 보내시겠어요?');
+      goStep('home');
     });
 
     // 3단계 가족 선택
     $('#selectBack').addEventListener('click', function () {
       pending.text = ($('#vText').value || pending.text || '').trim();
-      goStep('voice');
-      $('#vText').value = pending.text;
-      updateVoiceUI();
+      goStep('mode');
+      renderMode();
     });
     $('#selEditMsg').addEventListener('click', function () {
       goStep('voice');
@@ -1972,9 +2225,52 @@
       if (b) sendReply(b.dataset.reply);
     });
 
-    // 타임라인 — 녹음 재생 버튼 / 오디오 동기화
+    // 타임라인 — 커스텀 오디오 플레이어(재생/일시정지 버튼 · 진행 바 · 시간) / 오디오 동기화
     var timeline = $('#timeline');
+    function audioParts(audio) {
+      var msgEl = audio.closest('.msg');
+      if (!msgEl) return {};
+      return {
+        icon: msgEl.querySelector('.mb-play use'),
+        btn: msgEl.querySelector('.mb-play'),
+        cur: msgEl.querySelector('.mb-cur'),
+        dur: msgEl.querySelector('.mb-dur'),
+        fill: msgEl.querySelector('.mb-audio-fill'),
+        bar: msgEl.querySelector('.mb-audio-bar')
+      };
+    }
+    function paintAudioProgress(audio) {
+      var p = audioParts(audio);
+      var d = audio.duration;
+      if (isFinite(d) && d > 0) {
+        if (p.dur) p.dur.textContent = fmtDur(d * 1000);
+        if (p.cur) p.cur.textContent = fmtDur(Math.min(audio.currentTime, d) * 1000);
+        var pct = Math.max(0, Math.min(100, (audio.currentTime / d) * 100));
+        if (p.fill) p.fill.style.width = pct.toFixed(1) + '%';
+        if (p.bar) p.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+      } else if (p.cur) {
+        p.cur.textContent = fmtDur((audio.currentTime || 0) * 1000);
+      }
+    }
+    function resetAudioProgress(audio) {
+      var p = audioParts(audio);
+      if (p.cur) p.cur.textContent = '00:00';
+      if (p.fill) p.fill.style.width = '0%';
+      if (p.bar) p.bar.setAttribute('aria-valuenow', '0');
+      if (p.icon) p.icon.setAttribute('href', '#i-play');
+    }
     timeline.addEventListener('click', function (e) {
+      var bar = e.target.closest('.mb-audio-bar');
+      if (bar) {
+        var mEl = bar.closest('.msg');
+        var a = mEl ? mEl.querySelector('audio') : null;
+        if (!a) return;
+        var r = bar.getBoundingClientRect();
+        var ratio = r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+        var total = isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+        if (total > 0) { try { a.currentTime = ratio * total; paintAudioProgress(a); } catch (err) {} }
+        return;
+      }
       var b = e.target.closest('.mb-play');
       if (!b) return;
       var msgEl = b.closest('.msg');
@@ -1991,23 +2287,37 @@
       var audio = e.target;
       if (!audio || audio.tagName !== 'AUDIO') return;
       $$('#timeline audio').forEach(function (a) { if (a !== audio) { try { a.pause(); } catch (err) {} } });
-      var msgEl = audio.closest('.msg');
-      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
-      if (btn) btn.setAttribute('href', '#i-pause');
+      var p = audioParts(audio);
+      if (p.icon) p.icon.setAttribute('href', '#i-pause');
+      if (p.btn) p.btn.setAttribute('aria-label', '녹음 일시정지');
     }, true);
     timeline.addEventListener('pause', function (e) {
       var audio = e.target;
       if (!audio || audio.tagName !== 'AUDIO') return;
-      var msgEl = audio.closest('.msg');
-      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
-      if (btn) btn.setAttribute('href', '#i-play');
+      var p = audioParts(audio);
+      if (p.icon) p.icon.setAttribute('href', '#i-play');
+      if (p.btn) p.btn.setAttribute('aria-label', '녹음 재생');
     }, true);
     timeline.addEventListener('ended', function (e) {
       var audio = e.target;
       if (!audio || audio.tagName !== 'AUDIO') return;
-      var msgEl = audio.closest('.msg');
-      var btn = msgEl ? msgEl.querySelector('.mb-play use') : null;
-      if (btn) btn.setAttribute('href', '#i-play');
+      resetAudioProgress(audio);
+    }, true);
+    timeline.addEventListener('timeupdate', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      paintAudioProgress(audio);
+    }, true);
+    timeline.addEventListener('loadedmetadata', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      paintAudioProgress(audio);
+    }, true);
+    timeline.addEventListener('durationchange', function (e) {
+      var audio = e.target;
+      if (!audio || audio.tagName !== 'AUDIO') return;
+      var p = audioParts(audio);
+      if (p.dur && isFinite(audio.duration) && audio.duration > 0) p.dur.textContent = fmtDur(audio.duration * 1000);
     }, true);
 
     // 약·일정 목록 — 토글·삭제
@@ -2188,7 +2498,6 @@
     setView(defaultView());
     switchTab('chat');
     renderAll();
-    updateRecModeUI();
     updateVoiceUI();
     updateNotifyBtn();
     cloudInit();
