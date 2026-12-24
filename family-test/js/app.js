@@ -1272,12 +1272,10 @@
     }
     card.classList.remove('reading');
     text.scrollTop = 0;
+    /* 가족 사진은 어르신 홈의 전용 '가족이 보낸 사진' 카드(eFamilyPhotoCard)에만 크게 보여 줘 중복을 피함 */
     var pw = $('#' + (which === 'sent' ? 'eReplyPhotoSentWrap' : 'eReplyPhotoWrap'));
     var pi = $('#' + (which === 'sent' ? 'eReplyPhotoSent' : 'eReplyPhoto'));
-    if (pw && pi) {
-      if (msg && msg.photo) { pw.hidden = false; pi.src = msg.photo; }
-      else { pw.hidden = true; pi.removeAttribute('src'); }
-    }
+    if (pw && pi) { pw.hidden = true; pi.removeAttribute('src'); }
   }
 
   function avClass(rel) { return String(rel || '').length >= 3 ? ' long' : ''; }
