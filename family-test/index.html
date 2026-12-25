@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.12 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.13 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.12 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.13 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -51,7 +51,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.12</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.13</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -84,8 +84,12 @@
           <section class="e-step on" id="eStepMain" data-estep="main">
             <div class="e-latest" id="eLatest" hidden>
               <div class="e-latest-head">
-                <span class="e-av" id="eLatestAv">가족</span>
-                <span class="e-latest-from" id="eLatestFrom">가족의 안부</span>
+                <div class="e-latest-who">
+                  <span class="e-av" id="eLatestAv">가족</span>
+                  <span class="e-latest-from" id="eLatestFrom">가족의 안부</span>
+                </div>
+                <!-- v5.5.13: 보낸 사람/본문과 우측 시각 사이 — 마지막 수신 메시지 라벨 + 큰 상대 시간 -->
+                <span class="e-last-rel" id="eLatestRel"><small>마지막 수신 메시지</small><strong id="eLatestRelTime" data-rel-at="0">방금 전</strong></span>
                 <em id="eLatestTime"></em>
               </div>
               <p class="e-latest-text" id="eLatestText"></p>
@@ -182,26 +186,29 @@
 
           <!-- 말하기(텍스트 받아쓰기) -->
           <section class="e-step" id="eStepTalk" data-estep="talk">
-            <button type="button" class="e-back" id="talkBack"><svg class="ic"><use href="#i-arrow-left"/></svg>처음으로</button>
+            <!-- v5.5.13: 좌상단 < 처음으로 버튼 삭제 -->
             <h2 class="e-h2" id="eTalkTitle">가족에게 말로 전하기</h2>
             <div class="e-listen" id="eListenState" aria-live="polite">
               <i class="e-listen-dot" id="eListenDot"></i><span id="eListenText">[말하기]를 누르면 다시 들을 수 있어요</span>
             </div>
             <textarea class="e-talk-text" id="eTalkText" rows="3" maxlength="200" placeholder="여기에 말씀하신 내용이 글로 보여요. 직접 고쳐도 돼요." aria-label="보낼 말 글자"></textarea>
-            <!-- v5.5.10: 말로 전하기 2행 2열 — 상단 [말하기] | [이어서 말하기] · 하단 [다시하기] | [뒤로가기] -->
+            <!-- v5.5.13: 말로 전하기 2행 2열 — 상단 [말하기] | [이어서 말하기] · 하단 [다시하기] | [메시지 확인하기(종+배지)] · < 뒤로가기 는 하단 바 -->
             <div class="e-talk-btns" id="eTalkBtns">
               <button type="button" class="e-btn-listen" id="eTalkListenBtn"><svg class="ic"><use href="#i-mic"/></svg><span id="eTalkListenLabel">말하기</span></button>
               <button type="button" class="e-btn-append" id="eTalkAppendBtn"><svg class="ic"><use href="#i-wave"/></svg><span>이어서 말하기</span></button>
               <button type="button" class="e-btn-again" id="eTalkAgainBtn"><svg class="ic"><use href="#i-reset"/></svg><span>다시하기</span></button>
-              <button type="button" class="e-btn-back" id="eTalkBackBtn"><svg class="ic"><use href="#i-arrow-left"/></svg><span>뒤로가기</span></button>
+              <button type="button" class="e-btn-msg" id="eTalkMsgBtn"><span class="e-msg-bell"><svg class="ic"><use href="#i-bell"/></svg><i class="e-msg-badge" id="eTalkMsgBadge" hidden>0</i></span><span>메시지 확인하기</span></button>
             </div>
             <p class="e-stt-note" id="eSttNote" hidden></p>
-            <!-- v5.5.11: 보낼 사람 고르기 우측 하단 — 둥근 크림·브라운 테두리 홈 아이콘 (누르면 시니어테이블 메인 UI 홈으로) -->
+            <!-- v5.5.13: 하단 바 — < 뒤로가기(아래쪽) · [보낼 사람 고르기] · 홈 아이콘 -->
             <div class="e-talk-bottom">
-              <button type="button" class="e-primary" id="eTalkNextBtn" disabled><span>보낼 사람 고르기</span><svg class="ic"><use href="#i-chev"/></svg></button>
-              <button type="button" class="e-home-fab" id="eTalkHomeFab" aria-label="홈으로" title="홈으로">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3 10.4v9.4c0 .6.4 1 1 1h5.4v-6h5.2v6H20c.6 0 1-.4 1-1v-9.4L12 3.2Z" fill="currentColor"/></svg>
-              </button>
+              <button type="button" class="e-talk-back-low" id="eTalkBackBtn"><svg class="ic"><use href="#i-arrow-left"/></svg><span>뒤로가기</span></button>
+              <div class="e-talk-bottom-row">
+                <button type="button" class="e-primary" id="eTalkNextBtn" disabled><span>보낼 사람 고르기</span><svg class="ic"><use href="#i-chev"/></svg></button>
+                <button type="button" class="e-home-fab" id="eTalkHomeFab" aria-label="홈으로" title="홈으로">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3 10.4v9.4c0 .6.4 1 1 1h5.4v-6h5.2v6H20c.6 0 1-.4 1-1v-9.4L12 3.2Z" fill="currentColor"/></svg>
+                </button>
+              </div>
             </div>
           </section>
 

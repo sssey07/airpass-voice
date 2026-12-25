@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.12 — 리포트 시각 말줄임(...) 제거(오전 11:46·오후 12:59) · 오늘/지난 리포트 '자세히 보기 →' 상세 시트 · 긴급연락 확인(ack) 후 응급 해제
+   시니어테이블 가족앱 v5.5.13 — 말로 전하기(<처음으로 삭제·뒤로가기 하단·메시지 확인하기 종+배지) · 최신 메시지/받은 안부 최상단 '마지막 수신 메시지'+상대시간 · v5.5.12 기능 유지
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
    사용자 이름 전체 실시간 동기화 · 말로 전하기 2×2([말하기]/[이어서 말하기]/[다시하기]/[뒤로가기]) ·
@@ -1145,10 +1145,11 @@
     ESTEPS.forEach(function (s) { var el = $('#' + map[s]); if (el) el.classList.toggle('on', s === step); });
     if (step === 'home') renderMainHome();
     if (step === 'choice') renderChoice();
-    if (step === 'talk') { hideSttNote(); updateTalkButtons(); setTimeout(function () { var ta = $('#eTalkText'); if (ta && state.pendingText) ta.value = state.pendingText; }, 0); }
+    if (step === 'talk') { hideSttNote(); updateTalkButtons(); updateTalkMsgBtn(); refreshRelTimes(); setTimeout(function () { var ta = $('#eTalkText'); if (ta && state.pendingText) ta.value = state.pendingText; }, 0); }
     if (step === 'select') renderSelect();
     if (step === 'inbox') { renderInbox(); }
     else { clearTimeout(inboxReadTimer); inboxReadTimer = null; }
+    if (step === 'main') { renderElderMain(); updateTalkMsgBtn(); }
     /* v5.5.11: 받은 안부 목록일 때만 플로팅 < 뒤로가기 표시 (스크롤과 무관하게 항상 보임) */
     var ifb = $('#inboxFloatBack'); if (ifb) ifb.hidden = (step !== 'inbox');
     var scr = $('#elderScreen'); if (scr) scr.dataset.step = step;
@@ -1227,10 +1228,45 @@
       $('#eLatestAv').textContent = (m.senderRole || '가족').slice(0, 1);
       $('#eLatestFrom').textContent = appendNim(msgSenderLabel(m)) + '의 안부';
       $('#eLatestTime').textContent = fmtClock(m.at);
+      /* v5.5.13: "마지막 수신 메시지" 라벨 옆 큰 상대 시간 (방금 전 / 00분 전 / 0시간 00분 전) */
+      var rt = $('#eLatestRelTime');
+      if (rt) { rt.setAttribute('data-rel-at', String(Number(m.at) || 0)); rt.textContent = relTimeText(m.at); }
       $('#eLatestText').textContent = m.text;
     } else {
       latest.hidden = true; empty.hidden = false;
     }
+  }
+  /* v5.5.13: 마지막 수신 메시지 상대 시간 — 5분 미만 '방금 전' · 5분 이상~1시간 미만 '00분 전' · 1시간 이상 '0시간 00분 전' */
+  function relTimeText(at, now) {
+    var t = Number(at) || 0;
+    if (!t) return '';
+    var diff = Math.max(0, (now || Date.now()) - t);
+    var min = Math.floor(diff / 60000);
+    if (min < 5) return '방금 전';
+    if (min < 60) return min + '분 전';
+    var h = Math.floor(min / 60), mm = min % 60;
+    return h + '시간 ' + mm + '분 전';
+  }
+  function refreshRelTimes() {
+    if (typeof document === 'undefined') return;
+    var now = Date.now();
+    var els = document.querySelectorAll('[data-rel-at]');
+    Array.prototype.forEach.call(els, function (el) {
+      var at = Number(el.getAttribute('data-rel-at')) || 0;
+      if (at > 0) el.textContent = relTimeText(at, now);
+    });
+  }
+  window.__sfRelTime = relTimeText;
+  window.__sfRefreshRelTimes = refreshRelTimes;
+  /* v5.5.13: 말로 전하기 화면 [메시지 확인하기] 종 배지 — 안 읽은 가족 메시지 수 (0이면 숨김) */
+  function elderUnreadCount() {
+    return (data && data.messages ? data.messages : []).filter(function (m) { return m && m.from === 'family' && !elderReadBy(m); }).length;
+  }
+  function updateTalkMsgBtn() {
+    var n = elderUnreadCount();
+    var b = $('#eTalkMsgBadge');
+    if (b) { b.hidden = n <= 0; b.textContent = n > 99 ? '99+' : String(n); }
+    window.__talkUnread = n;
   }
   /* v5.5.11: 받은 안부 카드의 읽음 상태 — readBy 에 'elder' 가 있으면 (확인함), 없으면 (미확인) */
   function elderReadBy(m) { return (m && Array.isArray(m.readBy) ? m.readBy : []).indexOf('elder') >= 0; }
@@ -1251,9 +1287,12 @@
     var box = $('#eInboxList');
     if (!box) return;
     if (!list.length) { box.innerHTML = '<p class="e-empty">아직 받은 안부가 없어요.</p>'; return; }
-    box.innerHTML = list.map(function (m) {
+    box.innerHTML = list.map(function (m, idx) {
       var read = elderReadBy(m);
-      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + '" data-read="' + (read ? '1' : '0') + '"><div class="e-inbox-head"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b><em>' + esc(fmtClock(m.at)) + '</em></div>'
+      /* v5.5.13: 목록 최상단(가장 최신) 메시지 옆에도 '마지막 수신 메시지' 라벨 + 큰 상대 시간 */
+      var isLatest = (idx === 0);
+      var relHtml = isLatest ? ('<span class="e-inbox-rel"><small>마지막 수신 메시지</small><strong data-rel-at="' + (Number(m.at) || 0) + '">' + esc(relTimeText(m.at)) + '</strong></span>') : '';
+      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + '" data-read="' + (read ? '1' : '0') + '"><div class="e-inbox-head' + (isLatest ? ' has-rel' : '') + '"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b>' + relHtml + '<em>' + esc(fmtClock(m.at)) + '</em></div>'
         + '<p class="e-inbox-text">' + esc(m.text) + '</p>'
         + '<div class="e-inbox-foot">'
         + '<button type="button" class="e-read-btn" data-listen="' + esc(m.id) + '"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button>'
@@ -1342,7 +1381,7 @@
       m.readBy = rb.concat(['elder']); changed = true;
       cloudAddRead(m.id, 'elder');
     });
-    if (changed) persist();
+    if (changed) { persist(); updateTalkMsgBtn(); }
     return changed;
   }
   function showReplyPopup(m) {
@@ -1576,14 +1615,10 @@
     hideSttNote();
     setTimeout(function () { startListening({ append: true, anchor: base }); }, 90);
   }
-  /** v5.5.10: [뒤로가기] — 앞전 페이지(어르신 메인 또는 2:1 선택 화면 · 내장 모듈은 메인 UI)로 복귀 */
+  /** v5.5.13: [뒤로가기] — 메인 UI 로 이동 (내장 모듈 embed 는 실제 메인 UI ../index.html · 단독 웹은 홈 화면으로 안전 복귀) */
   function talkBack() {
     stopListening(true);
-    var from = state.talkFrom || 'main';
-    if (from === 'embedEntry') { try { location.href = '../index.html'; } catch (e) { } return; }
-    if (from === 'choice') { setElderStep('choice'); return; }
-    if (from === 'inbox') { setElderStep('inbox'); return; }
-    setElderStep('main');
+    goElderHome();
   }
   function startNativeStt(n) {
     var gen = ++stt.gen;
@@ -2344,6 +2379,8 @@
     renderElderMain();
     renderElderEmg();
     renderGuardianNames();
+    updateTalkMsgBtn();
+    refreshRelTimes();
     /* v5.5.10: 받은 안부 확인(inbox) 화면은 메시지 스냅샷이 도착하면 다시 그린다(그때 읽음 readBy 'elder' 도 기록) */
     if (state.estep === 'inbox') renderInbox();
     if (state.estep === 'home' || state.estep === 'choice') { var sc = $('#stClock'); if (sc) sc.textContent = fmtClock(Date.now()); }
@@ -2377,6 +2414,8 @@
     var sc = $('#stClock'); if (sc) sc.textContent = fmtClock(now.getTime());
     renderHome();
     renderElderMain();
+    updateTalkMsgBtn();
+    refreshRelTimes();
     checkDailyReport();
   }
 
@@ -2601,6 +2640,8 @@
     on('#eTalkAppendBtn', 'click', appendListening);
     on('#eTalkAgainBtn', 'click', restartListening);
     on('#eTalkBackBtn', 'click', talkBack);
+    /* v5.5.13: [메시지 확인하기] — 최신 메시지 화면(어르신 메인: 최신 안부 카드 + 말로 전하기 + 받은 안부/홈)으로 이동 */
+    on('#eTalkMsgBtn', 'click', function () { stopListening(true); setElderStep('main'); renderElderMain(); updateTalkMsgBtn(); });
     on('#mgSoundTest', 'click', function () { unlockChimeAudio(); var ok = playChime(); showPToast(ok ? "알림음('딩동댕')을 들려드려요" : '이 기기에서는 소리를 낼 수 없어요'); });
     on('#eTalkNextBtn', 'click', talkNext);
     on('#eSelAll', 'click', function () {
@@ -2698,6 +2739,8 @@
     initKeepAlive();
     tick();
     setInterval(tick, 15000);
+    /* v5.5.13: 열려 있는 동안 30초 간격으로 '마지막 수신 메시지' 상대 시간 자동 갱신 */
+    setInterval(function () { refreshRelTimes(); }, 30000);
     registerSW();
   }
 
