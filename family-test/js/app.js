@@ -1,5 +1,6 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.10 — 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
+   시니어테이블 가족앱 v5.5.11 — 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
+   [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
    사용자 이름 전체 실시간 동기화 · 말로 전하기 2×2([말하기]/[이어서 말하기]/[다시하기]/[뒤로가기]) ·
    v5.5.9 무료 백그라운드 상시 수신(Android 포그라운드 서비스 · Firestore REST 폴링) ·
    v5.5.8 알림·긴급 아코디언 · 대표 보호자(기기관리자) ·
@@ -148,6 +149,13 @@
     return null;
   }
   function memberLabel(f) { if (!f) return '보호자'; return (f.rel || '보호자') + (f.name ? ' ' + f.name : ''); }
+  /* v5.5.11: 표시 이름 끝에 '님'이 이미 붙어 있으면 중복 호칭("김선생님님") 방지 */
+  function appendNim(name) {
+    var s = String(name == null ? '' : name).trim();
+    if (!s) return '';
+    return /님$/.test(s) ? s : (s + '님');
+  }
+  window.__sfAppendNim = appendNim;
   function getFamily(id) { for (var i = 0; i < (data.families || []).length; i++) if (data.families[i].id === id) return data.families[i]; return null; }
 
   /* ------------------------------------------- v5.5.8: 대표 보호자(기기관리자) */
@@ -859,7 +867,7 @@
   function computeSafety() {
     var role = parentRole();
     var emg = activeEmergency();
-    if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) + (emg.status === 'ack' && emg.ackBy ? ' · ' + emg.ackBy + '님 확인' : '') };
+    if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) + (emg.status === 'ack' && emg.ackBy ? ' · ' + appendNim(emg.ackBy) + ' 확인' : '') };
     var inact = inactivity();
     var sub = inact.lastAt ? ('마지막 이용 기록 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 이용 기록 · 없음';
     if (inact.low) {
@@ -1127,13 +1135,19 @@
     if (step === 'choice') renderChoice();
     if (step === 'talk') { hideSttNote(); updateTalkButtons(); setTimeout(function () { var ta = $('#eTalkText'); if (ta && state.pendingText) ta.value = state.pendingText; }, 0); }
     if (step === 'select') renderSelect();
-    if (step === 'inbox') { renderInbox(); if (elderVisible()) markFamilyReadByElder(); }
+    if (step === 'inbox') { renderInbox(); }
+    else { clearTimeout(inboxReadTimer); inboxReadTimer = null; }
+    /* v5.5.11: 받은 안부 목록일 때만 플로팅 < 뒤로가기 표시 (스크롤과 무관하게 항상 보임) */
+    var ifb = $('#inboxFloatBack'); if (ifb) ifb.hidden = (step !== 'inbox');
     var scr = $('#elderScreen'); if (scr) scr.dataset.step = step;
   }
 
   /* --------------------------------------------------- v5.5.8: 메인 UI · 2:1 선택 화면 */
   function renderMainHome() {
-    var u = $('#stUserName'); if (u) u.textContent = parentRole() || '어르신';
+    var nm = parentRole() || '어르신';
+    var u = $('#stUserName'); if (u) u.textContent = nm;
+    /* v5.5.11: 이름 끝에 '님'이 있으면 뒤의 '님' 숨김 (중복 호칭 방지) */
+    var nim = $('#stUserNim'); if (nim) nim.hidden = /님$/.test(String(nm).trim());
     var c = $('#stClock'); if (c) c.textContent = fmtClock(Date.now());
     renderGuardianNames();
   }
@@ -1199,24 +1213,43 @@
     if (m) {
       latest.hidden = false; empty.hidden = true;
       $('#eLatestAv').textContent = (m.senderRole || '가족').slice(0, 1);
-      $('#eLatestFrom').textContent = msgSenderLabel(m) + '님의 안부';
+      $('#eLatestFrom').textContent = appendNim(msgSenderLabel(m)) + '의 안부';
       $('#eLatestTime').textContent = fmtClock(m.at);
       $('#eLatestText').textContent = m.text;
     } else {
       latest.hidden = true; empty.hidden = false;
     }
   }
+  /* v5.5.11: 받은 안부 카드의 읽음 상태 — readBy 에 'elder' 가 있으면 (확인함), 없으면 (미확인) */
+  function elderReadBy(m) { return (m && Array.isArray(m.readBy) ? m.readBy : []).indexOf('elder') >= 0; }
+  var inboxReadTimer = null;
+  /* v5.5.11: 목록 진입 직후에는 (미확인) 상태를 먼저 보여 주고, 잠시 뒤 자동 읽음 처리 → (확인함)으로 전환 */
+  function scheduleInboxRead(delay) {
+    clearTimeout(inboxReadTimer);
+    inboxReadTimer = setTimeout(function () {
+      inboxReadTimer = null;
+      if (state.estep !== 'inbox' || !elderVisible()) return;
+      var changed = markFamilyReadByElder();
+      if (changed) { renderInbox(); renderHome(); }
+      window.__inboxReadDone = (window.__inboxReadDone || 0) + 1;
+    }, delay == null ? 900 : delay);
+  }
   function renderInbox() {
     var list = (data.messages || []).filter(function (m) { return m.from === 'family'; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }).slice(0, 15);
     var box = $('#eInboxList');
-    /* v5.5.10: 받은 안부 확인 화면이 메시지 스냅샷으로 갱신될 때도 읽음(readBy 'elder') 처리 — 메인 UI 배지 차감 */
-    if (elderVisible() && list.length) markFamilyReadByElder();
+    if (!box) return;
     if (!list.length) { box.innerHTML = '<p class="e-empty">아직 받은 안부가 없어요.</p>'; return; }
     box.innerHTML = list.map(function (m) {
-      return '<div class="e-inbox-item"><div class="e-inbox-head"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b><em>' + esc(fmtClock(m.at)) + '</em></div>'
+      var read = elderReadBy(m);
+      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + '" data-read="' + (read ? '1' : '0') + '"><div class="e-inbox-head"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b><em>' + esc(fmtClock(m.at)) + '</em></div>'
         + '<p class="e-inbox-text">' + esc(m.text) + '</p>'
-        + '<button type="button" class="e-read-btn" data-listen="' + esc(m.id) + '"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button></div>';
+        + '<div class="e-inbox-foot">'
+        + '<button type="button" class="e-read-btn" data-listen="' + esc(m.id) + '"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button>'
+        + '<span class="e-inbox-state ' + (read ? 'is-read' : 'is-unread') + '">' + (read ? '(확인함)' : '(미확인)') + '</span>'
+        + '</div></div>';
     }).join('');
+    var hasUnread = list.some(function (m) { return !elderReadBy(m); });
+    if (hasUnread && state.estep === 'inbox' && elderVisible()) scheduleInboxRead(900);
   }
   function renderSelect() {
     $('#selPreview').textContent = state.pendingText || '';
@@ -1241,7 +1274,7 @@
     if (emg && emg.status === 'cancelled') { state.elderEmgId = null; box.hidden = true; return; }
     box.hidden = false;
     var ack = $('#elderEmgAck');
-    if (emg && emg.status === 'ack' && emg.ackBy) { ack.textContent = emg.ackBy + '님이 확인했어요'; ack.hidden = false; }
+    if (emg && emg.status === 'ack' && emg.ackBy) { ack.textContent = appendNim(emg.ackBy) + '이 확인했어요'; ack.hidden = false; }
     else { ack.hidden = true; }
   }
 
@@ -1298,11 +1331,12 @@
       cloudAddRead(m.id, 'elder');
     });
     if (changed) persist();
+    return changed;
   }
   function showReplyPopup(m) {
     state.popupMsgId = m.id;
     var name = m.senderName || m.senderRole || '가족';
-    $('#elderPopupTitle').textContent = name + '님으로부터 안부연락이 왔습니다';
+    $('#elderPopupTitle').textContent = appendNim(name) + '으로부터 안부연락이 왔습니다';
     $('#elderPopupText').textContent = m.text;
     $('#elderReplyPopup').hidden = false;
     if (state.listening) stopListening(true);
@@ -1536,6 +1570,7 @@
     var from = state.talkFrom || 'main';
     if (from === 'embedEntry') { try { location.href = '../index.html'; } catch (e) { } return; }
     if (from === 'choice') { setElderStep('choice'); return; }
+    if (from === 'inbox') { setElderStep('inbox'); return; }
     setElderStep('main');
   }
   function startNativeStt(n) {
@@ -1979,7 +2014,7 @@
   function bubbleHtml(m) {
     if (m.from === 'elder') {
       var readers = readerLabels(m);
-      var stateTxt = readers.length ? (esc(readers.join(', ')) + '님이 확인했어요') : '아직 확인 전';
+      var stateTxt = readers.length ? (esc(readers.map(appendNim).join(', ')) + '이 확인했어요') : '아직 확인 전';
       return '<div class="bubble-row elder" data-id="' + esc(m.id) + '">'
         + '<div class="bubble-meta"><b>' + esc(elderName()) + '</b><span>' + esc(fmtClock(m.at)) + '</span></div>'
         + '<div class="bubble">' + esc(m.text) + '</div>'
@@ -2367,6 +2402,10 @@
     on('#talkBack', 'click', function () { setElderStep('main'); });
     on('#selectBack', 'click', function () { setElderStep('talk'); if (!state.listening) startListening({ append: false }); });
     on('#inboxBack', 'click', function () { setElderStep('main'); });
+    /* v5.5.11: 받은 안부 목록 플로팅 < 뒤로가기 → 말로 전하기로 이동해 바로 답장 */
+    on('#inboxFloatBack', 'click', function () { if (state.listening) stopListening(true); openTalk('inbox'); });
+    /* v5.5.11: 말로 전하기 우측 하단 홈 아이콘 → 시니어테이블 메인 UI 홈으로 */
+    on('#eTalkHomeFab', 'click', function () { stopListening(true); goElderHome(); });
     on('#eTalkText', 'input', updateTalkButtons);
     on('#eTalkListenBtn', 'click', function () { if (state.listening && !stt.appendMode) stopListening(false); else { stopListening(true); startListening({ append: false }); } });
     // v5.5.10: [이어서 말하기] — 기존 문장 유지 + 뒤에 새 문장 덧붙임 · [다시하기] · [뒤로가기]
