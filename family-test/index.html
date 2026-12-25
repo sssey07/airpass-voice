@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.9 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.10 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.9 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.10 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -51,7 +51,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.9</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.10</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -157,6 +157,10 @@
           <!-- v5.5.8: 할머니비서 2/3 : 1/3 선택 화면 (16:9) -->
           <section class="e-step e-step-wide" id="eStepChoice" data-estep="choice">
             <div class="st-choice" id="stChoice">
+              <div class="st-choice-top">
+                <button type="button" class="st-choice-back" id="choiceBack"><svg class="ic"><use href="#i-arrow-left"/></svg>메인으로</button>
+              </div>
+              <div class="st-choice-cards">
               <button type="button" class="st-choice-card st-choice-grandma" id="btnChoiceGrandma">
                 <span class="st-choice-badge">말벗 · 대화</span>
                 <span class="st-choice-ic"><svg class="ic"><use href="#i-chat"/></svg></span>
@@ -172,7 +176,7 @@
                 </span>
                 <span class="st-choice-go">→</span>
               </button>
-              <button type="button" class="e-back st-choice-back" id="choiceBack"><svg class="ic"><use href="#i-arrow-left"/></svg>메인으로</button>
+              </div>
             </div>
           </section>
 
@@ -184,9 +188,12 @@
               <i class="e-listen-dot" id="eListenDot"></i><span id="eListenText">[말하기]를 누르면 다시 들을 수 있어요</span>
             </div>
             <textarea class="e-talk-text" id="eTalkText" rows="3" maxlength="200" placeholder="여기에 말씀하신 내용이 글로 보여요. 직접 고쳐도 돼요." aria-label="보낼 말 글자"></textarea>
-            <div class="e-talk-btns">
+            <!-- v5.5.10: 말로 전하기 2행 2열 — 상단 [말하기] | [이어서 말하기] · 하단 [다시하기] | [뒤로가기] -->
+            <div class="e-talk-btns" id="eTalkBtns">
               <button type="button" class="e-btn-listen" id="eTalkListenBtn"><svg class="ic"><use href="#i-mic"/></svg><span id="eTalkListenLabel">말하기</span></button>
-              <button type="button" class="e-btn-again" id="eTalkAgainBtn"><svg class="ic"><use href="#i-reset"/></svg><span>다시 말하기</span></button>
+              <button type="button" class="e-btn-append" id="eTalkAppendBtn"><svg class="ic"><use href="#i-wave"/></svg><span>이어서 말하기</span></button>
+              <button type="button" class="e-btn-again" id="eTalkAgainBtn"><svg class="ic"><use href="#i-reset"/></svg><span>다시하기</span></button>
+              <button type="button" class="e-btn-back" id="eTalkBackBtn"><svg class="ic"><use href="#i-arrow-left"/></svg><span>뒤로가기</span></button>
             </div>
             <p class="e-stt-note" id="eSttNote" hidden></p>
             <button type="button" class="e-primary" id="eTalkNextBtn" disabled><span>보낼 사람 고르기</span><svg class="ic"><use href="#i-chev"/></svg></button>
@@ -262,7 +269,7 @@
           <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
           <div class="p-title">
             <strong>시니어테이블 가족앱</strong>
-            <span class="p-sub"><i class="live-dot" id="pConnDot"></i><span id="pConn">연결 중…</span><span class="p-sub-sep">·</span><b id="pParentRole">어머니</b></span>
+            <span class="p-sub" id="pSub"><i class="live-dot" id="pConnDot"></i><span id="pConn">연결 중…</span><span class="p-sub-sep">·</span><b id="pParentRole">어머니</b></span>
           </div>
           <button type="button" class="p-me" id="pProfileBtn" aria-label="내 프로필 · 관리"><span id="pMeAvatar">나</span></button>
         </header>
@@ -271,7 +278,9 @@
 
           <!-- 탭 1 · 홈·리포트 -->
           <section class="p-panel on" data-panel="home" id="panelHome">
-            <article class="p-card safety" id="safetyCard" data-level="calm">
+            <!-- v5.5.10: 홈·리포트 = 대시보드 요약 톤(강조 헤더 카드) -->
+            <div class="p-pagehead home" id="pageHeadHome"><strong><svg class="ic"><use href="#i-home"/></svg>홈·리포트</strong><span>오늘의 테이블 상태 요약</span></div>
+            <article class="p-card safety" id="safetyCard" data-level="calm" data-reason="">
               <div class="safety-main">
                 <span class="safety-ic"><svg class="ic"><use href="#i-shield"/></svg></span>
                 <div class="safety-txt">
@@ -320,6 +329,8 @@
 
           <!-- 탭 2 · 대화 -->
           <section class="p-panel" data-panel="chat" id="panelChat">
+            <!-- v5.5.10: 서브페이지 식별 타이틀 바(대화) -->
+            <div class="p-pagehead chat" id="pageHeadChat"><strong><svg class="ic"><use href="#i-chat"/></svg>대화</strong><span>가족과 주고받은 안부</span></div>
             <div class="p-filter" id="chatFilter" role="tablist" aria-label="대화 필터">
               <button type="button" data-filter="all" class="on">전체</button>
               <button type="button" data-filter="anbu">안부</button>
@@ -333,6 +344,8 @@
 
           <!-- 탭 3 · 관리 (v5.5.8: 4개 섹션 모두 기본 접힘 아코디언 — 알림·긴급 포함 · 헤더를 누르면 펼침) -->
           <section class="p-panel" data-panel="manage" id="panelManage">
+            <!-- v5.5.10: 서브페이지 식별 타이틀 바(관리) -->
+            <div class="p-pagehead manage" id="pageHeadManage"><strong><svg class="ic"><use href="#i-gear"/></svg>관리</strong><span>가족방 · 알림 · 테이블 사용자 정보</span></div>
             <article class="p-card acc" data-acc="profile" id="accProfile">
               <button type="button" class="acc-head" id="accProfileHead" aria-expanded="false" aria-controls="accProfileBody">
                 <span class="acc-top">
@@ -429,6 +442,9 @@
                   <button type="button" class="btn-line" id="mgKaBatteryBtn"><svg class="ic"><use href="#i-lock"/></svg><span>절전 예외 설정하기</span></button>
                   <p class="hint" id="mgKaHint">상단바에 “시니어테이블 안심 연결 중” 아이콘이 계속 표시돼요. 배터리 절전 예외를 허용하면 화면이 꺼져도 끊기지 않아요.</p>
                 </div>
+                <!-- v5.5.10: '딩동댕' 알림음 미리 듣기(테이블 도착 알림음과 같은 합성 차임) -->
+                <button type="button" class="btn-line" id="mgSoundTest"><svg class="ic"><use href="#i-bell"/></svg><span>알림음('딩동댕') 미리 듣기</span></button>
+                <p class="hint" id="mgSoundHint">테이블에 새 안부가 도착할 때 나는 소리예요. 음량은 <b>seniortable.sound.volume</b>(0~100, 기본 80)으로 조절돼요.</p>
                 <button type="button" class="btn-line btn-danger-line" id="mgSirenTest"><svg class="ic"><use href="#i-alert"/></svg><span>긴급 알림(사이렌) 테스트</span></button>
                 <div class="mg-room">
                   <label class="fld">가족방 코드<input id="mgRoomInput" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: gd-demo-01"></label>
