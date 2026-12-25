@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.11 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.12 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.11 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.12 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -51,7 +51,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.11</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.12</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -297,6 +297,8 @@
                 <div class="safety-txt">
                   <strong id="safetyTitle">어머니 테이블 이용 기록이 있어요</strong>
                   <small id="safetySub">마지막 이용 기록 · 없음</small>
+                  <!-- v5.5.12: 확인(ack) 완료된 긴급연락은 빨간 응급 카드 대신 이력만 차분히 표시 -->
+                  <small class="safety-resolved" id="safetyResolved" hidden></small>
                 </div>
               </div>
               <span class="safety-badge" id="safetyBadge">이용 확인됨</span>
@@ -323,7 +325,11 @@
                 <div><small>마지막 이용</small><b id="repLast">-</b></div>
               </div>
               <p class="rep-summary" id="repSummary"></p>
-              <p class="rep-comment" id="repComment"></p>
+              <!-- v5.5.12: "오늘 테이블을 N회 이용하셨어요." 행 우측 '자세히 보기 →' (최근 안부 '대화 보기 →'와 동일 pc-link 스타일) -->
+              <div class="rep-foot">
+                <p class="rep-comment" id="repComment"></p>
+                <button type="button" class="pc-link rep-more" id="reportMoreBtn" aria-label="오늘의 테이블 이용 리포트 자세히 보기">자세히 보기 →</button>
+              </div>
               <p class="rep-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
@@ -482,6 +488,19 @@
           <button type="button" data-tab="chat"><svg class="ic"><use href="#i-chat"/></svg><span>대화</span></button>
           <button type="button" data-tab="manage"><svg class="ic"><use href="#i-gear"/></svg><span>관리</span></button>
         </nav>
+
+        <!-- v5.5.12: 리포트 자세히 보기 — 오늘·지난 리포트 상세 시트 (뒤로가기 · ESC · 닫기로 홈 복귀) -->
+        <div class="rep-detail" id="reportDetail" hidden role="dialog" aria-modal="true" aria-labelledby="rdTitle">
+          <header class="rd-head">
+            <button type="button" class="rd-back" id="rdBack" aria-label="뒤로가기"><svg class="ic"><use href="#i-arrow-left"/></svg><span>뒤로가기</span></button>
+            <strong class="rd-title" id="rdTitle">이용 리포트 자세히 보기</strong>
+          </header>
+          <div class="rd-body" id="rdBody"></div>
+          <div class="rd-foot">
+            <p class="rd-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
+            <button type="button" class="rd-close" id="rdCloseBtn">닫기</button>
+          </div>
+        </div>
 
         <!-- 보호자 긴급 사이렌 (전체 화면) -->
         <div class="emg-alarm" id="emgAlarm" hidden role="alertdialog" aria-modal="true" aria-labelledby="emgTitle">

@@ -1,5 +1,6 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.11 — 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
+   시니어테이블 가족앱 v5.5.12 — 리포트 시각 말줄임(...) 제거(오전 11:46·오후 12:59) · 오늘/지난 리포트 '자세히 보기 →' 상세 시트 · 긴급연락 확인(ack) 후 응급 해제
+   [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
    사용자 이름 전체 실시간 동기화 · 말로 전하기 2×2([말하기]/[이어서 말하기]/[다시하기]/[뒤로가기]) ·
    v5.5.9 무료 백그라운드 상시 수신(Android 포그라운드 서비스 · Firestore REST 폴링) ·
@@ -47,6 +48,7 @@
     focusMsgId: null, popupMsgId: null, elderEmgId: null,
     lastTel: '', notifyState: 'web', lastListenId: '', demo: false,
     talkFrom: 'main',
+    repDetail: null, repDetailOpener: '',
     presence: { known: false, exists: false, online: false, lastHeartbeatAt: 0, source: '', updatedAt: 0, pendingOffAt: 0, lastAt: 0 },
     acc: { profile: false, parent: false, report: false, notify: false },
     ka: { loaded: false, supported: false, running: false, enabled: true, ignoring: true, roomId: '', pollIntervalSec: 6, lastPollAt: 0, lastError: '', lastRefresh: 0, lastKey: '' }
@@ -856,18 +858,28 @@
     if (lastAt === 0) low = true;
     return { low: low, todayCount: today.count || 0, lastAt: lastAt, hours: hours, minUses: minUses };
   }
+  /** v5.5.12: '확인(ack)'된 긴급연락은 응급상황에서 제외한다 — 확인 후 홈·리포트로 돌아오면 빨간 응급 카드가 해제된다. */
   function activeEmergency() {
-    var now = Date.now(), best = null;
+    var best = null;
     (data.emergencies || []).forEach(function (e) {
       if (e.status === 'active') { if (!best || e.createdAt > best.createdAt) best = e; }
-      else if (e.status === 'ack' && e.ackAt && (now - e.ackAt) < 30 * 60000) { if (!best || e.createdAt > best.createdAt) best = e; }
     });
     return best;
+  }
+  /** v5.5.12: 최근 24시간 내 확인(ack) 완료된 긴급연락 — 정상 카드의 보조 줄에 이력만 차분히 표시 */
+  function resolvedEmergencyNote() {
+    var now = Date.now(), res = null;
+    (data.emergencies || []).forEach(function (e) {
+      if (e.status === 'ack' && e.ackAt && (now - e.ackAt) < 24 * 3600000) { if (!res || e.ackAt > res.ackAt) res = e; }
+    });
+    if (!res) return '';
+    var when = todayKey(res.ackAt) === todayKey(now) ? fmtClock(res.ackAt) : (fmtDateShort(todayKey(res.ackAt)) + ' ' + fmtClock(res.ackAt));
+    return '긴급연락 확인 완료 · ' + when + (res.ackBy ? ' (' + res.ackBy + ')' : '');
   }
   function computeSafety() {
     var role = parentRole();
     var emg = activeEmergency();
-    if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) + (emg.status === 'ack' && emg.ackBy ? ' · ' + appendNim(emg.ackBy) + ' 확인' : '') };
+    if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) };
     var inact = inactivity();
     var sub = inact.lastAt ? ('마지막 이용 기록 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 이용 기록 · 없음';
     if (inact.low) {
@@ -1923,6 +1935,7 @@
       var pop = $('#elderReplyPopup'); if (pop) pop.hidden = true;
       state.popupMsgId = null;
       try { closeChatModal(); } catch (e) { }
+      try { closeReportDetail(); } catch (e) { }
       if (state.view === 'elder' && state.trial) switchView('family', false);
       state.filter = state.filter || 'all';
       switchTab('home');
@@ -1955,9 +1968,49 @@
     var t = $('#safetyTitle'); if (t) t.textContent = s.title;
     var sub = $('#safetySub'); if (sub) sub.textContent = s.sub;
     var b = $('#safetyBadge'); if (b) b.textContent = s.badge;
+    /* v5.5.12: 확인(ack) 완료된 긴급연락은 빨간 응급 카드를 해제하고, 정상 카드 보조 줄에 이력만 남긴다 */
+    var rs = $('#safetyResolved');
+    if (rs) {
+      var note = (s.level === 'emergency') ? '' : resolvedEmergencyNote();
+      rs.textContent = note; rs.hidden = !note;
+    }
+    var cardEl = $('#safetyCard'); if (cardEl) cardEl.dataset.resolved = (s.level === 'emergency' || !resolvedEmergencyNote()) ? '0' : '1';
     var banner = $('#inactiveBanner'); if (banner) banner.hidden = s.level !== 'warn';
     var call = $('#btnCallElder');
     if (call) call.innerHTML = '<svg class="ic"><use href="#i-phone"/></svg>' + (parentPhone() ? '전화 걸기' : '전화번호 등록');
+  }
+  /* v5.5.12: 시각 표시 — '오전/오후' 라벨과 '11:46' 숫자를 분리해 좁은 칸·큰 글씨에서도 절대 말줄임(...) 없이 줄바꿈만 되도록 */
+  function clockPartsHtml(ts) {
+    var s = fmtClock(ts);
+    var i = s.indexOf(' ');
+    if (i < 0) return esc(s);
+    return '<span class="t-ap">' + esc(s.slice(0, i)) + '</span> <span class="t-hm">' + esc(s.slice(i + 1)) + '</span>';
+  }
+  /** v5.5.12: 항목별 이용 내역 집계 (실제 저장된 items 만) */
+  function activityBreakdown(items) {
+    var map = {}, order = [];
+    (items || []).forEach(function (it) {
+      var label = String(it.label || it.type || '이용');
+      if (!map[label]) { map[label] = { label: label, count: 0, firstAt: 0, lastAt: 0 }; order.push(label); }
+      map[label].count += 1;
+      var at = Number(it.at) || 0;
+      if (at) {
+        if (!map[label].firstAt || at < map[label].firstAt) map[label].firstAt = at;
+        if (at > map[label].lastAt) map[label].lastAt = at;
+      }
+    });
+    return order.map(function (k) { return map[k]; }).sort(function (a, b) { return b.count - a.count; });
+  }
+  /** v5.5.12: 리포트 요약 문자열('받은 안부 듣기 4회 · …')을 항목별로 복원 (항목(items)이 없는 과거 리포트용) */
+  function parseSummaryBreakdown(summary) {
+    var out = [];
+    String(summary || '').split('·').forEach(function (seg) {
+      seg = seg.trim(); if (!seg) return;
+      var m = seg.match(/^(.*?)\s*(\d+)\s*회$/);
+      if (m && m[1].trim()) out.push({ label: m[1].trim(), count: parseInt(m[2], 10), firstAt: 0, lastAt: 0 });
+      else out.push({ label: seg, count: null, firstAt: 0, lastAt: 0 });
+    });
+    return out.sort(function (a, b) { return (b.count || 0) - (a.count || 0); });
   }
   function renderReport() {
     var times = validReportTimes(data.settings.reportTimes);
@@ -1972,16 +2025,16 @@
     if (rep && slot) {
       elStatus.textContent = slot + ' 리포트가 도착했어요 · ' + fmtTime(rep.generatedAt || Date.now()) + ' 정리';
       elCount.textContent = (rep.count || 0) + '회';
-      elFirst.textContent = rep.firstAt ? fmtClock(rep.firstAt) : '-';
-      elLast.textContent = rep.lastAt ? fmtClock(rep.lastAt) : '-';
+      elFirst.innerHTML = rep.firstAt ? clockPartsHtml(rep.firstAt) : '-';
+      elLast.innerHTML = rep.lastAt ? clockPartsHtml(rep.lastAt) : '-';
       elSum.textContent = rep.count > 0 ? ('주요 이용 내역 · ' + (rep.summary || '기록 없음')) : '오늘은 이용 내역이 없어요.';
       // 저장된 옛 문구가 남아 있어도 항상 중립적인 '이용 기록' 문구로 표시
       elCom.textContent = reportComment(rep.count || 0);
     } else {
       elStatus.textContent = times.length ? ('오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + (act.count || 0) + '회 이용') : '리포트 시각을 관리 탭에서 정해 주세요';
       elCount.textContent = (act.count || 0) + '회';
-      elFirst.textContent = act.firstAt ? fmtClock(act.firstAt) : '-';
-      elLast.textContent = act.lastAt ? fmtClock(act.lastAt) : '-';
+      elFirst.innerHTML = act.firstAt ? clockPartsHtml(act.firstAt) : '-';
+      elLast.innerHTML = act.lastAt ? clockPartsHtml(act.lastAt) : '-';
       elSum.textContent = (act.count || 0) > 0 ? ('주요 이용 내역 · ' + (summarizeItems(act.items) || '기록 없음')) : '아직 오늘 테이블 사용 기록이 없어요.';
       elCom.textContent = '';
     }
@@ -1990,9 +2043,130 @@
     if (cnt) cnt.textContent = keys.length ? (keys.length + '일') : '';
     if (hist) hist.innerHTML = keys.length ? keys.map(function (k) {
       var r = data.reports[k];
-      return '<div class="rh-row" data-report="' + esc(k) + '"><span class="rh-date">' + esc(fmtDateShort(k)) + '</span><span class="rh-count">' + (r.count || 0) + '회</span><span class="rh-sum">' + esc(r.summary || reportComment(r.count || 0)) + '</span></div>';
+      var dt = fmtDateShort(k);
+      return '<div class="rh-row" data-report="' + esc(k) + '"><div class="rh-line">'
+        + '<span class="rh-date">' + esc(dt) + '</span><span class="rh-count">' + (r.count || 0) + '회</span>'
+        + '<span class="rh-sum">' + esc(r.summary || reportComment(r.count || 0)) + '</span>'
+        + '<button type="button" class="pc-link rh-more" data-report-more="' + esc(k) + '" aria-label="' + esc(dt) + ' 리포트 자세히 보기">자세히 보기 →</button>'
+        + '</div></div>';
     }).join('') : '<div class="rh-empty">아직 지난 리포트가 없어요.</div>';
+    if (state.repDetail) renderReportDetail();
   }
+
+  /* ==========================================================================
+     v5.5.12 — 리포트 자세히 보기 (오늘 · 지난 리포트 상세 시트)
+     실제 저장된 activity / reports 값만 표시한다 (없는 값은 '-' 또는 안내 문구).
+     ========================================================================== */
+  function reportDetailModel() {
+    var d = state.repDetail; if (!d) return null;
+    var isPast = d.kind === 'past';
+    var date = isPast ? String(d.date || '') : todayKey();
+    var rep = (data.reports || {})[date] || null;
+    var act = (data.activity || {})[date] || null;
+    var times = validReportTimes(data.settings.reportTimes);
+    var hhmm = currentHHMM();
+    var passed = times.filter(function (t) { return t <= hhmm; });
+    var slot = passed.length ? passed[passed.length - 1] : '';
+    var liveRep = !!(rep && slot);
+    var base;
+    if (isPast) base = rep || act;
+    else base = liveRep ? rep : (act || rep);
+    base = base || { count: 0, firstAt: 0, lastAt: 0 };
+    var count = Number(base.count) || 0;
+    var firstAt = Number(base.firstAt) || 0;
+    var lastAt = Number(base.lastAt) || 0;
+    var summary = isPast
+      ? String((rep && rep.summary) || (act ? summarizeItems(act.items) : '') || '')
+      : (liveRep ? String(rep.summary || '') : summarizeItems(act && act.items));
+    // 항목(items)은 activity 문서에만 있다. base 와 같은 날 같은 횟수일 때만 항목 집계에 쓴다.
+    var items = (act && Array.isArray(act.items) && (Number(act.count) || 0) === count) ? act.items : [];
+    var breakdown = items.length ? activityBreakdown(items) : parseSummaryBreakdown(summary);
+    var recorded = 0; breakdown.forEach(function (b) { recorded += (Number(b.count) || 0); });
+    var basis = '';
+    if (breakdown.length) {
+      if (items.length) basis = (recorded < count) ? ('전체 ' + count + '회 중 최근 기록 ' + recorded + '건 기준') : ('전체 ' + count + '회 기준');
+      else basis = '요약 기록 기준 · 항목별 시각은 저장되어 있지 않아요';
+    }
+    var timeline = items.filter(function (it) { return Number(it.at) > 0; }).slice()
+      .sort(function (a, b) { return Number(b.at) - Number(a.at); });
+    var status = '';
+    if (isPast) {
+      if (rep) status = (rep.slot || '10:00') + ' 리포트' + (rep.generatedAt ? ' · ' + fmtClock(rep.generatedAt) + ' 정리' : '');
+      else status = '이 날짜의 리포트는 없고 테이블 이용 기록만 있어요.';
+    } else if (liveRep) {
+      status = slot + ' 리포트가 도착했어요 · ' + fmtClock(rep.generatedAt || Date.now()) + ' 정리';
+    } else if (times.length) {
+      status = '오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + count + '회 이용';
+    } else {
+      status = '리포트 시각을 관리 탭에서 정해 주세요';
+    }
+    return {
+      isPast: isPast, date: date, title: isPast ? '지난 이용 리포트' : '오늘의 이용 리포트', count: count,
+      firstAt: firstAt, lastAt: lastAt, summary: summary, breakdown: breakdown, basis: basis, recorded: recorded,
+      timeline: timeline, status: status, found: !!(rep || act), liveRep: liveRep, slot: slot
+    };
+  }
+  function renderReportDetail() {
+    var box = $('#reportDetail'); if (!box || box.hidden) return;
+    var m = reportDetailModel(); if (!m) return;
+    var titleEl = $('#rdTitle'); if (titleEl) titleEl.textContent = m.title;
+    var body = $('#rdBody'); if (!body) return;
+    var h = '';
+    h += '<section class="rd-card">';
+    h += '<div class="rd-date">' + esc(fmtDateShort(m.date)) + (m.isPast ? '' : ' · 오늘') + '</div>';
+    h += '<p class="rd-sub" id="rdStatus">' + esc(m.status) + '</p>';
+    h += '<div class="rd-stats">'
+      + '<div><small>총 이용 횟수</small><b id="rdCount">' + m.count + '회</b></div>'
+      + '<div><small>첫 이용</small><b id="rdFirst" class="tval">' + (m.firstAt ? clockPartsHtml(m.firstAt) : '-') + '</b></div>'
+      + '<div><small>마지막 이용</small><b id="rdLast" class="tval">' + (m.lastAt ? clockPartsHtml(m.lastAt) : '-') + '</b></div>'
+      + '</div></section>';
+    h += '<section class="rd-card"><h3 class="rd-h3">항목별 이용 내역' + (m.basis ? '<span class="rd-tag" id="rdBasis">' + esc(m.basis) + '</span>' : '') + '</h3>';
+    if (m.breakdown.length) {
+      h += '<ul class="rd-items" id="rdItems">';
+      m.breakdown.forEach(function (b) {
+        var pct = (m.recorded > 0 && b.count != null) ? Math.round(b.count / m.recorded * 100) : null;
+        h += '<li class="rd-item"><div class="rd-item-top"><span class="rd-it-label">' + esc(b.label) + '</span>'
+          + (b.count != null ? '<span class="rd-it-count">' + b.count + '회</span>' : '')
+          + (pct != null ? '<span class="rd-it-pct">' + pct + '%</span>' : '') + '</div>'
+          + (pct != null ? '<div class="rd-bar" aria-hidden="true"><i style="width:' + Math.max(4, pct) + '%"></i></div>' : '')
+          + '</li>';
+      });
+      h += '</ul>';
+    } else {
+      h += '<p class="rd-empty" id="rdItemsEmpty">' + (m.count > 0 ? '항목별 세부 내역이 저장되어 있지 않아요.' : '아직 기록된 테이블 이용이 없어요.') + '</p>';
+    }
+    h += '</section>';
+    if (m.timeline.length) {
+      h += '<section class="rd-card"><h3 class="rd-h3">최근 활동 <span class="rd-tag">최근 순 · ' + m.timeline.length + '건</span></h3><ul class="rd-tl" id="rdTimeline">';
+      m.timeline.forEach(function (it) {
+        h += '<li><span class="rd-tl-time">' + clockPartsHtml(Number(it.at)) + '</span><span class="rd-tl-label">' + esc(String(it.label || it.type || '이용')) + '</span></li>';
+      });
+      h += '</ul></section>';
+    } else if (m.count > 0) {
+      h += '<section class="rd-card"><h3 class="rd-h3">최근 활동</h3><p class="rd-empty">활동 시각이 저장되어 있지 않아요.</p></section>';
+    }
+    body.innerHTML = h;
+  }
+  function openReportDetail(kind, date, openerSel) {
+    if (!data) return;
+    state.repDetail = { kind: kind === 'past' ? 'past' : 'today', date: date || '' };
+    state.repDetailOpener = openerSel || (kind === 'past' ? ('[data-report-more="' + String(date || '') + '"]') : '#reportMoreBtn');
+    var box = $('#reportDetail'); if (!box) return;
+    box.hidden = false;
+    renderReportDetail();
+    var body = $('#rdBody'); if (body) body.scrollTop = 0;
+    var app = $('#app'); if (app) app.dataset.repdetail = state.repDetail.kind;
+    var bk = $('#rdBack'); if (bk) { try { bk.focus(); } catch (e) { } }
+  }
+  function closeReportDetail() {
+    var box = $('#reportDetail'); if (!box || box.hidden) return;
+    box.hidden = true;
+    var op = state.repDetailOpener;
+    state.repDetail = null; state.repDetailOpener = '';
+    var app = $('#app'); if (app) app.dataset.repdetail = '';
+    if (op) { var el = document.querySelector(op); if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) { } } }
+  }
+  window.__sfReportDetail = { open: openReportDetail, close: closeReportDetail };
   function renderRecent() {
     var me = myMember();
     // v0.2.1: 대화 탭과 동일하게 위쪽=이전, 아래쪽=신규(오름차순)
@@ -2348,6 +2522,20 @@
     on('#pProfileBtn', 'click', function () { switchTab('manage'); renderAll(); var n = $('#mgName'); if (n && !n.value) n.focus(); });
     $$('#pTabs [data-tab]').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.dataset.tab); }); });
     on('#homeGoChat', 'click', function () { switchTab('chat'); });
+    /* v5.5.12: 리포트 '자세히 보기 →' — 오늘(오늘의 테이블 이용 리포트) / 지난 리포트(날짜별) 상세 시트 */
+    on('#reportMoreBtn', 'click', function () { openReportDetail('today'); });
+    on('#reportHistory', 'click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-report-more]') : null;
+      if (!btn) return;
+      var dt = btn.getAttribute('data-report-more') || '';
+      openReportDetail('past', dt, '[data-report-more="' + dt + '"]');
+    });
+    on('#rdBack', 'click', closeReportDetail);
+    on('#rdCloseBtn', 'click', closeReportDetail);
+    on('#reportDetail', 'click', function (ev) { if (ev.target === $('#reportDetail')) closeReportDetail(); });
+    document.addEventListener('keydown', function (ev) {
+      if ((ev.key === 'Escape' || ev.key === 'Esc') && state.repDetail) { ev.preventDefault(); closeReportDetail(); }
+    });
     $$('#chatFilter button').forEach(function (b) { b.addEventListener('click', function () { state.filter = b.dataset.filter || 'all'; renderChat(); }); });
     on('#chatForm', 'submit', function (ev) { ev.preventDefault(); sendReply(); });
     on('#timeline', 'click', function (ev) {

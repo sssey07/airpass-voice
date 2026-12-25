@@ -871,3 +871,110 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
   .e-inbox-float-back { font-size: 17px; min-height: 48px; }
   .e-inbox-state { font-size: 13px; padding: 2px 8px; }
 }
+
+/* ==========================================================================
+   v5.5.12 — 글자 잘림 수정(오전 11:46 · 오후 12:59 …) · 오늘/지난 리포트 '자세히 보기 →' 상세 시트
+   ========================================================================== */
+
+/* 상단 헤더·페이지 타이틀: 좁은 폭·큰 글씨에서도 말줄임(...) 대신 자연스럽게 줄바꿈 */
+.p-title strong { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+.p-sub { flex-wrap: wrap; white-space: normal; overflow: visible; text-overflow: clip; row-gap: 0; }
+.p-sub-sep { flex: 0 0 auto; }
+.p-pagehead { flex-wrap: wrap; row-gap: 2px; }
+.p-pagehead span { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 시각 값 — '오전/오후' 라벨과 '11:46' 숫자를 분리해 줄바꿈 허용, 말줄임 0 */
+.t-ap { white-space: nowrap; }
+.t-hm { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tval { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .25em; row-gap: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+
+/* 오늘의 리포트 3칸 — 칸 너비(container)에 맞춰 글자 크기 자동 조절(clamp + cqi), 넘치면 줄바꿈 */
+.rep-stats > div { container-type: inline-size; }
+.rep-stats small { word-break: keep-all; }
+.rep-stats b { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .25em; row-gap: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; font-size: clamp(16px, 22cqi, 21px); }
+.rep-stats b .t-ap { font-size: .82em; font-weight: 800; }
+.rep-stats b .t-hm { font-variant-numeric: tabular-nums; }
+
+/* 오늘의 리포트 코멘트 행 — 우측 '자세히 보기 →' (최근 안부 '대화 보기 →'와 동일 pc-link 스타일) */
+.rep-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; margin-top: 6px; min-width: 0; }
+.rep-foot .rep-comment { margin: 0; flex: 1 1 auto; min-width: 0; }
+.pc-link { flex: 0 0 auto; margin-left: auto; min-height: 30px; padding: 4px 2px; }
+
+/* 지난 리포트 행 — 날짜·횟수·요약 + 우측 '자세히 보기 →' (요약은 말줄임 없이 줄바꿈) */
+.rep-history .rh-row { padding: 0; border-top: 1px solid var(--line); }
+.rep-history .rh-row:first-child { border-top: 0; }
+.rh-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 0; min-width: 0; }
+.rh-sum { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
+.rh-more { margin-left: auto; }
+
+/* 최근 안부 미리보기 — 말줄임(...) 대신 줄바꿈 */
+.recent .rc-text { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.5; }
+
+/* v5.5.12: 확인(ack) 완료된 긴급연락 — 정상 카드 보조 줄에 이력만 작고 차분히 (빨간 응급 카드는 해제) */
+.safety-txt .safety-resolved {
+  margin-top: 3px; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; font-weight: 700; color: #2C5540; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere;
+}
+.safety-txt .safety-resolved[hidden] { display: none; }
+
+/* 리포트 자세히 보기 — 전화 화면 전체를 덮는 상세 시트 */
+.rep-detail {
+  position: absolute; inset: 0; z-index: 45; display: flex; flex-direction: column; min-width: 0;
+  background: linear-gradient(180deg, #EFE8D8 0%, #F6F1E6 200px, #F4EFE3 100%);
+}
+.rep-detail[hidden] { display: none; }
+.rd-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px 10px;
+  background: var(--cream); border-bottom: 1px solid var(--line); min-width: 0;
+}
+.rd-back {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 6px 10px 6px 4px;
+  border: 1.5px solid #D8C9B0; background: #FFFDF8; color: #5A4A33; font-size: 14px; font-weight: 800; border-radius: 12px; white-space: nowrap;
+}
+.rd-back .ic { font-size: 20px; }
+.rd-title { flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 900; color: #23402F; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 12px 14px; -webkit-overflow-scrolling: touch; }
+.rd-foot {
+  flex: 0 0 auto; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--paper);
+  border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px;
+}
+.rd-note { margin: 0; font-size: 11px; color: var(--ink3); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-close {
+  min-height: 46px; border-radius: 14px; border: 1.5px solid #2F5D46; background: #2F5D46; color: #fff;
+  font-size: 15px; font-weight: 900; letter-spacing: -0.01em;
+}
+.rd-close:active { transform: scale(.99); }
+.rd-card {
+  background: #FFFDF8; border: 1px solid #D8CDB8; border-radius: 16px; padding: 12px 13px; margin-bottom: 9px;
+  box-shadow: 0 2px 8px rgba(60, 45, 25, 0.07); min-width: 0;
+}
+.rd-date { font-size: 17px; font-weight: 900; color: #23402F; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-sub { margin: 3px 0 0; font-size: 12.5px; font-weight: 600; color: var(--ink2); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.rd-stats > div { container-type: inline-size; background: #FFFFFF; border: 1.5px solid #D9CFBB; border-radius: 12px; padding: 9px 8px 8px; display: flex; flex-direction: column; min-width: 0; }
+.rd-stats small { font-size: 11px; color: #7B6C5A; font-weight: 600; word-break: keep-all; }
+.rd-stats b {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .25em; row-gap: 0; white-space: normal;
+  overflow: visible; text-overflow: clip; line-height: 1.15; font-size: clamp(16px, 22cqi, 21px); font-weight: 900;
+  letter-spacing: -0.02em; color: var(--ink);
+}
+.rd-stats b .t-ap { font-size: .82em; font-weight: 800; }
+.rd-h3 { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 14.5px; font-weight: 900; color: #23402F; letter-spacing: -0.02em; word-break: keep-all; }
+.rd-tag { font-size: 11px; font-weight: 700; color: var(--ink2); background: var(--cream2); padding: 2px 8px; border-radius: 999px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-items { list-style: none; margin: 9px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.rd-item { min-width: 0; }
+.rd-item-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.rd-it-label { font-size: 13.5px; font-weight: 800; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.rd-it-count { font-size: 13px; font-weight: 900; color: var(--sage-d); white-space: nowrap; }
+.rd-it-pct { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+.rd-bar { height: 8px; border-radius: 999px; background: var(--cream2); margin-top: 4px; overflow: hidden; }
+.rd-bar i { display: block; height: 100%; border-radius: 999px; background: var(--sage); }
+.rd-empty { margin: 8px 0 0; font-size: 12.5px; color: var(--ink3); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-tl { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.rd-tl li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
+.rd-tl li:first-child { border-top: 0; padding-top: 0; }
+.rd-tl-time { flex: 0 0 auto; display: inline-flex; flex-wrap: wrap; column-gap: .25em; white-space: normal; font-size: 12.5px; font-weight: 800; color: var(--sage-d); line-height: 1.3; }
+.rd-tl-label { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .rd-stats b { font-size: clamp(15px, 22cqi, 20px); }
+}
