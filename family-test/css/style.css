@@ -1048,3 +1048,60 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
   .e-talk-back-low { font-size: 17px; min-height: 48px; }
   .e-last-rel strong, .e-inbox-rel strong { font-size: 19px; }
 }
+
+/* ==========================================================================
+   v5.5.15 — 오늘의 이용 리포트: 4카드 이용 시간 · 활동 포인트
+              받은 안부: 오늘(로컬 날짜) 온 메시지 카드 색 구분 + 은은한 '오늘' 뱃지
+   ========================================================================== */
+
+/* 받은 안부 — 오늘 온 메시지: 연민트 배경 + 좌측 세이지 강조 테두리 (어제 이전은 기존 #FFFDF8/연베이지 유지) */
+.e-inbox-item.is-today {
+  background: #EDF6F0;
+  border-color: #9CCBB0;
+  border-left: 6px solid #3D6B52;
+  padding-left: 11px;
+  box-shadow: 0 2px 10px rgba(45, 85, 64, .10);
+}
+.e-inbox-item.is-today.is-unread { border-color: #9CCBB0; border-left-color: #3D6B52; }
+.e-inbox-item.is-today.is-read { border-color: #9CCBB0; border-left-color: #3D6B52; }
+.e-today-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  padding: 1px 9px; border-radius: 999px; line-height: 1.5; letter-spacing: -0.01em;
+  font-size: 11.5px; font-weight: 900; color: #8A5A12; background: #FFF6DC; border: 1.5px solid #E6C777;
+  white-space: nowrap;
+}
+
+/* 카드별 이용 시간 — 4개 카드 고정 순서 · 큰 이용 시간 + 막대 + 진입 횟수 칩 */
+.rd-cards { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.rd-cu-item { min-width: 0; background: #FFFFFF; border: 1.5px solid #D9CFBB; border-radius: 12px; padding: 9px 11px 10px; }
+.rd-cu-item.is-zero { background: #FBFAF6; }
+.rd-cu-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.rd-cu-label { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 800; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.rd-cu-count {
+  flex: 0 0 auto; margin-left: auto; white-space: nowrap;
+  font-size: 12.5px; font-weight: 900; color: var(--sage-d);
+  background: var(--sage-l); border: 1px solid #B7D5C3; border-radius: 999px; padding: 0 8px; line-height: 1.55;
+}
+.rd-cu-time { margin-top: 1px; font-size: 20px; font-weight: 900; color: #23402F; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; word-break: keep-all; }
+.rd-cu-item.is-zero .rd-cu-time { color: var(--ink3); }
+.rd-cu-bar { height: 10px; border-radius: 999px; background: var(--cream2); margin-top: 5px; overflow: hidden; }
+.rd-cu-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6FA98A, #3D6B52); }
+
+/* 활동 포인트 — 오늘 +X P · 누적 Y P 크게 */
+.rd-pts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.rd-pt-box {
+  container-type: inline-size; min-width: 0; display: flex; align-items: center; justify-content: center;
+  background: #FFFFFF; border: 1.5px solid #D9CFBB; border-radius: 12px; padding: 10px 8px 9px;
+}
+.rd-pt-box b {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: .25em; row-gap: 0;
+  white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15;
+  font-size: clamp(16px, 22cqi, 22px); font-weight: 900; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: anywhere;
+}
+.rd-pt-today { background: #FFF7E8; border-color: #E6C777; }
+.rd-pt-today b { color: #8A5A12; }
+.rd-pt-total { background: #EDF6F0; border-color: #9CCBB0; }
+.rd-pt-total b { color: #23402F; }
+@media (max-width: 380px) {
+  .rd-pt-box b { font-size: clamp(15px, 22cqi, 20px); }
+}

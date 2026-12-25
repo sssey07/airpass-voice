@@ -3,13 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.13 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.15 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.13 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.15 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
+<script>
+  /* v5.5.15: 시니어테이블 메인에 내장(embed=1)되어 열렸을 때만 테이블의 카드 이용 시간 추적 모듈(card-usage.js)을 불러온다.
+     가족앱 단독(웹·APK)에서는 이 모듈이 없으므로 그대로 둔다. */
+  (function () {
+    try {
+      var q = new URLSearchParams(location.search || '');
+      if (q.get('embed') === '1') {
+        var s = document.createElement('script');
+        s.src = '../card-usage.js';
+        document.head.appendChild(s);
+      }
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
 
@@ -51,7 +65,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.13</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.15</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>

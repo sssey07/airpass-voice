@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.13 — 말로 전하기(<처음으로 삭제·뒤로가기 하단·메시지 확인하기 종+배지) · 최신 메시지/받은 안부 최상단 '마지막 수신 메시지'+상대시간 · v5.5.12 기능 유지
+   시니어테이블 가족앱 v5.5.15 — 오늘의 이용 리포트에 메인 4카드(큰글씨 TV 리모컨·오늘의 건강체크·두뇌 튼튼 놀이·할머니비서 대화하기) 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분 · v5.5.13 기능 유지
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
    사용자 이름 전체 실시간 동기화 · 말로 전하기 2×2([말하기]/[이어서 말하기]/[다시하기]/[뒤로가기]) ·
@@ -692,7 +692,9 @@
       var date = String(d.date || ds.id);
       next[date] = {
         date: date, count: Number(d.count) || 0, firstAt: Number(d.firstAt) || 0, lastAt: Number(d.lastAt) || 0,
-        items: Array.isArray(d.items) ? d.items.map(function (it) { return { type: String(it.type || ''), label: String(it.label || ''), at: Number(it.at) || 0 }; }) : []
+        items: Array.isArray(d.items) ? d.items.map(function (it) { return { type: String(it.type || ''), label: String(it.label || ''), at: Number(it.at) || 0 }; }) : [],
+        /* v5.5.15: 테이블 4카드 이용 시간·활동 포인트 (card-usage.js 가 같은 activity 문서에 기록) */
+        cards: normCards(d.cards), points: normPoints(d.points)
       };
     });
     data.activity = next;
@@ -707,7 +709,8 @@
       var date = String(d.date || ds.id);
       next[date] = {
         date: date, slot: String(d.slot || '10:00'), count: Number(d.count) || 0, firstAt: Number(d.firstAt) || 0, lastAt: Number(d.lastAt) || 0,
-        summary: String(d.summary || ''), comment: String(d.comment || ''), generatedAt: Number(d.generatedAt) || 0
+        summary: String(d.summary || ''), comment: String(d.comment || ''), generatedAt: Number(d.generatedAt) || 0,
+        cards: normCards(d.cards), points: normPoints(d.points)
       };
     });
     data.reports = next;
@@ -798,7 +801,9 @@
     var count = (act && act.count) || 0;
     return {
       date: date, slot: slot || '10:00', count: count, firstAt: (act && act.firstAt) || 0, lastAt: (act && act.lastAt) || 0,
-      summary: summarizeItems(act && act.items), comment: reportComment(count), generatedAt: genAt || Date.now()
+      summary: summarizeItems(act && act.items), comment: reportComment(count), generatedAt: genAt || Date.now(),
+      /* v5.5.15: 카드별 이용 시간·활동 포인트 스냅샷(있을 때만) */
+      cards: normCards(act && act.cards), points: normPoints(act && act.points)
     };
   }
   function recordActivity(type, label) {
@@ -812,7 +817,8 @@
     persist();
     renderHome();
     if (cloud.status === 'online' && cloud.db) {
-      try { cloudRoomPath().collection('activity').doc(date).set({ date: date, count: a.count, firstAt: a.firstAt, lastAt: a.lastAt, items: a.items, updatedAt: now }).catch(function () { }); } catch (e) { }
+      /* v5.5.15: merge — 테이블이 같은 activity 문서에 기록한 cards/points 필드를 지우지 않는다 */
+      try { cloudRoomPath().collection('activity').doc(date).set({ date: date, count: a.count, firstAt: a.firstAt, lastAt: a.lastAt, items: a.items, updatedAt: now }, { merge: true }).catch(function () { }); } catch (e) { }
     }
     checkDailyReport();
   }
@@ -829,17 +835,19 @@
     var act = data.activity[today];
     // 오늘 테이블 사용 기록이 전혀 없으면 리포트를 만들지 않는다 (빈 방·읽기 전용 구독에서 불필요한 쓰기 방지)
     if (!act || !(act.count > 0)) return;
-    act = { count: act.count || 0, firstAt: act.firstAt || 0, lastAt: act.lastAt || 0, items: act.items || [] };
+    act = { count: act.count || 0, firstAt: act.firstAt || 0, lastAt: act.lastAt || 0, items: act.items || [], cards: normCards(act.cards), points: normPoints(act.points) };
     var rep = buildReport(today, act, slot);
     // 같은 슬롯이라도 오늘 사용 기록이 바뀌었으면 리포트를 최신으로 다시 정리 (실시간 반영)
-    if (cur && cur.slot === slot && cur.count === rep.count && cur.summary === rep.summary && cur.lastAt === rep.lastAt) return;
+    var curCards = JSON.stringify((cur && cur.cards) || null), newCards = JSON.stringify(rep.cards || null);
+    var curPts = JSON.stringify((cur && cur.points) || null), newPts = JSON.stringify(rep.points || null);
+    if (cur && cur.slot === slot && cur.count === rep.count && cur.summary === rep.summary && cur.lastAt === rep.lastAt && curCards === newCards && curPts === newPts) return;
     data.reports[today] = rep;
     persist();
     renderHome();
     if (cloud.status === 'online' && cloud.db) {
       cloud.writingReport = true;
       try {
-        cloudRoomPath().collection('reports').doc(today).set({ date: rep.date, slot: rep.slot, count: rep.count, firstAt: rep.firstAt, lastAt: rep.lastAt, summary: rep.summary, comment: rep.comment, generatedAt: rep.generatedAt })
+        cloudRoomPath().collection('reports').doc(today).set({ date: rep.date, slot: rep.slot, count: rep.count, firstAt: rep.firstAt, lastAt: rep.lastAt, summary: rep.summary, comment: rep.comment, generatedAt: rep.generatedAt, cards: rep.cards || null, points: rep.points || null })
           .then(function () { cloud.writingReport = false; }, function () { cloud.writingReport = false; });
       } catch (e) { cloud.writingReport = false; }
     }
@@ -1287,21 +1295,26 @@
     var box = $('#eInboxList');
     if (!box) return;
     if (!list.length) { box.innerHTML = '<p class="e-empty">아직 받은 안부가 없어요.</p>'; return; }
+    var todayStr = todayKey();
     box.innerHTML = list.map(function (m, idx) {
       var read = elderReadBy(m);
+      /* v5.5.15: 오늘(로컬 KST 연-월-일) 수신 메시지는 따뜻한 색 카드 + '오늘' 뱃지로 구분 */
+      var isToday = todayKey(m.at) === todayStr;
       /* v5.5.13: 목록 최상단(가장 최신) 메시지 옆에도 '마지막 수신 메시지' 라벨 + 큰 상대 시간 */
       var isLatest = (idx === 0);
       var relHtml = isLatest ? ('<span class="e-inbox-rel"><small>마지막 수신 메시지</small><strong data-rel-at="' + (Number(m.at) || 0) + '">' + esc(relTimeText(m.at)) + '</strong></span>') : '';
-      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + '" data-read="' + (read ? '1' : '0') + '"><div class="e-inbox-head' + (isLatest ? ' has-rel' : '') + '"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b>' + relHtml + '<em>' + esc(fmtClock(m.at)) + '</em></div>'
+      var todayHtml = isToday ? '<span class="e-today-badge">오늘</span>' : '';
+      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + (isToday ? ' is-today' : '') + '" data-read="' + (read ? '1' : '0') + '" data-today="' + (isToday ? '1' : '0') + '"><div class="e-inbox-head' + (isLatest ? ' has-rel' : '') + '"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b>' + todayHtml + relHtml + '<em>' + esc(fmtClock(m.at)) + '</em></div>'
         + '<p class="e-inbox-text">' + esc(m.text) + '</p>'
         + '<div class="e-inbox-foot">'
         + '<button type="button" class="e-read-btn" data-listen="' + esc(m.id) + '"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button>'
         + '<span class="e-inbox-state ' + (read ? 'is-read' : 'is-unread') + '">' + (read ? '(확인함)' : '(미확인)') + '</span>'
         + '</div></div>';
     }).join('');
-    var hasUnread = list.some(function (m) { return !elderReadBy(m); });
-    if (hasUnread && state.estep === 'inbox' && elderVisible()) scheduleInboxRead(900);
+    if (hasUnreadInbox(list) && state.estep === 'inbox' && elderVisible()) scheduleInboxRead(900);
+    state.inboxDay = todayStr;
   }
+  function hasUnreadInbox(list) { return (list || []).some(function (m) { return !elderReadBy(m); }); }
   function renderSelect() {
     $('#selPreview').textContent = state.pendingText || '';
     var list = data.families || [];
@@ -2021,6 +2034,58 @@
     if (i < 0) return esc(s);
     return '<span class="t-ap">' + esc(s.slice(0, i)) + '</span> <span class="t-hm">' + esc(s.slice(i + 1)) + '</span>';
   }
+  /* ==========================================================================
+     v5.5.15 — 메인 4개 카드 이용 시간 · 활동 포인트 (테이블 card-usage.js → activity/{date}.cards·points)
+     4카드 고정 순서: 큰글씨 TV 리모컨 · 오늘의 건강체크 · 두뇌 튼튼 놀이 · 할머니비서 대화하기
+     ========================================================================== */
+  var CARD_DEFS = [
+    { key: 'remote', label: '큰글씨 TV 리모컨' },
+    { key: 'health', label: '오늘의 건강체크' },
+    { key: 'brain', label: '두뇌 튼튼 놀이' },
+    { key: 'voice', label: '할머니비서 대화하기' }
+  ];
+  function normCardUse(c) {
+    c = (c && typeof c === 'object') ? c : {};
+    return {
+      sec: Math.max(0, Math.floor(Number(c.sec) || 0)),
+      count: Math.max(0, Math.floor(Number(c.count) || 0)),
+      firstAt: Math.max(0, Number(c.firstAt) || 0),
+      lastAt: Math.max(0, Number(c.lastAt) || 0)
+    };
+  }
+  /** cards 객체가 있으면 4카드 고정 순서로 정규화(이용 기록이 전혀 없으면 null) · 없으면 null */
+  function normCards(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var out = {}, any = false;
+    CARD_DEFS.forEach(function (d) {
+      var c = normCardUse(raw[d.key]);
+      out[d.key] = c;
+      if (c.sec > 0 || c.count > 0) any = true;
+    });
+    return any ? out : null;
+  }
+  /** points 객체 { today, total } — 둘 다 0이면 null */
+  function normPoints(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var today = Math.max(0, Math.floor(Number(raw.today) || 0));
+    var total = Math.max(0, Math.floor(Number(raw.total) || 0));
+    if (!today && !total) return null;
+    return { today: today, total: total };
+  }
+  /** 이용 시간 표기: 60초 미만 'M초' · 이상 'N분' 또는 'N분 M초' */
+  function fmtUseSec(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    if (sec < 60) return sec + '초';
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + '분' + (s ? (' ' + s + '초') : '');
+  }
+  function fmtPts(n) {
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    try { return n.toLocaleString('ko-KR'); } catch (e) { return String(n); }
+  }
+  function hasCardsField(x) { return !!(x && typeof x === 'object' && x.cards && typeof x.cards === 'object'); }
+  function hasPointsField(x) { return !!(x && typeof x === 'object' && x.points && typeof x.points === 'object'); }
+
   /** v5.5.12: 항목별 이용 내역 집계 (실제 저장된 items 만) */
   function activityBreakdown(items) {
     var map = {}, order = [];
@@ -2124,6 +2189,11 @@
     }
     var timeline = items.filter(function (it) { return Number(it.at) > 0; }).slice()
       .sort(function (a, b) { return Number(b.at) - Number(a.at); });
+    /* v5.5.15: 카드별 이용 시간 · 활동 포인트 (activity 우선, 없으면 report 스냅샷) — 필드 자체가 없는 과거 기록은 legacy */
+    var cardsRaw = hasCardsField(act) || hasCardsField(rep);
+    var cards = normCards(act && act.cards) || normCards(rep && rep.cards) || null;
+    var pointsRaw = hasPointsField(act) || hasPointsField(rep);
+    var points = normPoints(act && act.points) || normPoints(rep && rep.points) || null;
     var status = '';
     if (isPast) {
       if (rep) status = (rep.slot || '10:00') + ' 리포트' + (rep.generatedAt ? ' · ' + fmtClock(rep.generatedAt) + ' 정리' : '');
@@ -2138,7 +2208,8 @@
     return {
       isPast: isPast, date: date, title: isPast ? '지난 이용 리포트' : '오늘의 이용 리포트', count: count,
       firstAt: firstAt, lastAt: lastAt, summary: summary, breakdown: breakdown, basis: basis, recorded: recorded,
-      timeline: timeline, status: status, found: !!(rep || act), liveRep: liveRep, slot: slot
+      timeline: timeline, status: status, found: !!(rep || act), liveRep: liveRep, slot: slot,
+      cards: cards, cardsRaw: cardsRaw, points: points, pointsRaw: pointsRaw
     };
   }
   function renderReportDetail() {
@@ -2155,6 +2226,41 @@
       + '<div><small>첫 이용</small><b id="rdFirst" class="tval">' + (m.firstAt ? clockPartsHtml(m.firstAt) : '-') + '</b></div>'
       + '<div><small>마지막 이용</small><b id="rdLast" class="tval">' + (m.lastAt ? clockPartsHtml(m.lastAt) : '-') + '</b></div>'
       + '</div></section>';
+    /* v5.5.15: 카드별 이용 시간 — 4개 카드 고정 순서 · 큰 이용 시간 + 막대 + 진입 횟수 */
+    h += '<section class="rd-card" id="rdCardUsage"><h3 class="rd-h3">카드별 이용 시간</h3>';
+    if (m.cards) {
+      var maxSec = 0;
+      CARD_DEFS.forEach(function (d) { var c = m.cards[d.key]; if (c && c.sec > maxSec) maxSec = c.sec; });
+      h += '<ul class="rd-cards" id="rdCards">';
+      CARD_DEFS.forEach(function (d) {
+        var c = m.cards[d.key] || normCardUse(null);
+        var pct = maxSec > 0 ? Math.round(c.sec / maxSec * 100) : 0;
+        var zero = (c.sec <= 0 && c.count <= 0);
+        h += '<li class="rd-cu-item' + (zero ? ' is-zero' : '') + '" data-card="' + d.key + '">'
+          + '<div class="rd-cu-top"><span class="rd-cu-label">' + esc(d.label) + '</span>'
+          + '<span class="rd-cu-count">' + c.count + '회</span></div>'
+          + '<div class="rd-cu-time">' + esc(fmtUseSec(c.sec)) + '</div>'
+          + '<div class="rd-cu-bar" aria-hidden="true"><i style="width:' + (pct > 0 ? Math.max(4, pct) : 0) + '%"></i></div>'
+          + '</li>';
+      });
+      h += '</ul>';
+    } else if (m.cardsRaw) {
+      h += '<p class="rd-empty" id="rdCardsEmpty">아직 카드별 이용 기록이 없어요.</p>';
+    } else {
+      h += '<p class="rd-empty" id="rdCardsLegacy">카드별 집계 도입 전 기록</p>';
+    }
+    h += '</section>';
+    /* v5.5.15: 활동 포인트 — 오늘 +X P · 누적 Y P */
+    h += '<section class="rd-card" id="rdCardPoints"><h3 class="rd-h3">활동 포인트</h3>';
+    if (m.points) {
+      h += '<div class="rd-pts" id="rdPoints">'
+        + '<div class="rd-pt-box rd-pt-today"><b id="rdPointsToday">오늘 +' + fmtPts(m.points.today) + ' P</b></div>'
+        + '<div class="rd-pt-box rd-pt-total"><b id="rdPointsTotal">누적 ' + fmtPts(m.points.total) + ' P</b></div>'
+        + '</div>';
+    } else {
+      h += '<p class="rd-empty" id="rdPointsEmpty">' + (m.pointsRaw ? '아직 활동 포인트 기록이 없어요.' : '활동 포인트 기록이 없어요.') + '</p>';
+    }
+    h += '</section>';
     h += '<section class="rd-card"><h3 class="rd-h3">항목별 이용 내역' + (m.basis ? '<span class="rd-tag" id="rdBasis">' + esc(m.basis) + '</span>' : '') + '</h3>';
     if (m.breakdown.length) {
       h += '<ul class="rd-items" id="rdItems">';
@@ -2417,6 +2523,8 @@
     updateTalkMsgBtn();
     refreshRelTimes();
     checkDailyReport();
+    /* v5.5.15: 받은 안부 목록을 열어 둔 채 날짜가 바뀌면 '오늘' 카드 색 구분을 다시 그린다 */
+    if (state.estep === 'inbox' && elderVisible() && state.inboxDay !== todayKey()) renderInbox();
   }
 
   /* ==========================================================================
