@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.19 — v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   시니어테이블 가족앱 v5.5.20 — v5.5.20: 활동 로그 통합(카드·세부 활동)·안면 활력 중복 제거·지난 리포트 활동 포인트 라벨 · v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
    [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
@@ -704,6 +704,8 @@
       next[date] = {
         date: date, count: Number(d.count) || 0, firstAt: Number(d.firstAt) || 0, lastAt: Number(d.lastAt) || 0,
         items: Array.isArray(d.items) ? d.items.map(function (it) { return { type: String(it.type || ''), label: String(it.label || ''), at: Number(it.at) || 0 }; }) : [],
+        /* v5.5.20: 메인 앱(card-usage.js)이 기록한 4대 카드·세부 활동 로그 — 항목별 이용 내역·최근 활동에 합쳐 표시 */
+        cardItems: Array.isArray(d.cardItems) ? d.cardItems.map(function (it) { return { type: String(it.type || ''), label: String(it.label || ''), at: Number(it.at) || 0 }; }) : [],
         /* v5.5.15: 테이블 4카드 이용 시간·활동 포인트 (card-usage.js 가 같은 activity 문서에 기록) */
         cards: normCards(d.cards), points: normPoints(d.points)
       };
@@ -737,7 +739,7 @@
   function normVital(d, id) {
     d = d || {};
     return {
-      id: id || String(d.id || ''), createdAt: numOr0(d.createdAt), measuredAt: numOr0(d.measuredAt) || numOr0(d.createdAt),
+      id: id || String(d.id || ''), sessionId: String(d.sessionId || ''), createdAt: numOr0(d.createdAt), measuredAt: numOr0(d.measuredAt) || numOr0(d.createdAt),
       measuredAtText: String(d.measuredAtText || ''), userName: String(d.userName || ''),
       stage: numOr0(d.stage), stageName: String(d.stageName || ''), rangeLabel: String(d.rangeLabel || ''),
       weatherEmoji: String(d.weatherEmoji || ''), weatherName: String(d.weatherName || ''), totalScore: numOr0(d.totalScore),
@@ -768,6 +770,7 @@
   function healthBaseline() { if (!cloud.healthBaselineAt) cloud.healthBaselineAt = Date.now(); return cloud.healthBaselineAt; }
   function applyHealthResults(kind, list) {
     var isVital = kind === 'vital';
+    if (isVital) list = dedupeVitals(list);   /* v5.5.20: 중복 측정 제거 후 목록·건수 표시 */
     var known = isVital ? cloud.knownVital : cloud.knownOcr;
     var base = healthBaseline();
     var fresh = [];
@@ -780,6 +783,29 @@
     if (isVital) data.vitalResults = list; else data.healthOcr = list;
     persist(); renderHome();
     if (fresh.length) onHealthInfoArrived(kind, fresh[0], fresh);
+  }
+  /* v5.5.20: 안면 활력 결과 중복 제거 — sessionId(있으면) 또는 분 단위 측정 시각 + 단계 + 점수 기준
+     (자동 전송 + 수동 재전송으로 같은 측정이 두 문서로 저장된 경우 목록에 2줄씩 보이던 문제) */
+  function vitalDedupeKey(v) {
+    v = v || {};
+    if (v.sessionId) return 'sid:' + v.sessionId;
+    return 'm:' + Math.floor((Number(v.measuredAt) || Number(v.createdAt) || 0) / 60000) + '|' + (v.stage || 0) + '|' + (v.totalScore || 0);
+  }
+  function dedupeVitals(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (v) {
+      if (!v) return;
+      var k = vitalDedupeKey(v);
+      if (seen[k] != null) {
+        var i = seen[k];
+        /* 같은 측정 중복 → 더 최근에 저장된 문서(createdAt 큰 쪽)로 대체 */
+        if ((v.createdAt || 0) > (out[i].createdAt || 0)) out[i] = v;
+        return;
+      }
+      seen[k] = out.length;
+      out.push(v);
+    });
+    return out.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   }
   function onVitalSnap(snap) {
     var list = snap.docs.map(function (ds) { return normVital(ds.data(), ds.id); });
@@ -924,6 +950,14 @@
   /* ==========================================================================
      사용 기록 · 매일 리포트
      ========================================================================== */
+  /* v5.5.20: 가족 이벤트(items: 말로 전하기·안부 듣기·긴급연락) + 메인 앱 활동 로그(cardItems: 4대 카드·안면체크·두뇌놀이·OCR) 합본 (오래된 순) */
+  function activityItemsOf(act) {
+    if (!act) return [];
+    var a = Array.isArray(act.items) ? act.items : [];
+    var b = Array.isArray(act.cardItems) ? act.cardItems : [];
+    return a.concat(b).filter(function (it) { return it && (it.label || it.type); })
+      .sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
+  }
   function summarizeItems(items) {
     if (!items || !items.length) return '';
     var map = {}, order = [];
@@ -942,9 +976,11 @@
   }
   function buildReport(date, act, slot, genAt) {
     var count = (act && act.count) || 0;
+    var allItems = activityItemsOf(act);
+    if (allItems.length > count) count = allItems.length;
     return {
       date: date, slot: slot || '10:00', count: count, firstAt: (act && act.firstAt) || 0, lastAt: (act && act.lastAt) || 0,
-      summary: summarizeItems(act && act.items), comment: reportComment(count), generatedAt: genAt || Date.now(),
+      summary: summarizeItems(allItems), comment: reportComment(count), generatedAt: genAt || Date.now(),
       /* v5.5.15: 카드별 이용 시간·활동 포인트 스냅샷(있을 때만) */
       cards: normCards(act && act.cards), points: normPoints(act && act.points)
     };
@@ -956,7 +992,7 @@
     a.count = (a.count || 0) + 1;
     if (!a.firstAt) a.firstAt = now;
     a.lastAt = now;
-    a.items = (a.items || []).concat([{ type: type, label: label, at: now }]).slice(-12);
+    a.items = (a.items || []).concat([{ type: type, label: label, at: now }]).slice(-30);   /* v5.5.20: 최근 30건 보관 */
     persist();
     renderHome();
     if (cloud.status === 'online' && cloud.db) {
@@ -977,8 +1013,9 @@
     var cur = data.reports[today];
     var act = data.activity[today];
     // 오늘 테이블 사용 기록이 전혀 없으면 리포트를 만들지 않는다 (빈 방·읽기 전용 구독에서 불필요한 쓰기 방지)
-    if (!act || !(act.count > 0)) return;
-    act = { count: act.count || 0, firstAt: act.firstAt || 0, lastAt: act.lastAt || 0, items: act.items || [], cards: normCards(act.cards), points: normPoints(act.points) };
+    // v5.5.20: 가족 이벤트(count)가 없어도 메인 앱 활동 로그(cardItems: 카드·안면체크·두뇌놀이·OCR)가 있으면 리포트 생성
+    if (!act || (!(act.count > 0) && !activityItemsOf(act).length)) return;
+    act = { count: act.count || 0, firstAt: act.firstAt || 0, lastAt: act.lastAt || 0, items: act.items || [], cardItems: act.cardItems || [], cards: normCards(act.cards), points: normPoints(act.points) };
     var rep = buildReport(today, act, slot);
     // 같은 슬롯이라도 오늘 사용 기록이 바뀌었으면 리포트를 최신으로 다시 정리 (실시간 반영)
     var curCards = JSON.stringify((cur && cur.cards) || null), newCards = JSON.stringify(rep.cards || null);
@@ -2293,7 +2330,8 @@
       elCount.textContent = (act.count || 0) + '회';
       elFirst.innerHTML = act.firstAt ? clockPartsHtml(act.firstAt) : '-';
       elLast.innerHTML = act.lastAt ? clockPartsHtml(act.lastAt) : '-';
-      elSum.textContent = (act.count || 0) > 0 ? ('주요 이용 내역 · ' + (summarizeItems(act.items) || '기록 없음')) : '아직 오늘 테이블 사용 기록이 없어요.';
+      var liveItems = activityItemsOf(act);   /* v5.5.20: 카드·세부 활동 포함 요약 */
+      elSum.textContent = ((act.count || 0) > 0 || liveItems.length) ? ('주요 이용 내역 · ' + (summarizeItems(liveItems) || '기록 없음')) : '아직 오늘 테이블 사용 기록이 없어요.';
       elCom.textContent = '';
     }
     var keys = Object.keys(data.reports || {}).filter(function (k) { return k !== today; }).sort().reverse().slice(0, 7);
@@ -2333,13 +2371,14 @@
     var count = Number(base.count) || 0;
     var firstAt = Number(base.firstAt) || 0;
     var lastAt = Number(base.lastAt) || 0;
+    /* v5.5.20: activity 문서의 items(가족 이벤트) + cardItems(메인 4대 카드·안면체크·두뇌놀이·OCR 등) 를 합쳐 집계 */
+    var items = activityItemsOf(act);
     var summary = isPast
-      ? String((rep && rep.summary) || (act ? summarizeItems(act.items) : '') || '')
-      : (liveRep ? String(rep.summary || '') : summarizeItems(act && act.items));
-    // 항목(items)은 activity 문서에만 있다. base 와 같은 날 같은 횟수일 때만 항목 집계에 쓴다.
-    var items = (act && Array.isArray(act.items) && (Number(act.count) || 0) === count) ? act.items : [];
+      ? String((rep && rep.summary) || (items.length ? summarizeItems(items) : '') || '')
+      : (liveRep ? String(rep.summary || '') : summarizeItems(items));
     var breakdown = items.length ? activityBreakdown(items) : parseSummaryBreakdown(summary);
     var recorded = 0; breakdown.forEach(function (b) { recorded += (Number(b.count) || 0); });
+    if (recorded > count) count = recorded;   /* 카드·세부 활동까지 합치면 저장된 횟수보다 많을 수 있음 */
     var basis = '';
     if (breakdown.length) {
       if (items.length) basis = (recorded < count) ? ('전체 ' + count + '회 중 최근 기록 ' + recorded + '건 기준') : ('전체 ' + count + '회 기준');
@@ -2412,9 +2451,10 @@
     h += '<section class="rd-card" id="rdCardPoints"><h3 class="rd-h3">활동 포인트</h3>';
     if (m.points) {
       h += '<div class="rd-pts" id="rdPoints">'
-        + '<div class="rd-pt-box rd-pt-today"><b id="rdPointsToday">오늘 +' + fmtPts(m.points.today) + ' P</b></div>'
+        + '<div class="rd-pt-box rd-pt-today"><b id="rdPointsToday">' + (m.isPast ? '그날' : '오늘') + ' +' + fmtPts(m.points.today) + ' P</b></div>'
         + '<div class="rd-pt-box rd-pt-total"><b id="rdPointsTotal">누적 ' + fmtPts(m.points.total) + ' P</b></div>'
-        + '</div>';
+        + '</div>'
+        + (m.isPast ? '<p class="rd-points-note" id="rdPointsNote">※ 지난 리포트의 누적은 그날까지 쌓인 활동 포인트예요.</p>' : '');
     } else {
       h += '<p class="rd-empty" id="rdPointsEmpty">' + (m.pointsRaw ? '아직 활동 포인트 기록이 없어요.' : '활동 포인트 기록이 없어요.') + '</p>';
     }
@@ -2434,11 +2474,18 @@
       h += '</ul></section>';
     }
     if (m.timeline.length) {
+      var TL_DEFAULT = 20;   /* v5.5.20: 기본 20건까지 표시 + [더 보기] 로 전체 확장 */
+      var tlMore = !!state.repDetailMore;
+      var tlShow = tlMore ? m.timeline : m.timeline.slice(0, TL_DEFAULT);
       h += '<section class="rd-card"><h3 class="rd-h3">최근 활동 <span class="rd-tag">최근 순 · ' + m.timeline.length + '건</span></h3><ul class="rd-tl" id="rdTimeline">';
-      m.timeline.forEach(function (it) {
+      tlShow.forEach(function (it) {
         h += '<li><span class="rd-tl-time">' + clockPartsHtml(Number(it.at)) + '</span><span class="rd-tl-label">' + esc(String(it.label || it.type || '이용')) + '</span></li>';
       });
-      h += '</ul></section>';
+      h += '</ul>';
+      if (m.timeline.length > TL_DEFAULT) {
+        h += '<button type="button" class="rd-more-btn" id="rdTimelineMore">' + (tlMore ? '접기 ▴' : ('더 보기 ▾ (' + (m.timeline.length - TL_DEFAULT) + '건 더)')) + '</button>';
+      }
+      h += '</section>';
     } else if (m.count > 0) {
       h += '<section class="rd-card"><h3 class="rd-h3">최근 활동</h3><p class="rd-empty">활동 시각이 저장되어 있지 않아요.</p></section>';
     }
@@ -2447,6 +2494,7 @@
   function openReportDetail(kind, date, openerSel) {
     if (!data) return;
     state.repDetail = { kind: kind === 'past' ? 'past' : 'today', date: date || '' };
+    state.repDetailMore = false;
     state.repDetailOpener = openerSel || (kind === 'past' ? ('[data-report-more="' + String(date || '') + '"]') : '#reportMoreBtn');
     var box = $('#reportDetail'); if (!box) return;
     box.hidden = false;
@@ -2495,7 +2543,8 @@
       updateHealthAccSummary();
       return;
     }
-    if (upd) upd.textContent = fmtAgo(latest.measuredAt || latest.createdAt);
+    if (upd) upd.textContent = fmtAgo(latest.measuredAt || latest.createdAt) + ' · 총 ' + list.length + '건';
+    var vcnt = $('#vitalCount'); if (vcnt) vcnt.textContent = list.length ? ('총 ' + list.length + '건') : '';
     var h = '<div class="hacc-row" id="haccVitalRow">';
     if (latest.capture) h += '<img class="hv-thumb hacc-thumb" id="hvThumb" src="' + esc(latest.capture) + '" alt="' + esc(elderName()) + ' 얼굴 캡처 사진" />';
     h += '<div class="hacc-txt">'
@@ -3148,6 +3197,13 @@
     });
     on('#rdBack', 'click', closeReportDetail);
     on('#rdCloseBtn', 'click', closeReportDetail);
+    /* v5.5.20: 최근 활동 [더 보기] 확장 */
+    on('#rdBody', 'click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('#rdTimelineMore') : null;
+      if (!b) return;
+      state.repDetailMore = !state.repDetailMore;
+      renderReportDetail();
+    });
     on('#reportDetail', 'click', function (ev) { if (ev.target === $('#reportDetail')) closeReportDetail(); });
     /* v5.5.16: 오늘의 안면 활력 체크 — 상세 시트 · 최근 기록 목록 */
     on('#healthAcc', 'click', function (ev) {
