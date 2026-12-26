@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.16 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.17 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.16 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.17 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -65,7 +65,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.16</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.17</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -312,6 +312,21 @@
           <section class="p-panel on" data-panel="home" id="panelHome">
             <!-- v5.5.10: 홈·리포트 = 대시보드 요약 톤(강조 헤더 카드) -->
             <div class="p-pagehead home" id="pageHeadHome"><strong><svg class="ic"><use href="#i-home"/></svg>홈·리포트</strong><span>오늘의 테이블 상태 요약</span></div>
+            <!-- v5.5.17: 건강정보 도착 중요 알림 배너 (vital_results / health_ocr 신규 문서 도착 시에만) -->
+            <article class="p-card health-alert" id="healthAlertBanner" hidden role="alert" aria-live="assertive">
+              <div class="ha-main">
+                <span class="ha-ic" aria-hidden="true"><svg class="ic"><use href="#i-heart"/></svg></span>
+                <div class="ha-txt">
+                  <strong id="healthAlertText">중요확인 : "님이 건강정보를 보내셨습니다"</strong>
+                  <small id="healthAlertSub"></small>
+                </div>
+              </div>
+              <div class="ha-actions">
+                <button type="button" id="healthAlertOpen" class="ha-btn primary">확인하기</button>
+                <button type="button" id="healthAlertClose" class="ha-btn" aria-label="알림 닫기">닫기</button>
+              </div>
+            </article>
+
             <article class="p-card safety" id="safetyCard" data-level="calm" data-reason="">
               <div class="safety-main">
                 <span class="safety-ic"><svg class="ic"><use href="#i-shield"/></svg></span>
@@ -354,21 +369,44 @@
               <p class="rep-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
-            <!-- v5.5.16: 오늘의 안면 활력 체크 (스마트 활력테이블 캡처 + 메일과 동일한 정리 항목) -->
-            <article class="p-card health" id="healthCard">
-              <header class="pc-head"><strong><svg class="ic"><use href="#i-heart"/></svg>오늘의 안면 활력 체크</strong><span class="pc-side" id="hvUpdated">기록 없음</span></header>
-              <div id="vitalLatest"></div>
-              <div id="vitalRecentWrap" hidden>
-                <div class="hv-sub">최근 기록</div>
-                <div class="hv-recent" id="vitalRecent"></div>
-              </div>
-              <p class="rep-note">※ 비접촉 카메라 기반 참고 수치이며 의료기기 진단이 아니에요.</p>
-            </article>
+            <!-- v5.5.17: 오늘의 안면 활력 체크 + 건강 체크 기록(OCR) 통합 펼침 메뉴(아코디언) — 접힘 상태에서도 두 항목 간략 요약 + 고정 [자세히 보기] 버튼 -->
+            <article class="p-card acc health-acc" id="healthAcc" data-acc="health">
+              <button type="button" class="acc-head" id="healthAccHead" aria-expanded="false" aria-controls="healthAccBody">
+                <span class="acc-top">
+                  <span class="acc-title"><svg class="ic"><use href="#i-heart"/></svg><strong>건강 체크</strong></span>
+                  <span class="acc-chev"><span class="acc-chev-txt">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                </span>
+                <span class="acc-sum" id="healthAccSum">기록 없음</span>
+              </button>
 
-            <!-- v5.5.16: 건강 체크 기록 — 혈압·혈당·체온·체중 (OCR 시험판) -->
-            <article class="p-card health-ocr" id="healthOcrCard">
-              <header class="pc-head"><strong><svg class="ic"><use href="#i-report"/></svg>건강 체크 기록</strong><span class="pc-side" id="ocrCount"></span></header>
-              <div id="ocrList"></div>
+              <div class="hacc-brief" id="healthAccBrief">
+                <section class="hacc-item" id="healthCard" aria-label="오늘의 안면 활력 체크">
+                  <div class="hacc-head-row">
+                    <strong class="hacc-title"><svg class="ic"><use href="#i-heart"/></svg>오늘의 안면 활력 체크</strong>
+                    <span class="hacc-when" id="hvUpdated">기록 없음</span>
+                  </div>
+                  <div id="vitalLatest"></div>
+                </section>
+                <section class="hacc-item" id="healthOcrCard" aria-label="건강 체크 기록 (OCR)">
+                  <div class="hacc-head-row">
+                    <strong class="hacc-title"><svg class="ic"><use href="#i-report"/></svg>건강 체크 기록 (OCR)</strong>
+                    <span class="hacc-when" id="ocrCount"></span>
+                  </div>
+                  <div id="ocrBrief"></div>
+                </section>
+              </div>
+
+              <div class="acc-body" id="healthAccBody" hidden>
+                <div class="hacc-expand" id="vitalRecentWrap" hidden>
+                  <div class="hv-sub">최근 기록 · 안면 활력 체크</div>
+                  <div class="hv-recent" id="vitalRecent"></div>
+                  <p class="rep-note">※ 비접촉 카메라 기반 참고 수치이며 의료기기 진단이 아니에요.</p>
+                </div>
+                <div class="hacc-expand" id="ocrExpandWrap" hidden>
+                  <div class="hv-sub">건강 체크 기록 (OCR) · 전체</div>
+                  <div id="ocrList"></div>
+                </div>
+              </div>
             </article>
 
             <article class="p-card rep-history">
@@ -540,7 +578,7 @@
           </div>
         </div>
 
-        <!-- v5.5.16: 안면 활력 체크 상세 — 캡처 사진 + 메일과 동일한 정리 항목 표 + 측정 시각 -->
+        <!-- v5.5.17: 안면 활력 체크 상세 — 얼굴 사진 단독 크게 + 측정 결과 정리 표 -->
         <div class="rep-detail" id="vitalDetail" hidden role="dialog" aria-modal="true" aria-labelledby="vdTitle">
           <header class="rd-head">
             <button type="button" class="rd-back" id="vdBack" aria-label="뒤로가기"><svg class="ic"><use href="#i-arrow-left"/></svg><span>뒤로가기</span></button>
