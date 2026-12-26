@@ -1105,3 +1105,53 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
 @media (max-width: 380px) {
   .rd-pt-box b { font-size: clamp(15px, 22cqi, 20px); }
 }
+
+/* ==========================================================================
+   v5.5.16 — 오늘의 안면 활력 체크(캡처 사진 + 메일과 동일한 정리 항목 표) · 건강 체크 기록([OCR 시험판])
+   ========================================================================== */
+.hv-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hv-thumb { width: 84px; height: 56px; border-radius: 10px; object-fit: cover; border: 1.5px solid #D9CFBB; background: #F3EBDC; flex: 0 0 auto; }
+.hv-head-txt { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; }
+.hv-stage { font-size: 15.5px; font-weight: 900; color: #23402F; letter-spacing: -.02em; word-break: keep-all; overflow-wrap: anywhere; }
+.hv-score { font-size: 12.5px; font-weight: 700; color: var(--ink2); word-break: keep-all; }
+.hv-score b { font-size: 14.5px; font-weight: 900; color: var(--sage-d); }
+.hv-when { font-size: 11.5px; font-weight: 600; color: var(--ink3); word-break: keep-all; }
+.hv-mini { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.hv-mini span { font-size: 12px; font-weight: 700; color: var(--ink2); background: var(--cream); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.hv-mini b { font-weight: 900; color: var(--ink); }
+.hv-comment { font-size: 12.5px; font-weight: 700; color: var(--ink2); }
+.hv-empty, .ocr-empty { margin: 4px 0 0; font-size: 12.5px; color: var(--ink2); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.hv-sub { margin: 10px 0 4px; font-size: 12px; font-weight: 800; color: var(--ink3); }
+.hv-recent { display: flex; flex-direction: column; gap: 5px; }
+.hv-rec-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; width: 100%; text-align: left; background: #FFFFFF; border: 1.5px solid #D9CFBB; border-radius: 11px; padding: 7px 10px; min-width: 0; }
+.hv-rec-row.is-latest { background: #EDF6F0; border-color: #9CCBB0; }
+.hv-rec-when { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 800; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.hv-rec-stage { font-size: 12px; font-weight: 800; color: var(--sage-d); white-space: nowrap; }
+.hv-rec-go { font-size: 12px; font-weight: 800; color: var(--sage); white-space: nowrap; }
+/* 건강 체크 기록 (OCR 시험판) */
+.ocr-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ocr-item { background: #FFFFFF; border: 1.5px solid #D9CFBB; border-radius: 12px; padding: 9px 11px 9px; min-width: 0; }
+.ocr-top { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; min-width: 0; }
+.ocr-badge { font-size: 11px; font-weight: 900; color: #8A5A12; background: #FFF6DC; border: 1.5px solid #E6C777; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.ocr-label { font-size: 13.5px; font-weight: 900; color: var(--ink); }
+.ocr-when { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--ink3); white-space: nowrap; }
+.ocr-val { margin-top: 4px; font-size: 20px; font-weight: 900; color: #23402F; letter-spacing: -.02em; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+.ocr-val small { font-size: 12px; font-weight: 800; color: var(--ink2); }
+.ocr-sub { margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--ink3); word-break: keep-all; overflow-wrap: anywhere; }
+/* 안면 활력 체크 상세 시트 */
+.vd-score-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+.vd-emoji { font-size: 34px; line-height: 1; }
+.vd-score-row b { display: block; font-size: 16px; font-weight: 900; color: #23402F; word-break: keep-all; overflow-wrap: anywhere; }
+.vd-score-row small { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink2); word-break: keep-all; }
+.vd-capture { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: 12px; border: 1.5px solid #D9CFBB; background: #F3EBDC; }
+.vd-table { margin: 9px 0 0; padding: 0; display: flex; flex-direction: column; }
+.vd-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
+.vd-row:first-child { border-top: 0; }
+.vd-row dt { flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: var(--ink2); word-break: keep-all; }
+.vd-row dd { margin: 0; flex: 1 1 auto; min-width: 0; text-align: right; font-size: 13.5px; font-weight: 900; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.vd-text { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.vd-quote { margin: 7px 0 0; font-size: 12px; font-weight: 700; color: var(--sage-d); background: #EDF6F0; border: 1px solid #9CCBB0; border-radius: 10px; padding: 6px 9px; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .hv-thumb { width: 72px; height: 50px; }
+  .ocr-val { font-size: 18px; }
+}

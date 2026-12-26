@@ -1,5 +1,6 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.15 — 오늘의 이용 리포트에 메인 4카드(큰글씨 TV 리모컨·오늘의 건강체크·두뇌 튼튼 놀이·할머니비서 대화하기) 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분 · v5.5.13 기능 유지
+   시니어테이블 가족앱 v5.5.16 — 오늘의 안면 활력 체크(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
    사용자 이름 전체 실시간 동기화 · 말로 전하기 2×2([말하기]/[이어서 말하기]/[다시하기]/[뒤로가기]) ·
@@ -49,6 +50,7 @@
     lastTel: '', notifyState: 'web', lastListenId: '', demo: false,
     talkFrom: 'main',
     repDetail: null, repDetailOpener: '',
+    vitalDetail: null, vitalDetailOpener: '',
     presence: { known: false, exists: false, online: false, lastHeartbeatAt: 0, source: '', updatedAt: 0, pendingOffAt: 0, lastAt: 0 },
     acc: { profile: false, parent: false, report: false, notify: false },
     ka: { loaded: false, supported: false, running: false, enabled: true, ignoring: true, roomId: '', pollIntervalSec: 6, lastPollAt: 0, lastError: '', lastRefresh: 0, lastKey: '' }
@@ -121,7 +123,8 @@
     return {
       v: 20, seeded: false,
       settings: { roomId: defRoom(), myMemberId: '', viewerId: '', pendingProfile: false, parentRole: '어머니', parentPhone: '', reportTimes: ['10:00', '20:00'], inactiveHours: 4, minUses: 1, primaryGuardianId: '', primaryGuardianName: '' },
-      families: [], messages: [], outbox: [], activity: {}, reports: {}, emergencies: []
+      families: [], messages: [], outbox: [], activity: {}, reports: {}, emergencies: [],
+      vitalResults: [], healthOcr: []
     };
   }
   function loadData() {
@@ -136,6 +139,8 @@
     if (!Array.isArray(d.outbox)) d.outbox = [];
     if (!Array.isArray(d.settings.reportTimes) || !d.settings.reportTimes.length) d.settings.reportTimes = ['10:00', '20:00'];
     d.activity = d.activity || {}; d.reports = d.reports || {}; d.emergencies = d.emergencies || [];
+    if (!Array.isArray(d.vitalResults)) d.vitalResults = [];
+    if (!Array.isArray(d.healthOcr)) d.healthOcr = [];
     return d;
   }
   function persist() { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { } }
@@ -527,6 +532,9 @@
       cloud.unsubs.push(roomRef.collection('emergencies').orderBy('createdAt', 'desc').limit(10).onSnapshot(guard(onEmergenciesSnap), onErr));
       // v5.5.10: 테이블 전원/연결 상태(presence) 실시간 구독
       cloud.unsubs.push(roomRef.collection('status').doc('presence').onSnapshot(guard(onPresenceSnap), onErr));
+      // v5.5.16: 스마트 활력테이블 → 가족앱 (안면 활력 체크 결과·캡처 · OCR 시험판 건강 체크)
+      cloud.unsubs.push(roomRef.collection('vital_results').orderBy('createdAt', 'desc').limit(20).onSnapshot(guard(onVitalSnap), onErr));
+      cloud.unsubs.push(roomRef.collection('health_ocr').orderBy('createdAt', 'desc').limit(20).onSnapshot(guard(onHealthOcrSnap), onErr));
     } catch (e) { cloud.error = String((e && e.message) || e); setCloudStatus('local'); renderAll(); }
   }
 
@@ -717,6 +725,61 @@
     persist();
     renderHome();
   }
+
+  /* ==========================================================================
+     v5.5.16 — 오늘의 안면 활력 체크(families/{room}/vital_results)
+                건강 체크 기록(families/{room}/health_ocr · OCR 시험판)
+     ========================================================================== */
+  function numOr0(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function normVital(d, id) {
+    d = d || {};
+    return {
+      id: id || String(d.id || ''), createdAt: numOr0(d.createdAt), measuredAt: numOr0(d.measuredAt) || numOr0(d.createdAt),
+      measuredAtText: String(d.measuredAtText || ''), userName: String(d.userName || ''),
+      stage: numOr0(d.stage), stageName: String(d.stageName || ''), rangeLabel: String(d.rangeLabel || ''),
+      weatherEmoji: String(d.weatherEmoji || ''), weatherName: String(d.weatherName || ''), totalScore: numOr0(d.totalScore),
+      avgHeart: numOr0(d.avgHeart), avgBreath: numOr0(d.avgBreath), avgBlink: numOr0(d.avgBlink),
+      avgEmotion: numOr0(d.avgEmotion), avgPosture: numOr0(d.avgPosture),
+      eyeOpenPct: numOr0(d.eyeOpenPct), smilePct: numOr0(d.smilePct),
+      shoulderAngleDeg: numOr0(d.shoulderAngleDeg), neckForwardScore: numOr0(d.neckForwardScore),
+      gazeReactionMs: numOr0(d.gazeReactionMs), gazeFocusScore: numOr0(d.gazeFocusScore),
+      gazeGuideTitle: String(d.gazeGuideTitle || ''), gazeGuideDesc: String(d.gazeGuideDesc || ''),
+      sympatheticPct: numOr0(d.sympatheticPct), parasympatheticPct: numOr0(d.parasympatheticPct),
+      ansGrade: String(d.ansGrade || ''), ansBalanceScore: numOr0(d.ansBalanceScore),
+      voicePrompt: String(d.voicePrompt || ''), fullCombinedText: String(d.fullCombinedText || ''),
+      detailLine1: String(d.detailLine1 || ''), detailLine2: String(d.detailLine2 || ''),
+      message: String(d.message || ''), capture: String(d.capture || ''), captureKB: numOr0(d.captureKB)
+    };
+  }
+  function normOcr(d, id) {
+    d = d || {};
+    return {
+      id: id || String(d.id || ''), createdAt: numOr0(d.createdAt), measuredAt: numOr0(d.measuredAt) || numOr0(d.createdAt),
+      type: String(d.type || 'bp'), label: String(d.label || '혈압'), unit: String(d.unit || ''), text: String(d.text || ''),
+      systolic: numOr0(d.systolic), diastolic: numOr0(d.diastolic), pulse: numOr0(d.pulse), value: numOr0(d.value),
+      recognizedText: String(d.recognizedText || ''), confidence: numOr0(d.confidence), userName: String(d.userName || '')
+    };
+  }
+  function onVitalSnap(snap) {
+    var list = snap.docs.map(function (ds) { return normVital(ds.data(), ds.id); });
+    list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    data.vitalResults = list;
+    persist(); renderHome();
+  }
+  function onHealthOcrSnap(snap) {
+    var list = snap.docs.map(function (ds) { return normOcr(ds.data(), ds.id); });
+    list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    data.healthOcr = list;
+    persist(); renderHome();
+  }
+  window.__sfSetVitalResults = function (list) {
+    data.vitalResults = (list || []).map(function (x) { return normVital(x, x.id); }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    persist(); renderHome();
+  };
+  window.__sfSetHealthOcr = function (list) {
+    data.healthOcr = (list || []).map(function (x) { return normOcr(x, x.id); }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    persist(); renderHome();
+  };
 
   function onEmergenciesSnap(snap) {
     var first = !cloud.emgReady;
@@ -2308,6 +2371,143 @@
     if (op) { var el = document.querySelector(op); if (el && typeof el.focus === 'function') { try { el.focus(); } catch (e) { } } }
   }
   window.__sfReportDetail = { open: openReportDetail, close: closeReportDetail };
+  /* ==========================================================================
+     v5.5.16 — 오늘의 안면 활력 체크 카드 · 건강 체크 기록(OCR 시험판) · 상세 시트
+     ========================================================================== */
+  function vitalDateLabel(ts) {
+    var d = new Date(ts || Date.now());
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WD[d.getDay()] + ') ' + fmtClock(ts || Date.now());
+  }
+  function renderVitalCard() {
+    var list = data.vitalResults || [];
+    var latest = list[0] || null;
+    var box = $('#vitalLatest'); if (!box) return;
+    var upd = $('#hvUpdated');
+    var recentWrap = $('#vitalRecentWrap'), recent = $('#vitalRecent');
+    if (!latest) {
+      if (upd) upd.textContent = '기록 없음';
+      box.innerHTML = '<p class="hv-empty" id="hvEmpty">아직 가족앱으로 온 안면 활력 체크 기록이 없어요.<br>스마트 활력테이블에서 측정을 마치면 결과와 캡처 사진이 여기에 도착해요.</p>';
+      if (recentWrap) recentWrap.hidden = true;
+      if (recent) recent.innerHTML = '';
+      return;
+    }
+    if (upd) upd.textContent = fmtAgo(latest.measuredAt || latest.createdAt);
+    var h = '<div class="hv-head">';
+    if (latest.capture) h += '<img class="hv-thumb" id="hvThumb" src="' + esc(latest.capture) + '" alt="' + esc(elderName()) + ' 얼굴 캡처 사진" />';
+    h += '<div class="hv-head-txt">'
+      + '<div class="hv-stage" id="hvStage">' + esc((latest.weatherEmoji ? latest.weatherEmoji + ' ' : '') + latest.stage + '단계 · ' + latest.stageName) + '</div>'
+      + '<div class="hv-score" id="hvScore">종합 <b>' + latest.totalScore + '점</b> · ' + esc(latest.rangeLabel) + '</div>'
+      + '<div class="hv-when" id="hvWhen">' + esc(vitalDateLabel(latest.measuredAt || latest.createdAt)) + '</div>'
+      + '</div></div>';
+    h += '<div class="hv-mini" id="hvMini">'
+      + '<span>심박 <b>' + latest.avgHeart + '</b> BPM</span>'
+      + '<span>호흡 <b>' + latest.avgBreath + '</b> 회/분</span>'
+      + '<span>표정 <b>' + latest.avgEmotion + '</b> 점</span>'
+      + '<span>자세 <b>' + latest.avgPosture + '</b> 점</span>'
+      + '</div>';
+    h += '<div class="rep-foot"><p class="rep-comment hv-comment">' + esc(latest.detailLine1 || '') + '</p>'
+      + '<button type="button" class="pc-link hv-more" id="vitalMoreBtn" data-vital-open="' + esc(latest.id) + '" aria-label="오늘의 안면 활력 체크 자세히 보기">자세히 보기 →</button></div>';
+    box.innerHTML = h;
+    if (recentWrap) recentWrap.hidden = false;
+    if (recent) {
+      recent.innerHTML = list.slice(0, 5).map(function (r, i) {
+        return '<button type="button" class="hv-rec-row' + (i === 0 ? ' is-latest' : '') + '" data-vital-open="' + esc(r.id) + '">'
+          + '<span class="hv-rec-when">' + esc(vitalDateLabel(r.measuredAt || r.createdAt)) + '</span>'
+          + '<span class="hv-rec-stage">' + esc(r.stage + '단계 · ' + r.totalScore + '점') + '</span>'
+          + '<span class="hv-rec-go">보기 →</span></button>';
+      }).join('');
+    }
+  }
+  function renderHealthOcr() {
+    var list = data.healthOcr || [];
+    var box = $('#ocrList'); if (!box) return;
+    var cnt = $('#ocrCount'); if (cnt) cnt.textContent = list.length ? (list.length + '건') : '';
+    if (!list.length) {
+      box.innerHTML = '<p class="ocr-empty" id="ocrEmpty">아직 OCR로 보낸 건강 체크 기록이 없어요.<br>스마트 활력테이블의 [기기 화면 숫자 읽기 (OCR 시험판)]으로 혈압·혈당·체온·체중을 보내면 여기에 표시돼요.</p>';
+      return;
+    }
+    box.innerHTML = '<ul class="ocr-list" id="ocrItems">' + list.slice(0, 8).map(function (r) {
+      var big = (r.type === 'bp')
+        ? ((r.systolic || 0) + '/' + (r.diastolic || 0) + ' <small>mmHg</small> · 맥박 ' + (r.pulse || 0) + '회/분')
+        : ((r.value || 0) + ' <small>' + esc(r.unit || '') + '</small>');
+      return '<li class="ocr-item" data-ocr-id="' + esc(r.id) + '" data-ocr-type="' + esc(r.type) + '">'
+        + '<div class="ocr-top"><span class="ocr-badge">[OCR 시험판]</span><span class="ocr-label">' + esc(r.label || '') + '</span><span class="ocr-when">' + esc(fmtClock(r.measuredAt || r.createdAt)) + '</span></div>'
+        + '<div class="ocr-val">' + big + '</div>'
+        + '<div class="ocr-sub">' + esc(fmtDateShort(todayKey(r.measuredAt || r.createdAt))) + ' · ' + esc(elderName()) + ' · 눈으로 확인 후 전송</div>'
+        + '</li>';
+    }).join('') + '</ul>';
+  }
+  function findVital(id) {
+    var l = data.vitalResults || [];
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return l[0] || null;
+  }
+  function vitalDetailRows(v) {
+    return [
+      ['종합 상태', v.stage + '단계 · ' + v.stageName + ' (' + v.rangeLabel + ') · 종합 ' + v.totalScore + '점'],
+      ['심박 · 이완도', v.avgHeart + ' BPM'],
+      ['호흡 리듬', v.avgBreath + ' 회/분'],
+      ['눈 깜빡임 · 피로', v.avgBlink + ' 회/분 · 눈뜨임 ' + v.eyeOpenPct + '%'],
+      ['표정 · 교류 활력', v.avgEmotion + ' 점 · 미소 ' + v.smilePct + '%'],
+      ['상체 정렬 · 자세', v.avgPosture + ' 점 · 기울기 ' + v.shoulderAngleDeg + '°'],
+      ['시선 반응 체크', v.gazeReactionMs + ' ms · 집중 ' + v.gazeFocusScore + '점'],
+      ['교감 · 부교감 신경 균형', '교감 ' + v.sympatheticPct + '% · 부교감 ' + v.parasympatheticPct + '% · 거북목 ' + v.neckForwardScore + '/100 · ' + v.ansGrade],
+      ['측정 시각', v.measuredAtText || vitalDateLabel(v.measuredAt || v.createdAt)]
+    ];
+  }
+  function renderVitalDetail() {
+    var box = $('#vitalDetail'); if (!box || box.hidden) return;
+    var v = findVital(state.vitalDetail && state.vitalDetail.id);
+    var titleEl = $('#vdTitle'); if (titleEl) titleEl.textContent = '오늘의 안면 활력 체크';
+    var body = $('#vdBody'); if (!body) return;
+    if (!v) { body.innerHTML = '<section class="rd-card"><p class="rd-empty">아직 기록이 없어요.</p></section>'; return; }
+    var ts = v.measuredAt || v.createdAt;
+    var h = '';
+    h += '<section class="rd-card" id="vdHeadCard">';
+    h += '<div class="rd-date">' + esc(fmtDateShort(todayKey(ts))) + (todayKey(ts) === todayKey() ? ' · 오늘' : '') + '</div>';
+    h += '<p class="rd-sub" id="vdWhen">측정 시각 · ' + esc(v.measuredAtText || fmtClock(ts)) + '</p>';
+    h += '<div class="vd-score-row"><span class="vd-emoji">' + esc(v.weatherEmoji || '🙂') + '</span><div><b id="vdStage">' + esc(v.stage + '단계 · ' + v.stageName) + '</b><small id="vdScore">' + esc(v.rangeLabel + ' · 종합 ' + v.totalScore + '점') + '</small></div></div>';
+    h += '</section>';
+    h += '<section class="rd-card" id="vdCaptureCard"><h3 class="rd-h3">' + esc(elderName()) + ' 캡처 사진</h3>';
+    if (v.capture) h += '<img class="vd-capture" id="vdCapture" src="' + esc(v.capture) + '" alt="' + esc(elderName()) + ' 얼굴 캡처 사진" />';
+    else h += '<p class="rd-empty" id="vdNoCapture">캡처 사진이 저장되어 있지 않아요.</p>';
+    h += '</section>';
+    h += '<section class="rd-card" id="vdTableCard"><h3 class="rd-h3">측정 결과 정리 <span class="rd-tag">메일과 동일한 항목</span></h3>';
+    h += '<dl class="vd-table" id="vdTable">';
+    vitalDetailRows(v).forEach(function (r) {
+      h += '<div class="vd-row"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
+    });
+    h += '</dl></section>';
+    if (v.fullCombinedText) {
+      h += '<section class="rd-card" id="vdSummaryCard"><h3 class="rd-h3">안내 문장</h3><p class="vd-text" id="vdSummary">' + esc(v.fullCombinedText) + '</p>'
+        + (v.voicePrompt ? '<p class="vd-quote">🔊 음성 안내: "' + esc(v.voicePrompt) + '"</p>' : '') + '</section>';
+    }
+    if (v.gazeGuideTitle) {
+      h += '<section class="rd-card" id="vdGazeCard"><h3 class="rd-h3">시선 반응 체크</h3><p class="vd-text" id="vdGazeTitle">' + esc(v.gazeGuideTitle) + '</p><p class="rd-sub">' + esc(v.gazeGuideDesc) + '</p></section>';
+    }
+    body.innerHTML = h;
+  }
+  function openVitalDetail(id) {
+    if (!data) return;
+    state.vitalDetail = { id: id || ((data.vitalResults || [])[0] || {}).id || '' };
+    var box = $('#vitalDetail'); if (!box) return;
+    box.hidden = false;
+    renderVitalDetail();
+    var body = $('#vdBody'); if (body) body.scrollTop = 0;
+    var bk = $('#vdBack'); if (bk) { try { bk.focus(); } catch (e) { } }
+  }
+  function closeVitalDetail() {
+    var box = $('#vitalDetail'); if (!box || box.hidden) return;
+    box.hidden = true;
+    state.vitalDetail = null;
+  }
+  window.__sfVitalDetail = { open: openVitalDetail, close: closeVitalDetail };
+  function renderHealth() {
+    renderVitalCard();
+    renderHealthOcr();
+    if (state.vitalDetail) renderVitalDetail();
+  }
+
   function renderRecent() {
     var me = myMember();
     // v0.2.1: 대화 탭과 동일하게 위쪽=이전, 아래쪽=신규(오름차순)
@@ -2323,6 +2523,7 @@
     renderHeader();
     renderSafety();
     renderReport();
+    renderHealth();
     renderRecent();
   }
 
@@ -2680,8 +2881,20 @@
     on('#rdBack', 'click', closeReportDetail);
     on('#rdCloseBtn', 'click', closeReportDetail);
     on('#reportDetail', 'click', function (ev) { if (ev.target === $('#reportDetail')) closeReportDetail(); });
+    /* v5.5.16: 오늘의 안면 활력 체크 — 상세 시트 · 최근 기록 목록 */
+    on('#healthCard', 'click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-vital-open]') : null;
+      if (!t) return;
+      openVitalDetail(t.getAttribute('data-vital-open') || '');
+    });
+    on('#vdBack', 'click', closeVitalDetail);
+    on('#vdCloseBtn', 'click', closeVitalDetail);
+    on('#vitalDetail', 'click', function (ev) { if (ev.target === $('#vitalDetail')) closeVitalDetail(); });
     document.addEventListener('keydown', function (ev) {
-      if ((ev.key === 'Escape' || ev.key === 'Esc') && state.repDetail) { ev.preventDefault(); closeReportDetail(); }
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        if (state.repDetail) { ev.preventDefault(); closeReportDetail(); }
+        else if (state.vitalDetail) { ev.preventDefault(); closeVitalDetail(); }
+      }
     });
     $$('#chatFilter button').forEach(function (b) { b.addEventListener('click', function () { state.filter = b.dataset.filter || 'all'; renderChat(); }); });
     on('#chatForm', 'submit', function (ev) { ev.preventDefault(); sendReply(); });
