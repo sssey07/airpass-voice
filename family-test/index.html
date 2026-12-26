@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.17 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.18 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.17 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분.">
+<meta name="description" content="시니어테이블 가족앱 v5.5.18 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분 · 안면 활력 캡처 사진 잘림 없음(object-fit: contain).">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -65,7 +65,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.17</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.18</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -405,6 +405,7 @@
                 <div class="hacc-expand" id="ocrExpandWrap" hidden>
                   <div class="hv-sub">건강 체크 기록 (OCR) · 전체</div>
                   <div id="ocrList"></div>
+                  <p class="rep-note" id="ocrRefNote">※ 참고용 기준이며 의료진단이 아닙니다.</p>
                 </div>
               </div>
             </article>

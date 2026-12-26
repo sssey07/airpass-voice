@@ -1138,13 +1138,25 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
 .ocr-val { margin-top: 4px; font-size: 20px; font-weight: 900; color: #23402F; letter-spacing: -.02em; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 .ocr-val small { font-size: 12px; font-weight: 800; color: var(--ink2); }
 .ocr-sub { margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--ink3); word-break: keep-all; overflow-wrap: anywhere; }
+/* ===== v5.5.18: OCR 참고 분류 뱃지 — 정상 세이지그린 / 주의 앰버·주황 / 높음·낮음(비정상) 테라코타·빨강 ===== */
+.ocr-verdict-badge { display: inline-block; vertical-align: middle; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 900; line-height: 1.35; white-space: nowrap; }
+.ocr-verdict-badge.green { background: #DDF3E4; color: #1D5C3A; border: 1.5px solid #7CC79A; }
+.ocr-verdict-badge.amber { background: #FFF0CC; color: #8A5200; border: 1.5px solid #E8B04A; }
+.ocr-verdict-badge.red { background: #FDE4DC; color: #A32A12; border: 1.5px solid #E28670; }
+.ocr-verdict { margin-top: 5px; display: flex; flex-direction: column; gap: 3px; }
+.ocr-verdict-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ocr-verdict-pulse { font-size: 11.5px; font-weight: 800; color: var(--ink2); word-break: keep-all; }
+.ocr-verdict-pulse.warn { color: #9A5B00; }
+.ocr-verdict-note { font-size: 11.5px; font-weight: 700; color: var(--ink2); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 /* 안면 활력 체크 상세 시트 */
 .vd-score-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
 .vd-emoji { font-size: 34px; line-height: 1; }
 .vd-score-row b { display: block; font-size: 16px; font-weight: 900; color: #23402F; word-break: keep-all; overflow-wrap: anywhere; }
 .vd-score-row small { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink2); word-break: keep-all; }
-/* v5.5.17: 얼굴 사진만 크게 — 카드 폭 100% · 4:3 · object-fit: cover · 둥근 모서리 */
-.vd-capture { display: block; width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: cover; object-position: center 38%; margin-top: 8px; border-radius: 16px; border: 1.5px solid #D9CFBB; background: #F3EBDC; }
+/* v5.5.18: 캡처 사진 — 카드 폭 100% · 4:3 · object-fit: contain (따뜻한 아이보리 배경) · 둥근 모서리
+   · 옛 합성 이미지(v5.5.16 이하, 520×340 표 포함)도 좌우 글자 잘림 0
+   · 신규 얼굴 단독 이미지(480×360 = 4:3)는 박스를 꽉 채워 그대로 크게 선명하게 표시 */
+.vd-capture { display: block; width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: contain; object-position: center center; margin-top: 8px; border-radius: 16px; border: 1.5px solid #D9CFBB; background: #F6EFE2; }
 .vd-table { margin: 9px 0 0; padding: 0; display: flex; flex-direction: column; }
 .vd-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; padding: 7px 0; border-top: 1px solid var(--line); min-width: 0; }
 .vd-row:first-child { border-top: 0; }

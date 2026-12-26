@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.17 — 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   시니어테이블 가족앱 v5.5.18 — v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
    [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
@@ -2516,6 +2516,80 @@
     }
     updateHealthAccSummary();
   }
+  /* v5.5.18: 혈압·혈당·체온 참고 분류 (메인 OCR 확인 팝업과 동일 기준 — ※ 참고용 기준, 의료진단 아님)
+     level: normal | caution | high | low | recheck · tone: green | amber | red */
+  function ocrHealthVerdict(type, v) {
+    v = v || {};
+    function num(x) { var n = parseFloat(String(x == null ? '' : x).replace(',', '.')); return isFinite(n) ? n : NaN; }
+    function out(level, tone, label, note) { return { level: level, tone: tone, label: label, note: note || '', pulse: null }; }
+    if (type === 'bp') {
+      var s = num(v.systolic), d = num(v.diastolic), p = num(v.pulse);
+      var hasS = isFinite(s), hasD = isFinite(d), hasP = isFinite(p);
+      if (!hasS && !hasD && !hasP) return null;
+      var badS = hasS && (s < 50 || s > 260);
+      var badD = hasD && (d < 25 || d > 160);
+      var badP = hasP && (p < 30 || p > 220);
+      var swapped = hasS && hasD && s <= d;
+      var res;
+      if (badS || badD || badP || swapped) {
+        res = out('recheck', 'red', '측정값 재확인 필요', '실제 측정값으로 보기 어려운 수치예요. 숫자를 다시 확인해 주세요.');
+      } else if ((hasS && s < 90) || (hasD && d < 60)) {
+        res = out('low', 'red', '낮음 · 확인 필요', '혈압이 낮은 편이에요. 어지러움·피로가 있으면 쉬어 주세요.');
+      } else if ((hasS && s >= 140) || (hasD && d >= 90)) {
+        res = out('high', 'red', '높음 · 주의', '혈압이 높은 편이에요. 안정을 취한 뒤 다시 재어 보세요.');
+      } else if ((hasS && s >= 120) || (hasD && d >= 80)) {
+        res = out('caution', 'amber', '주의', '정상보다 조금 높은 경계 구간이에요. 5분 안정 후 다시 확인해 보세요.');
+      } else if (hasS && hasD) {
+        res = out('normal', 'green', '정상', '수축기 90~119 · 이완기 60~79 mmHg 범위예요.');
+      } else {
+        res = out('caution', 'amber', '일부 항목 확인 필요', '수축기·이완기를 모두 입력하면 정확히 분류해요.');
+      }
+      if (hasP && !badP) {
+        if (p < 60 || p > 100) res.pulse = out('caution', 'amber', '맥박 주의', '맥박이 60~100 회/분을 벗어났어요.');
+        else res.pulse = out('normal', 'green', '맥박 정상', '맥박 60~100 회/분 범위예요.');
+      }
+      return res;
+    }
+    var val = num(v.value != null ? v.value : v);
+    if (!isFinite(val)) return null;
+    if (type === 'glucose') {
+      if (val < 20 || val > 600) return out('recheck', 'red', '측정값 재확인 필요', '실제 측정값으로 보기 어려운 수치예요.');
+      if (val < 70) return out('low', 'red', '저혈당 주의', '혈당이 70 mg/dL 미만이에요. 당분을 섭취하고 상태를 확인해 주세요.');
+      if (val < 140) return out('normal', 'green', '정상 · 식후/공복 참고', '70~139 mg/dL 범위예요. 식후 여부에 따라 달라질 수 있어요.');
+      if (val < 200) return out('caution', 'amber', '주의 · 식후 여부 확인', '140~199 mg/dL — 식후 2시간 수치라면 정상 범위일 수 있어요.');
+      return out('high', 'red', '높음 · 확인 필요', '200 mg/dL 이상이에요. 공복 상태라면 다시 확인해 주세요.');
+    }
+    if (type === 'temp') {
+      if (val < 30 || val > 45) return out('recheck', 'red', '측정값 재확인 필요', '실제 체온으로 보기 어려운 수치예요.');
+      if (val < 36.0) return out('low', 'red', '낮음 · 저체온 주의', '36.0℃ 미만이에요. 몸을 따뜻하게 하고 다시 재어 보세요.');
+      if (val <= 37.2) return out('normal', 'green', '정상', '36.0~37.2℃ 범위예요.');
+      if (val <= 37.9) return out('caution', 'amber', '미열 · 주의', '37.3~37.9℃ — 미열 구간이에요. 수분을 챙기고 쉬어 주세요.');
+      return out('high', 'red', '발열 · 확인 필요', '38.0℃ 이상이에요. 계속되면 진료를 받아 보세요.');
+    }
+    if (type === 'weight') {
+      if (val < 15 || val > 300) return out('recheck', 'red', '측정값 재확인 필요', '실제 체중으로 보기 어려운 수치예요.');
+      return out('normal', 'green', '기록', '체중은 기록만 저장해요.');
+    }
+    return null;
+  }
+  function ocrVerdictOf(r) {
+    if (!r) return null;
+    try { return ocrHealthVerdict(r.type, r); } catch (e) { return null; }
+  }
+  function ocrVerdictBadgeHtml(r) {
+    var v = ocrVerdictOf(r);
+    if (!v) return '';
+    return '<span class="ocr-verdict-badge ' + v.tone + '" data-level="' + v.level + '">' + esc(v.label) + '</span>';
+  }
+  function ocrVerdictBlockHtml(r) {
+    var v = ocrVerdictOf(r);
+    if (!v) return '';
+    var pulse = v.pulse ? '<span class="ocr-verdict-pulse' + (v.pulse.level === 'normal' ? '' : ' warn') + '">♥ ' + esc(v.pulse.label) + ' — ' + esc(v.pulse.note) + '</span>' : '';
+    return '<div class="ocr-verdict" data-level="' + v.level + '" data-tone="' + v.tone + '">'
+      + '<div class="ocr-verdict-row"><span class="ocr-verdict-badge ' + v.tone + '">' + esc(v.label) + '</span>' + pulse + '</div>'
+      + (v.note ? '<div class="ocr-verdict-note">' + esc(v.note) + '</div>' : '')
+      + '</div>';
+  }
   function ocrValueText(r) {
     if (!r) return '';
     if (r.type === 'bp') return '혈압 ' + (r.systolic || 0) + '/' + (r.diastolic || 0) + ' mmHg · 맥박 ' + (r.pulse || 0) + '회/분';
@@ -2535,7 +2609,7 @@
         var r = list[0];
         brief.innerHTML = '<div class="hacc-row" id="haccOcrRow">'
           + '<div class="hacc-txt">'
-          + '<div class="ocr-brief-main" id="ocrBriefMain"><span class="ocr-badge">[OCR 시험판]</span> <b>' + esc(ocrValueText(r)) + '</b></div>'
+          + '<div class="ocr-brief-main" id="ocrBriefMain"><b><span class="ocr-badge">[OCR 시험판]</span> ' + esc(ocrValueText(r)) + ' ' + ocrVerdictBadgeHtml(r) + '</b></div>'
           + '<div class="hv-meta"><span class="hv-when" id="ocrBriefWhen">' + esc(vitalDateLabel(r.measuredAt || r.createdAt)) + '</span>'
           + (list.length > 1 ? '<span class="hv-dot">·</span><span class="hv-score">총 ' + list.length + '건</span>' : '') + '</div>'
           + '</div>'
@@ -2552,6 +2626,7 @@
         return '<li class="ocr-item" data-ocr-id="' + esc(r.id) + '" data-ocr-type="' + esc(r.type) + '">'
           + '<div class="ocr-top"><span class="ocr-badge">[OCR 시험판]</span><span class="ocr-label">' + esc(r.label || '') + '</span><span class="ocr-when">' + esc(fmtClock(r.measuredAt || r.createdAt)) + '</span></div>'
           + '<div class="ocr-val">' + big + '</div>'
+          + ocrVerdictBlockHtml(r)
           + '<div class="ocr-sub">' + esc(fmtDateShort(todayKey(r.measuredAt || r.createdAt))) + ' · ' + esc(elderName()) + ' · 눈으로 확인 후 전송</div>'
           + '</li>';
       }).join('') + '</ul>';
@@ -2624,6 +2699,7 @@
     state.vitalDetail = null;
   }
   window.__sfVitalDetail = { open: openVitalDetail, close: closeVitalDetail };
+  window.__sfOcrVerdict = ocrHealthVerdict;
   function renderHealth() {
     renderVitalCard();
     renderHealthOcr();
