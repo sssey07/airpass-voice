@@ -1249,6 +1249,33 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
   .ocr-val { font-size: 18px; }
 }
 
+/* ===== v5.5.21: 받은 안부 최신 1건 · 메시지 확인하기 화면 — 큼직한 [답장하기] 버튼 ===== */
+.e-latest-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.e-reply-btn {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 999px;
+  background: linear-gradient(135deg, #2F6B4F, #245A41); color: #FBFFFC;
+  font-weight: 900; font-size: 20px; line-height: 1.15; letter-spacing: -0.02em;
+  padding: 12px 24px; min-height: 54px; box-shadow: 0 4px 0 #1B4633, 0 8px 18px rgba(44, 85, 64, .28);
+  font-family: inherit; white-space: nowrap;
+}
+.e-reply-btn .ic { font-size: 24px; }
+.e-reply-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #1B4633; }
+.e-inbox-item .e-inbox-reply-btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
+  background: linear-gradient(135deg, #2F6B4F, #245A41); color: #FBFFFC;
+  font-weight: 900; font-size: 19px; line-height: 1.15; letter-spacing: -0.02em;
+  padding: 11px 22px; min-height: 50px; box-shadow: 0 4px 0 #1B4633, 0 6px 14px rgba(44, 85, 64, .26);
+  font-family: inherit; white-space: nowrap;
+}
+.e-inbox-item .e-inbox-reply-btn .ic { font-size: 22px; }
+.e-inbox-item .e-inbox-reply-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #1B4633; }
+.e-inbox-item.is-latest .e-inbox-foot { align-items: center; flex-wrap: wrap; row-gap: 8px; }
+.e-inbox-item.is-latest .e-inbox-foot .e-inbox-reply-btn { margin-left: auto; }
+@media (max-width: 430px) {
+  .e-reply-btn { font-size: 18px; padding: 10px 18px; min-height: 50px; }
+  .e-inbox-item .e-inbox-reply-btn { font-size: 17px; padding: 10px 18px; min-height: 46px; }
+}
+
 /* ===== v5.5.20: 활동 포인트 지난 리포트 라벨 · 최근 활동 더 보기 · 안면 활력 건수 ===== */
 .rd-points-note { margin: 6px 0 0; font-size: 11.5px; font-weight: 700; color: var(--ink3); line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .rd-more-btn {

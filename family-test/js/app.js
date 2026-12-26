@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.20 — v5.5.20: 활동 로그 통합(카드·세부 활동)·안면 활력 중복 제거·지난 리포트 활동 포인트 라벨 · v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   시니어테이블 가족앱 v5.5.21 — v5.5.21: 받은 안부 최신 1건 [답장하기] · 메시지 확인하기(최신 1건) [답장하기] → 음성인식 말로 전하기 · 긴급연락 네이티브 반복 알람(소리 모드 응급음 반복/진동 모드 진동 반복 · [확인] 시 완전 정지) · v5.5.20: 활동 로그 통합(카드·세부 활동)·안면 활력 중복 제거·지난 리포트 활동 포인트 라벨 · v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
    [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
@@ -1499,11 +1499,14 @@
       var isLatest = (idx === 0);
       var relHtml = isLatest ? ('<span class="e-inbox-rel"><small>마지막 수신 메시지</small><strong data-rel-at="' + (Number(m.at) || 0) + '">' + esc(relTimeText(m.at)) + '</strong></span>') : '';
       var todayHtml = isToday ? '<span class="e-today-badge">오늘</span>' : '';
-      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + (isToday ? ' is-today' : '') + '" data-read="' + (read ? '1' : '0') + '" data-today="' + (isToday ? '1' : '0') + '"><div class="e-inbox-head' + (isLatest ? ' has-rel' : '') + '"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b>' + todayHtml + relHtml + '<em>' + esc(fmtClock(m.at)) + '</em></div>'
+      /* v5.5.21: 맨 위(가장 최근 수신) 카드 1건에만 큼직한 [답장하기] 버튼 — 누르면 음성인식 메시지 보내기(말로 전하기) 화면으로 이동 */
+      var replyHtml = isLatest ? ('<button type="button" class="e-inbox-reply-btn" data-reply="' + esc(m.id) + '"><svg class="ic"><use href="#i-wave"/></svg>답장하기</button>') : '';
+      return '<div class="e-inbox-item ' + (read ? 'is-read' : 'is-unread') + (isToday ? ' is-today' : '') + (isLatest ? ' is-latest' : '') + '" data-read="' + (read ? '1' : '0') + '" data-today="' + (isToday ? '1' : '0') + '"><div class="e-inbox-head' + (isLatest ? ' has-rel' : '') + '"><span class="e-av">' + esc((m.senderRole || '가족').slice(0, 1)) + '</span><b>' + esc(msgSenderLabel(m)) + '</b>' + todayHtml + relHtml + '<em>' + esc(fmtClock(m.at)) + '</em></div>'
         + '<p class="e-inbox-text">' + esc(m.text) + '</p>'
         + '<div class="e-inbox-foot">'
         + '<button type="button" class="e-read-btn" data-listen="' + esc(m.id) + '"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button>'
         + '<span class="e-inbox-state ' + (read ? 'is-read' : 'is-unread') + '">' + (read ? '(확인함)' : '(미확인)') + '</span>'
+        + replyHtml
         + '</div></div>';
     }).join('');
     if (hasUnreadInbox(list) && state.estep === 'inbox' && elderVisible()) scheduleInboxRead(900);
@@ -1970,13 +1973,34 @@
     } catch (e) { finish({ mode: 'normal' }); }
     setTimeout(function () { finish({ mode: 'normal' }); }, 1500);
   }
-  function applyAlarmFeedback(mode) {
+  /* v5.5.21: 네이티브 반복 알람(소리 모드 응급음+진동 반복 · 진동 모드 진동 반복 · [확인]까지)을 쓸 수 있는지 */
+  function nativeAlarmSupported() {
+    var n = getNativeNotify();
+    return !!(state.native && n && typeof n.startEmergencyAlarm === 'function');
+  }
+  function applyAlarmFeedback(mode, isTest) {
     alarm.mode = mode;
     window.__sirenMode = mode;
-    var note = $('#emgNote'); if (note) note.textContent = ringerModeNote(mode);
+    var note = $('#emgNote');
+    if (note) note.textContent = ringerModeNote(mode);
     if (alarm.vibTimer) { clearInterval(alarm.vibTimer); alarm.vibTimer = null; }
     stopSirenAudio();
     window.__sirenAudio = false;
+    window.__nativeAlarm = false;
+    var n = getNativeNotify();
+    /* v5.5.21: 실제 기기(APK) · 테스트 아님 → 네이티브 반복 알람 (백그라운드·잠금화면에서도 [확인]까지 계속) */
+    if (!isTest && nativeAlarmSupported()) {
+      var role = parentRole();
+      var title = role + ' 긴급연락!';
+      var body = role + '가 긴급연락을 보냈어요. 앱에서 [확인]을 눌러 주세요.';
+      try {
+        var res = n.startEmergencyAlarm({ mode: mode, id: alarm.emgId ? String(alarm.emgId) : '', title: title, body: body });
+        if (res && typeof res.then === 'function') res.catch(function () { });
+      } catch (e) { }
+      window.__nativeAlarm = true;
+      window.__sirenAudio = (mode === 'normal');
+      return;
+    }
     if (mode === 'silent') return;                 // 무음: 빨간 전체 화면 표시만 (소리·진동 없음)
     if (mode !== 'vibrate') {                      // 소리 모드(또는 웹): Web Audio 사이렌
       startSirenAudio();
@@ -2000,10 +2024,11 @@
     $('#emgNote').textContent = '';
     $('#emgAckBtn').textContent = '확인';
     $('#emgAlarm').hidden = false;
-    getRingerMode(function (mode) { if (!alarm.active || token !== alarm.modeToken) return; applyAlarmFeedback(mode); });
+    getRingerMode(function (mode) { if (!alarm.active || token !== alarm.modeToken) return; applyAlarmFeedback(mode, isTest); });
     if (!isTest) {
       var n = getNativeNotify();
-      if (n && n.showEmergency) {
+      /* v5.5.21: startEmergencyAlarm 을 지원하는 APK 는 applyAlarmFeedback 안에서 알림까지 함께 띄운다 — 구버전 APK 만 showEmergency 폴백 */
+      if (n && n.showEmergency && !nativeAlarmSupported()) {
         try { n.showEmergency({ title: role + ' 긴급연락!', body: role + '가 긴급연락을 보냈어요. 앱에서 [확인]을 눌러 주세요.', id: String(emg.id) }); } catch (e) { }
       }
     }
@@ -2011,10 +2036,12 @@
   function stopAlarm() {
     if (!alarm.active && $('#emgAlarm').hidden) return;
     alarm.active = false; alarm.modeToken += 1; alarm.mode = 'web';
-    window.__sirenActive = false; window.__sirenAudio = false;
+    window.__sirenActive = false; window.__sirenAudio = false; window.__nativeAlarm = false;
     if (alarm.vibTimer) { clearInterval(alarm.vibTimer); alarm.vibTimer = null; }
     try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) { }
     var n = getNativeNotify();
+    /* v5.5.21: 네이티브 반복 알람(응급음·진동·알림·WakeLock)까지 즉시 완전 정지 — [확인] · 취소/해제 · ack 공통 */
+    if (n && n.stopEmergencyAlarm) { try { n.stopEmergencyAlarm({}); } catch (e) { } }
     if (n && n.stopVibrate) { try { n.stopVibrate(); } catch (e) { } }
     if (n && n.cancelEmergency) { try { n.cancelEmergency({ id: alarm.emgId ? String(alarm.emgId) : '' }); } catch (e) { } }
     stopSirenAudio();
@@ -3338,7 +3365,12 @@
       speakText(m.text);
       if (state.lastListenId !== m.id) { state.lastListenId = m.id; recordActivity('listen', '받은 안부 듣기'); }
     });
+    /* v5.5.21: 메시지 확인하기(최신 메시지 1건) 화면의 [답장하기] → 음성인식 메시지 보내기(가족에게 말로 전하기) 화면 */
+    on('#eLatestReplyBtn', 'click', function () { if (state.listening) stopListening(true); openTalk('main'); });
     on('#eInboxList', 'click', function (ev) {
+      /* v5.5.21: 최신 카드 1건의 [답장하기] → 음성인식 말로 전하기 화면으로 바로 이동 */
+      var rbtn = ev.target && ev.target.closest ? ev.target.closest('[data-reply]') : null;
+      if (rbtn) { if (state.listening) stopListening(true); openTalk('inbox'); return; }
       var btn = ev.target && ev.target.closest ? ev.target.closest('[data-listen]') : null;
       if (!btn) return;
       var id = btn.getAttribute('data-listen'); var m = null;
