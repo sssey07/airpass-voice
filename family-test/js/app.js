@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.18 — v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   시니어테이블 가족앱 v5.5.19 — v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
    [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
@@ -51,6 +51,7 @@
     talkFrom: 'main',
     repDetail: null, repDetailOpener: '',
     vitalDetail: null, vitalDetailOpener: '',
+    ocrScaleOpen: {},            /* v5.5.19: OCR 카드 [기준치 보기 ▾] 펼침 상태 (기록 id 별) */
     healthAlert: null,           /* v5.5.17: 건강정보 도착 중요 알림 배너 { kind, id, text, sub, count, at } */
     presence: { known: false, exists: false, online: false, lastHeartbeatAt: 0, source: '', updatedAt: 0, pendingOffAt: 0, lastAt: 0 },
     acc: { profile: false, parent: false, report: false, notify: false, health: false },
@@ -2516,8 +2517,8 @@
     }
     updateHealthAccSummary();
   }
-  /* v5.5.18: 혈압·혈당·체온 참고 분류 (메인 OCR 확인 팝업과 동일 기준 — ※ 참고용 기준, 의료진단 아님)
-     level: normal | caution | high | low | recheck · tone: green | amber | red */
+  /* v5.5.19: 혈압(대한고혈압학회 기준 요약)·혈당·체온 참고 분류 (메인 OCR 확인 팝업과 동일 기준 — ※ 참고용 기준, 의료진단 아님)
+     level: normal | caution | elevated | high | low | recheck · tone: green | amber | orange | red */
   function ocrHealthVerdict(type, v) {
     v = v || {};
     function num(x) { var n = parseFloat(String(x == null ? '' : x).replace(',', '.')); return isFinite(n) ? n : NaN; }
@@ -2536,11 +2537,13 @@
       } else if ((hasS && s < 90) || (hasD && d < 60)) {
         res = out('low', 'red', '낮음 · 확인 필요', '혈압이 낮은 편이에요. 어지러움·피로가 있으면 쉬어 주세요.');
       } else if ((hasS && s >= 140) || (hasD && d >= 90)) {
-        res = out('high', 'red', '높음 · 주의', '혈압이 높은 편이에요. 안정을 취한 뒤 다시 재어 보세요.');
-      } else if ((hasS && s >= 120) || (hasD && d >= 80)) {
-        res = out('caution', 'amber', '주의', '정상보다 조금 높은 경계 구간이에요. 5분 안정 후 다시 확인해 보세요.');
+        res = out('high', 'red', '고혈압 의심 (높음)', '수축기 140 이상 또는 이완기 90 이상이에요. 안정을 취한 뒤 다시 재어 보고, 계속 높으면 진료를 받아 보세요.');
+      } else if ((hasS && s >= 130) || (hasD && d >= 80)) {
+        res = out('elevated', 'orange', '고혈압 전단계', '수축기 130~139 또는 이완기 80~89 구간이에요. 짠 음식·운동을 챙기고 가까운 의원에서 확인해 보세요.');
+      } else if (hasS && s >= 120 && (!hasD || d < 80)) {
+        res = out('caution', 'amber', '주의 혈압', '수축기 120~129 · 이완기 80 미만 구간이에요. 5분 안정 후 다시 확인해 보세요.');
       } else if (hasS && hasD) {
-        res = out('normal', 'green', '정상', '수축기 90~119 · 이완기 60~79 mmHg 범위예요.');
+        res = out('normal', 'green', '정상 혈압', '수축기 120 미만 · 이완기 80 미만 범위예요.');
       } else {
         res = out('caution', 'amber', '일부 항목 확인 필요', '수축기·이완기를 모두 입력하면 정확히 분류해요.');
       }
@@ -2555,13 +2558,16 @@
     if (type === 'glucose') {
       if (val < 20 || val > 600) return out('recheck', 'red', '측정값 재확인 필요', '실제 측정값으로 보기 어려운 수치예요.');
       if (val < 70) return out('low', 'red', '저혈당 주의', '혈당이 70 mg/dL 미만이에요. 당분을 섭취하고 상태를 확인해 주세요.');
-      if (val < 140) return out('normal', 'green', '정상 · 식후/공복 참고', '70~139 mg/dL 범위예요. 식후 여부에 따라 달라질 수 있어요.');
-      if (val < 200) return out('caution', 'amber', '주의 · 식후 여부 확인', '140~199 mg/dL — 식후 2시간 수치라면 정상 범위일 수 있어요.');
-      return out('high', 'red', '높음 · 확인 필요', '200 mg/dL 이상이에요. 공복 상태라면 다시 확인해 주세요.');
+      if (val < 140) {
+        if (val >= 100) return out('normal', 'green', '정상 (참고)', '70~139 mg/dL 범위예요. 공복 기준 100~125면 주의(경계) 구간이에요. 식전·식후에 따라 달라요.');
+        return out('normal', 'green', '정상 (참고)', '70~139 mg/dL 범위예요. 식전·식후에 따라 달라요. (공복 기준 70~99)');
+      }
+      if (val < 200) return out('caution', 'amber', '주의 (경계)', '140~199 mg/dL — 식후 수치 참고 구간이에요. 식전·식후에 따라 달라요.');
+      return out('high', 'red', '높음 · 확인 필요', '200 mg/dL 이상이에요. 식전·식후에 따라 달라요. 공복 상태라면 다시 확인해 주세요.');
     }
     if (type === 'temp') {
       if (val < 30 || val > 45) return out('recheck', 'red', '측정값 재확인 필요', '실제 체온으로 보기 어려운 수치예요.');
-      if (val < 36.0) return out('low', 'red', '낮음 · 저체온 주의', '36.0℃ 미만이에요. 몸을 따뜻하게 하고 다시 재어 보세요.');
+      if (val < 36.0) return out('low', 'red', '낮음 (저체온 주의)', '36.0℃ 미만이에요. 몸을 따뜻하게 하고 다시 재어 보세요.');
       if (val <= 37.2) return out('normal', 'green', '정상', '36.0~37.2℃ 범위예요.');
       if (val <= 37.9) return out('caution', 'amber', '미열 · 주의', '37.3~37.9℃ — 미열 구간이에요. 수분을 챙기고 쉬어 주세요.');
       return out('high', 'red', '발열 · 확인 필요', '38.0℃ 이상이에요. 계속되면 진료를 받아 보세요.');
@@ -2571,6 +2577,59 @@
       return out('normal', 'green', '기록', '체중은 기록만 저장해요.');
     }
     return null;
+  }
+  /* v5.5.19: 전체 기준치 비교표 데이터 — 대한고혈압학회 기준 요약(96379) · 일상 참고용 */
+  function ocrVerdictScale(type) {
+    if (type === 'bp') return {
+      name: '혈압', unit: 'mmHg',
+      rows: [
+        { level: 'low', tone: 'red', label: '낮음 · 확인 필요', range: '수축기 90 미만 또는 이완기 60 미만' },
+        { level: 'normal', tone: 'green', label: '정상 혈압', range: '120 미만 / 80 미만' },
+        { level: 'caution', tone: 'amber', label: '주의 혈압', range: '120~129 / 80 미만' },
+        { level: 'elevated', tone: 'orange', label: '고혈압 전단계', range: '130~139 또는 80~89' },
+        { level: 'high', tone: 'red', label: '고혈압 의심 (높음)', range: '140 이상 또는 90 이상' }
+      ],
+      foot: '♥ 맥박은 별도 참고 · 60~100 회/분 정상, 범위 밖 주의'
+    };
+    if (type === 'glucose') return {
+      name: '혈당', unit: 'mg/dL',
+      rows: [
+        { level: 'low', tone: 'red', label: '저혈당 주의', range: '70 미만' },
+        { level: 'normal', tone: 'green', label: '정상 (참고)', range: '공복 70~99 · 식후 140 미만' },
+        { level: 'caution', tone: 'amber', label: '주의 (경계)', range: '공복 100~125 · 식후 140~199' },
+        { level: 'high', tone: 'red', label: '높음 · 확인 필요', range: '200 이상' }
+      ],
+      foot: '식전·식후에 따라 달라요 · 단일 수치는 70~139 정상, 140~199 주의, 200 이상 높음으로 표시해요.'
+    };
+    if (type === 'temp') return {
+      name: '체온', unit: '℃',
+      rows: [
+        { level: 'low', tone: 'red', label: '낮음 (저체온 주의)', range: '36.0℃ 미만' },
+        { level: 'normal', tone: 'green', label: '정상', range: '36.0~37.2℃' },
+        { level: 'caution', tone: 'amber', label: '미열 · 주의', range: '37.3~37.9℃' },
+        { level: 'high', tone: 'red', label: '발열 · 확인 필요', range: '38.0℃ 이상' }
+      ],
+      foot: '겨드랑이·이마 체온계에 따라 조금씩 차이가 날 수 있어요.'
+    };
+    return null;
+  }
+  function ocrVerdictScaleHtml(r, v) {
+    var sc = ocrVerdictScale(r && r.type);
+    if (!sc || !v) return '';
+    var id = String((r && r.id) || '');
+    var open = !!state.ocrScaleOpen[id];
+    var rows = sc.rows.map(function (row) {
+      var active = row.level === v.level;
+      return '<div class="ocr-scale-row tone-' + row.tone + (active ? ' is-current' : '') + '"' + (active ? ' aria-current="true"' : '') + '>'
+        + '<span class="os-label">' + esc(row.label) + (active ? ' <span class="ocr-scale-cur">← 현재</span>' : '') + '</span>'
+        + '<span class="os-range">' + esc(row.range) + '</span></div>';
+    }).join('');
+    return '<button type="button" class="ocr-scale-toggle" data-ocr-scale="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="ocrScale-' + esc(id) + '">' + (open ? '📊 기준치 접기 ▴' : '📊 기준치 보기 ▾') + '</button>'
+      + '<div class="ocr-scale" id="ocrScale-' + esc(id) + '" data-ocr-scale-panel="' + esc(id) + '"' + (open ? '' : ' hidden') + '>'
+      + rows
+      + '<div class="ocr-scale-foot">' + esc(sc.foot) + '</div>'
+      + '<div class="ocr-scale-ref">※ 의료기기가 아닌 일상 참고·도움용이며, 정확한 진단은 의료진과 상의하세요.</div>'
+      + '</div>';
   }
   function ocrVerdictOf(r) {
     if (!r) return null;
@@ -2588,6 +2647,7 @@
     return '<div class="ocr-verdict" data-level="' + v.level + '" data-tone="' + v.tone + '">'
       + '<div class="ocr-verdict-row"><span class="ocr-verdict-badge ' + v.tone + '">' + esc(v.label) + '</span>' + pulse + '</div>'
       + (v.note ? '<div class="ocr-verdict-note">' + esc(v.note) + '</div>' : '')
+      + ocrVerdictScaleHtml(r, v)
       + '</div>';
   }
   function ocrValueText(r) {
@@ -2700,6 +2760,7 @@
   }
   window.__sfVitalDetail = { open: openVitalDetail, close: closeVitalDetail };
   window.__sfOcrVerdict = ocrHealthVerdict;
+  window.__sfOcrVerdictScale = ocrVerdictScale;
   function renderHealth() {
     renderVitalCard();
     renderHealthOcr();
@@ -3095,6 +3156,18 @@
       setTimeout(function () {
         var w = $('#ocrExpandWrap'); if (w && w.scrollIntoView) { try { w.scrollIntoView({ block: 'center' }); } catch (e) { } }
       }, 260);
+    });
+    /* v5.5.19: 건강 체크 기록(OCR) 카드 — [📊 기준치 보기 ▾] 전체 기준치 비교표 펼치기/접기 */
+    on('#healthAcc', 'click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.ocr-scale-toggle') : null;
+      if (!btn) return;
+      var id = btn.getAttribute('data-ocr-scale') || '';
+      var panel = document.getElementById('ocrScale-' + id);
+      var willOpen = !(state.ocrScaleOpen[id] === true);
+      if (willOpen) state.ocrScaleOpen[id] = true; else delete state.ocrScaleOpen[id];
+      if (panel) panel.hidden = !willOpen;
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      btn.textContent = willOpen ? '📊 기준치 접기 ▴' : '📊 기준치 보기 ▾';
     });
     /* v5.5.17: 건강정보 도착 중요 알림 배너 */
     on('#healthAlertOpen', 'click', onHealthAlertOpen);
