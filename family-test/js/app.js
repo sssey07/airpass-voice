@@ -2536,14 +2536,16 @@
         res = out('recheck', 'red', '측정값 재확인 필요', '실제 측정값으로 보기 어려운 수치예요. 숫자를 다시 확인해 주세요.');
       } else if ((hasS && s < 90) || (hasD && d < 60)) {
         res = out('low', 'red', '낮음 · 확인 필요', '혈압이 낮은 편이에요. 어지러움·피로가 있으면 쉬어 주세요.');
+      } else if ((hasS && s >= 160) || (hasD && d >= 100)) {
+        res = out('stage2', 'crimson', '고혈압 2기 (매우 높음)', '수축기 160 이상 또는 이완기 100 이상이에요. 안정 후 다시 재어 보고 바로 진료를 받아 보세요.');
       } else if ((hasS && s >= 140) || (hasD && d >= 90)) {
-        res = out('high', 'red', '고혈압 의심 (높음)', '수축기 140 이상 또는 이완기 90 이상이에요. 안정을 취한 뒤 다시 재어 보고, 계속 높으면 진료를 받아 보세요.');
+        res = out('stage1', 'red', '고혈압 1기 (높음)', '수축기 140~159 또는 이완기 90~99 구간이에요. 안정을 취한 뒤 다시 재어 보고 진료를 받아 보세요.');
       } else if ((hasS && s >= 130) || (hasD && d >= 80)) {
         res = out('elevated', 'orange', '고혈압 전단계', '수축기 130~139 또는 이완기 80~89 구간이에요. 짠 음식·운동을 챙기고 가까운 의원에서 확인해 보세요.');
       } else if (hasS && s >= 120 && (!hasD || d < 80)) {
-        res = out('caution', 'amber', '주의 혈압', '수축기 120~129 · 이완기 80 미만 구간이에요. 5분 안정 후 다시 확인해 보세요.');
+        res = out('caution', 'amber', '주의혈압', '수축기 120~129 · 이완기 80 미만 구간이에요. 5분 안정 후 다시 확인해 보세요.');
       } else if (hasS && hasD) {
-        res = out('normal', 'green', '정상 혈압', '수축기 120 미만 · 이완기 80 미만 범위예요.');
+        res = out('normal', 'green', '정상혈압', '수축기 120 미만 · 이완기 80 미만 범위예요.');
       } else {
         res = out('caution', 'amber', '일부 항목 확인 필요', '수축기·이완기를 모두 입력하면 정확히 분류해요.');
       }
@@ -2559,18 +2561,18 @@
       if (val < 20 || val > 600) return out('recheck', 'red', '측정값 재확인 필요', '실제 측정값으로 보기 어려운 수치예요.');
       if (val < 70) return out('low', 'red', '저혈당 주의', '혈당이 70 mg/dL 미만이에요. 당분을 섭취하고 상태를 확인해 주세요.');
       if (val < 140) {
-        if (val >= 100) return out('normal', 'green', '정상 (참고)', '70~139 mg/dL 범위예요. 공복 기준 100~125면 주의(경계) 구간이에요. 식전·식후에 따라 달라요.');
-        return out('normal', 'green', '정상 (참고)', '70~139 mg/dL 범위예요. 식전·식후에 따라 달라요. (공복 기준 70~99)');
+        if (val >= 100) return out('normal', 'green', '정상혈당', '70~139 mg/dL 범위예요. 공복 기준 100~125면 당뇨병 전단계예요. 식전·식후 여부에 따라 기준이 다릅니다.');
+        return out('normal', 'green', '정상혈당', '70~139 mg/dL 범위예요. 식전·식후 여부에 따라 기준이 다릅니다. (공복 100 미만 · 식후 2시간 140 미만)');
       }
-      if (val < 200) return out('caution', 'amber', '주의 (경계)', '140~199 mg/dL — 식후 수치 참고 구간이에요. 식전·식후에 따라 달라요.');
-      return out('high', 'red', '높음 · 확인 필요', '200 mg/dL 이상이에요. 식전·식후에 따라 달라요. 공복 상태라면 다시 확인해 주세요.');
+      if (val < 200) return out('caution', 'amber', '당뇨병 전단계 (주의)', '140~199 mg/dL — 식후 2시간 기준 구간이에요. 식전·식후 여부에 따라 기준이 다릅니다.');
+      return out('high', 'red', '높음 · 확인 필요', '200 mg/dL 이상이에요. 식전·식후 여부에 따라 기준이 다릅니다. 공복 상태라면 다시 확인해 주세요.');
     }
     if (type === 'temp') {
       if (val < 30 || val > 45) return out('recheck', 'red', '측정값 재확인 필요', '실제 체온으로 보기 어려운 수치예요.');
       if (val < 36.0) return out('low', 'red', '낮음 (저체온 주의)', '36.0℃ 미만이에요. 몸을 따뜻하게 하고 다시 재어 보세요.');
       if (val <= 37.2) return out('normal', 'green', '정상', '36.0~37.2℃ 범위예요.');
       if (val <= 37.9) return out('caution', 'amber', '미열 · 주의', '37.3~37.9℃ — 미열 구간이에요. 수분을 챙기고 쉬어 주세요.');
-      return out('high', 'red', '발열 · 확인 필요', '38.0℃ 이상이에요. 계속되면 진료를 받아 보세요.');
+      return out('high', 'red', '발열', '38.0℃ 이상이에요. 계속되면 진료를 받아 보세요.');
     }
     if (type === 'weight') {
       if (val < 15 || val > 300) return out('recheck', 'red', '측정값 재확인 필요', '실제 체중으로 보기 어려운 수치예요.');
@@ -2578,28 +2580,31 @@
     }
     return null;
   }
-  /* v5.5.19: 전체 기준치 비교표 데이터 — 대한고혈압학회 기준 요약(96379) · 일상 참고용 */
+  /* v5.5.19: 전체 기준치 비교표 데이터 — 국내 공식 기관 기준을 자체 HTML/CSS 텍스트·색 막대 표로 구현(이미지 미사용) · 일상 참고용 */
   function ocrVerdictScale(type) {
     if (type === 'bp') return {
       name: '혈압', unit: 'mmHg',
       rows: [
         { level: 'low', tone: 'red', label: '낮음 · 확인 필요', range: '수축기 90 미만 또는 이완기 60 미만' },
-        { level: 'normal', tone: 'green', label: '정상 혈압', range: '120 미만 / 80 미만' },
-        { level: 'caution', tone: 'amber', label: '주의 혈압', range: '120~129 / 80 미만' },
-        { level: 'elevated', tone: 'orange', label: '고혈압 전단계', range: '130~139 또는 80~89' },
-        { level: 'high', tone: 'red', label: '고혈압 의심 (높음)', range: '140 이상 또는 90 이상' }
+        { level: 'normal', tone: 'green', label: '정상혈압', range: '수축기 120 미만 그리고 이완기 80 미만' },
+        { level: 'caution', tone: 'amber', label: '주의혈압', range: '수축기 120~129 그리고 이완기 80 미만' },
+        { level: 'elevated', tone: 'orange', label: '고혈압 전단계', range: '수축기 130~139 또는 이완기 80~89' },
+        { level: 'stage1', tone: 'red', label: '고혈압 1기 (높음)', range: '수축기 140~159 또는 이완기 90~99' },
+        { level: 'stage2', tone: 'crimson', label: '고혈압 2기 (매우 높음)', range: '수축기 160 이상 또는 이완기 100 이상' }
       ],
-      foot: '♥ 맥박은 별도 참고 · 60~100 회/분 정상, 범위 밖 주의'
+      note: '가정혈압은 진료실보다 낮아 135/85 이상을 높게 보며, 맥박은 60~100 회/분 참고',
+      source: '출처: 대한고혈압학회 진료지침 · 질병관리청'
     };
     if (type === 'glucose') return {
       name: '혈당', unit: 'mg/dL',
       rows: [
-        { level: 'low', tone: 'red', label: '저혈당 주의', range: '70 미만' },
-        { level: 'normal', tone: 'green', label: '정상 (참고)', range: '공복 70~99 · 식후 140 미만' },
-        { level: 'caution', tone: 'amber', label: '주의 (경계)', range: '공복 100~125 · 식후 140~199' },
-        { level: 'high', tone: 'red', label: '높음 · 확인 필요', range: '200 이상' }
+        { level: 'low', tone: 'red', label: '저혈당 주의', range: '70 mg/dL 미만' },
+        { level: 'normal', tone: 'green', label: '정상혈당', range: '공복 100 미만 · 식후 2시간 140 미만' },
+        { level: 'caution', tone: 'amber', label: '당뇨병 전단계 (주의)', range: '공복 100~125 · 식후 2시간 140~199' },
+        { level: 'high', tone: 'red', label: '높음 · 확인 필요', range: '공복 126 이상 · 식후 2시간·무작위 200 이상' }
       ],
-      foot: '식전·식후에 따라 달라요 · 단일 수치는 70~139 정상, 140~199 주의, 200 이상 높음으로 표시해요.'
+      note: '식전·식후 여부에 따라 기준이 다릅니다 · 단일 수치는 70~139 정상혈당, 140~199 당뇨병 전단계, 200 이상 높음으로 표시해요',
+      source: '출처: 대한당뇨병학회 진료지침'
     };
     if (type === 'temp') return {
       name: '체온', unit: '℃',
@@ -2607,9 +2612,10 @@
         { level: 'low', tone: 'red', label: '낮음 (저체온 주의)', range: '36.0℃ 미만' },
         { level: 'normal', tone: 'green', label: '정상', range: '36.0~37.2℃' },
         { level: 'caution', tone: 'amber', label: '미열 · 주의', range: '37.3~37.9℃' },
-        { level: 'high', tone: 'red', label: '발열 · 확인 필요', range: '38.0℃ 이상' }
+        { level: 'high', tone: 'red', label: '발열', range: '38.0℃ 이상' }
       ],
-      foot: '겨드랑이·이마 체온계에 따라 조금씩 차이가 날 수 있어요.'
+      note: '고막/직장 38.0℃↑ · 구강 37.5℃↑ · 겨드랑이 37.2℃↑ 발열 참고',
+      source: '출처: 질병관리청 국가건강정보포털 · 국립암센터'
     };
     return null;
   }
@@ -2627,8 +2633,9 @@
     return '<button type="button" class="ocr-scale-toggle" data-ocr-scale="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="ocrScale-' + esc(id) + '">' + (open ? '📊 기준치 접기 ▴' : '📊 기준치 보기 ▾') + '</button>'
       + '<div class="ocr-scale" id="ocrScale-' + esc(id) + '" data-ocr-scale-panel="' + esc(id) + '"' + (open ? '' : ' hidden') + '>'
       + rows
-      + '<div class="ocr-scale-foot">' + esc(sc.foot) + '</div>'
       + '<div class="ocr-scale-ref">※ 의료기기가 아닌 일상 참고·도움용이며, 정확한 진단은 의료진과 상의하세요.</div>'
+      + '<div class="ocr-scale-note">참고: ' + esc(sc.note) + '</div>'
+      + '<div class="ocr-scale-src">' + esc(sc.source) + '</div>'
       + '</div>';
   }
   function ocrVerdictOf(r) {
