@@ -1,5 +1,5 @@
 /* ==========================================================================
-   시니어테이블 가족앱 v5.5.21 — v5.5.21: 받은 안부 최신 1건 [답장하기] · 메시지 확인하기(최신 1건) [답장하기] → 음성인식 말로 전하기 · 긴급연락 네이티브 반복 알람(소리 모드 응급음 반복/진동 모드 진동 반복 · [확인] 시 완전 정지) · v5.5.20: 활동 로그 통합(카드·세부 활동)·안면 활력 중복 제거·지난 리포트 활동 포인트 라벨 · v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
+   시니어테이블 가족앱 v5.5.23 — v5.5.23: 활동 기록 라벨 정돈·전원 꺼짐/최근 활동 표시 보완 · OCR 요약 2행 정돈 · 지난 리포트 요약 그룹핑(기기 화면 읽기 · 혈당 N회) · '오늘 +P' 라벨 · 긴급연락 알람 진단 카드(권한/배터리/전체화면 알림/벨소리·볼륨/5초 후 백그라운드 테스트/최근 로그) · v5.5.21: 받은 안부 최신 1건 [답장하기] · 메시지 확인하기(최신 1건) [답장하기] → 음성인식 말로 전하기 · 긴급연락 네이티브 반복 알람(소리 모드 응급음 반복/진동 모드 진동 반복 · [확인] 시 완전 정지) · v5.5.20: 활동 로그 통합(카드·세부 활동)·안면 활력 중복 제거·지난 리포트 활동 포인트 라벨 · v5.5.19: 전체 기준치 비교표(기준치 보기 토글 · 현재 구간 강조) · v5.5.18: 상세 시트 캡처 사진 object-fit: contain(옛 합성 이미지 좌우 잘림 0) · v5.5.17: 건강 체크 통합 펼침 메뉴(안면 활력 + OCR) · 건강정보 도착 중요확인 알림 · 얼굴 사진 단독 크게(스마트 활력테이블 캡처 사진 + 메일과 동일한 정리 항목 표·측정 시각) · 건강 체크 기록(혈압·혈당·체온·체중 OCR 시험판) · v5.5.15 기능 유지
    [v5.5.15] 오늘의 이용 리포트에 메인 4카드 이용 시간 + 활동 포인트(오늘 +X P · 누적 Y P) · 받은 안부 '오늘 온 메시지' 카드 색 구분
    [v5.5.11] 받은 안부 (확인함)/(미확인) · 플로팅 < 뒤로가기 · 말로 전하기 홈 아이콘 · 님 중복 방지
    [v5.5.10] 테이블 전원/종료 실시간 연결 상태(presence) · '딩동댕' 알림음 ·
@@ -66,6 +66,7 @@
     writingReport: false, error: '', readMarkTimers: {}
   };
   var alarm = { active: false, test: false, emgId: null, ctx: null, osc: null, gain: null, toneTimer: null, vibTimer: null, hi: false, mode: 'web', modeToken: 0 };
+  var RECENT_ACTIVITY_MS = 5 * 60 * 1000;   /* v5.5.23: 방금(5분 이내) 활동이 있으면 전원 꺼짐 대신 '최근 활동 있음' */
   var PRESENCE_STALE_MS = 28000;   // v5.5.10: 25~30초 이상 heartbeat 응답이 없으면 전원 꺼짐으로 표시
   var PRESENCE_HEARTBEAT_MS = 10000; // v5.5.10: 테이블·어르신 화면이 10초마다 기록
   var CHIME_VOLUME_KEY = 'seniortable.sound.volume'; // v5.5.10: '딩동댕' 알림음 음량(0~100, 기본 80)
@@ -429,6 +430,20 @@
     p.pendingOffAt = 0;
     renderPresence();
   }
+  /* v5.5.23: 오늘(전체 날짜 포함) 활동 문서에서 가장 최근 활동 시각 */
+  function recentActivityAt() {
+    var last = 0;
+    try {
+      Object.keys(data.activity || {}).forEach(function (k) {
+        var v = data.activity[k]; if (!v) return;
+        var t = Number(v.lastAt) || 0;
+        if (t > last) last = t;
+        (Array.isArray(v.items) ? v.items : []).forEach(function (it) { var a = Number(it && it.at) || 0; if (a > last) last = a; });
+        (Array.isArray(v.cardItems) ? v.cardItems : []).forEach(function (it) { var a = Number(it && it.at) || 0; if (a > last) last = a; });
+      });
+    } catch (e) { }
+    return last;
+  }
   function presenceEffectiveOnline() {
     var p = state.presence; var now = Date.now();
     if (!p.known) return 'unknown';
@@ -459,6 +474,14 @@
       return;
     }
     if (eff === 'offline') {
+      /* v5.5.23: heartbeat 가 잠깐 끊겨도 최근 5분 안에 활동(이용) 기록이 있으면 '전원 꺼짐'으로 단정하지 않는다 */
+      var recentAt = recentActivityAt();
+      if (recentAt && (Date.now() - recentAt) <= RECENT_ACTIVITY_MS) {
+        app.dataset.presence = 'recent';
+        if (conn) conn.textContent = '최근 활동 있음 · 전원 연결 확인 중';
+        sub.classList.add('waiting'); sub.classList.remove('offline');
+        return;
+      }
       app.dataset.presence = 'offline';
       if (conn) conn.textContent = '시니어테이블 전원이 꺼져있습니다';
       sub.classList.add('offline'); sub.classList.remove('waiting');
@@ -713,6 +736,7 @@
     data.activity = next;
     persist();
     renderHome();
+    if (typeof renderPresence === 'function') renderPresence();
     checkDailyReport();
   }
   function onReportsSnap(snap) {
@@ -958,21 +982,38 @@
     return a.concat(b).filter(function (it) { return it && (it.label || it.type); })
       .sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
   }
-  function summarizeItems(items) {
-    if (!items || !items.length) return '';
+  /* v5.5.23: 같은 활동은 수치·점수가 달라도 한 항목으로 묶는다
+     예) '기기 화면 읽기 · 혈당 (혈당 81 mg/dL)' → '기기 화면 읽기 · 혈당' · '안면 활력 체크 (1단계 · 91점)' → '안면 활력 체크' */
+  function normActivityLabel(label) {
+    var l = String(label == null ? '' : label).replace(/\s+/g, ' ').trim();
+    if (!l) return '이용';
+    for (var i = 0; i < 3; i++) {
+      var n = l.replace(/\s*\([^()]*\)\s*$/, '').trim();
+      if (n === l || !n) break;
+      l = n;
+    }
+    l = l.replace(/^(혈당|혈압|체온|체중)\s*\(\1/, '$1');
+    return l || '이용';
+  }
+  function groupActivityCounts(items) {
     var map = {}, order = [];
-    items.forEach(function (it) {
-      var l = it.label || it.type || '이용';
+    (items || []).forEach(function (it) {
+      var l = normActivityLabel(it && (it.label || it.type));
       if (!map[l]) { map[l] = 0; order.push(l); }
       map[l] += 1;
     });
-    return order.map(function (k) { return k + ' ' + map[k] + '회'; }).join(' · ');
+    order.sort(function (a, b) { return map[b] - map[a]; });
+    return order.map(function (k) { return { label: k, count: map[k] }; });
   }
-  /** v0.2.1: 건강·상태를 단정하지 않고 '테이블 이용 기록'만 객관적으로 전한다 */
+  function summarizeItems(items) {
+    if (!items || !items.length) return '';
+    return groupActivityCounts(items).map(function (g) { return g.label + ' ' + g.count + '회'; }).join(' · ');
+  }
+  /** v0.2.1: 건강·상태를 단정하지 않고 '활동 기록'만 객관적으로 전한다 (v5.5.23: 활동 기록 기준) */
   function reportComment(count) {
-    if (!count) return '오늘은 아직 테이블 이용 기록이 없어요. 시간이 되실 때 안부 연락해 보세요.';
-    if (count < 3) return '오늘 테이블 이용 기록이 ' + count + '회예요. 시간이 되실 때 안부 연락해 보세요.';
-    return '오늘 테이블을 ' + count + '회 이용하셨어요.';
+    if (!count) return '오늘은 아직 활동 기록이 없어요. 시간이 되실 때 안부 연락해 보세요.';
+    if (count < 3) return '오늘 활동 기록이 ' + count + '회예요. 시간이 되실 때 안부 연락해 보세요.';
+    return '오늘 활동 기록이 ' + count + '회예요.';
   }
   function buildReport(date, act, slot, genAt) {
     var count = (act && act.count) || 0;
@@ -1069,14 +1110,14 @@
     var emg = activeEmergency();
     if (emg) return { level: 'emergency', title: role + ' 긴급연락이 왔어요', badge: '긴급 연락 발생', sub: '긴급연락 · ' + fmtTime(emg.createdAt) };
     var inact = inactivity();
-    var sub = inact.lastAt ? ('마지막 이용 기록 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 이용 기록 · 없음';
+    var sub = inact.lastAt ? ('마지막 활동 · ' + fmtTime(inact.lastAt) + ' (' + fmtAgo(inact.lastAt) + ')') : '마지막 활동 · 없음';
     if (inact.low) {
       var todayLow = inact.todayCount < inact.minUses;
       var longGap = inact.lastAt > 0 && (Date.now() - inact.lastAt) > inact.hours * 3600000;
-      if (!todayLow && longGap) return { level: 'warn', title: '장시간 미이용 · 안부 확인 필요', badge: '안부 확인 필요', sub: sub, reason: 'long' };
-      return { level: 'warn', title: '최근 이용 없음 · 안부 확인 권장', badge: '안부 확인 권장', sub: sub, reason: 'low' };
+      if (!todayLow && longGap) return { level: 'warn', title: '장시간 미활동 · 안부 확인 필요', badge: '안부 확인 필요', sub: sub, reason: 'long' };
+      return { level: 'warn', title: '최근 활동 없음 · 안부 확인 권장', badge: '안부 확인 권장', sub: sub, reason: 'low' };
     }
-    return { level: 'calm', title: role + ' 테이블 이용 기록이 있어요', badge: '이용 확인됨', sub: sub };
+    return { level: 'calm', title: role + ' 활동 기록이 있어요', badge: '활동 기록 확인됨', sub: sub };
   }
 
   /* ==========================================================================
@@ -1208,6 +1249,91 @@
       if (p && typeof p.then === 'function') p.then(applyKeepAliveStatus, function () { });
     } catch (e) { }
   }
+  /* ==========================================================================
+     v5.5.23: 긴급연락 알람 진단 (관리 탭) — 권한·배터리 최적화·전체 화면 알림·벨소리/볼륨·최근 실행 로그·5초 후 백그라운드 테스트
+     ========================================================================== */
+  function alarmDiagNative() {
+    var n = getNativeNotify();
+    return (state.native && n && typeof n.getAlarmDiagnostics === 'function') ? n : null;
+  }
+  function fmtAlarmTs(ts) {
+    ts = Number(ts) || 0;
+    if (!ts) return '없음';
+    try { return vitalDateLabel(ts); } catch (e) { return new Date(ts).toLocaleString(); }
+  }
+  function alarmModeKo(mode) {
+    if (mode === 'normal') return '소리 모드';
+    if (mode === 'vibrate') return '진동 모드';
+    if (mode === 'silent') return '무음 모드';
+    return mode ? String(mode) : '-';
+  }
+  function setAdText(sel, text, cls) {
+    var el = $(sel); if (!el) return;
+    el.textContent = text;
+    el.classList.remove('ok'); el.classList.remove('warn');
+    if (cls) el.classList.add(cls);
+  }
+  function applyAlarmDiag(d) {
+    state.alarmDiag = d || {};
+    var ok = state.alarmDiag;
+    if (!ok.supported) {
+      setAdText('#adNotiState', '웹에서는 확인 불가', '');
+      setAdText('#adBattState', '-', '');
+      setAdText('#adFsiState', '-', '');
+      setAdText('#adRinger', '-', '');
+      setAdText('#adVolumes', '-', '');
+      var sum0 = $('#accAlarmDiagSum'); if (sum0) sum0.textContent = '안드로이드 앱(APK)에서 확인 가능';
+      return;
+    }
+    var notiOk = ok.notiPermission === 'granted' && ok.notificationEnabled !== false;
+    setAdText('#adNotiState', ok.notiPermission === 'granted' ? (ok.notificationEnabled === false ? '앱 알림 꺼짐' : '허용됨') : (ok.notiPermission === 'denied' ? '차단됨' : '아직 허용 안 함'), notiOk ? 'ok' : 'warn');
+    setAdText('#adBattState', ok.batteryOptimizationIgnored ? '제외됨 (좋음)' : '최적화 대상 (설정 필요)', ok.batteryOptimizationIgnored ? 'ok' : 'warn');
+    if (Number(ok.sdkInt) >= 34) setAdText('#adFsiState', ok.canUseFullScreenIntent ? '허용됨' : '허용 안 됨 (설정 필요)', ok.canUseFullScreenIntent ? 'ok' : 'warn');
+    else setAdText('#adFsiState', '기본 허용 (Android ' + String(ok.sdkInt || '') + ')', 'ok');
+    setAdText('#adRinger', ok.ringerMode === 'normal' ? '🔊 소리 모드' : (ok.ringerMode === 'vibrate' ? '📳 진동 모드' : '🔇 무음 모드'), '');
+    setAdText('#adVolumes', '알람 ' + (ok.alarmVolume == null ? '-' : ok.alarmVolume) + '/' + (ok.alarmMax == null ? '-' : ok.alarmMax)
+      + ' · 알림 ' + (ok.notiVolume == null ? '-' : ok.notiVolume) + '/' + (ok.notiMax == null ? '-' : ok.notiMax), '');
+    var log = $('#adLog');
+    if (log) {
+      var lines = [];
+      if (ok.lastAlarmTime) {
+        lines.push('최근 알람 시작: ' + fmtAlarmTs(ok.lastAlarmTime) + ' · ' + alarmModeKo(ok.lastAlarmMode));
+        lines.push('진행 상태: ' + (ok.active ? '울리는 중 (' + alarmModeKo(ok.activeMode) + ')' : '정지'));
+        lines.push('결과: ' + (ok.lastAlarmError ? '⚠ ' + ok.lastAlarmError : '정상 재생 · 오류 없음') + (ok.lastAlarmEvent ? ' [' + ok.lastAlarmEvent + ']' : ''));
+      } else {
+        lines.push('최근 알람 실행 기록 없음');
+        if (ok.lastAlarmError) lines.push('최근 오류: ' + ok.lastAlarmError);
+      }
+      if (ok.lastAlarmStopTime) lines.push('마지막 정지: ' + fmtAlarmTs(ok.lastAlarmStopTime) + (ok.lastAlarmStopBy ? ' · ' + ok.lastAlarmStopBy : ''));
+      lines.push('채널: ' + (ok.channel || 'emergency_alarm_v3') + ' · Android ' + (ok.sdkInt || '-'));
+      log.textContent = lines.join('\n');
+    }
+    var sum = $('#accAlarmDiagSum');
+    if (sum) {
+      var bad = [];
+      if (!notiOk) bad.push('알림 권한');
+      if (!ok.batteryOptimizationIgnored) bad.push('배터리 최적화');
+      if (Number(ok.sdkInt) >= 34 && !ok.canUseFullScreenIntent) bad.push('전체 화면 알림');
+      sum.textContent = bad.length ? ('설정 필요: ' + bad.join(' · ')) : ('정상 · ' + alarmModeKo(ok.ringerMode));
+    }
+  }
+  function refreshAlarmDiag(force) {
+    var card = $('#accAlarmDiag'); if (!card) return;
+    var n = alarmDiagNative();
+    if (!n) {
+      applyAlarmDiag({ supported: false });
+      var t = $('#adTestBtn'); if (t) t.disabled = true;
+      var lg = $('#adLog');
+      if (lg) lg.textContent = '웹에서는 브라우저 알림·소리로 동작해요. 권한·배터리 최적화·백그라운드 5초 테스트는 안드로이드 가족앱(APK)에서 확인할 수 있어요.';
+      return;
+    }
+    var d = state.alarmDiagRefresh && state.alarmDiagRefresh();
+    if (d) {
+      try { d.then(function (res) { applyAlarmDiag(res || {}); }, function () { }); } catch (e) { }
+    }
+  }
+  window.__sfAlarmDiag = { refresh: refreshAlarmDiag, apply: applyAlarmDiag, get: function () { return state.alarmDiag || null; } };
+
   function initKeepAlive() {
     if (!keepAliveAvailable()) { renderKeepAlive(); return; }
     var n = getNativeKeepAlive();
@@ -2312,7 +2438,7 @@
   function activityBreakdown(items) {
     var map = {}, order = [];
     (items || []).forEach(function (it) {
-      var label = String(it.label || it.type || '이용');
+      var label = normActivityLabel(it.label || it.type);
       if (!map[label]) { map[label] = { label: label, count: 0, firstAt: 0, lastAt: 0 }; order.push(label); }
       map[label].count += 1;
       var at = Number(it.at) || 0;
@@ -2323,16 +2449,39 @@
     });
     return order.map(function (k) { return map[k]; }).sort(function (a, b) { return b.count - a.count; });
   }
-  /** v5.5.12: 리포트 요약 문자열('받은 안부 듣기 4회 · …')을 항목별로 복원 (항목(items)이 없는 과거 리포트용) */
-  function parseSummaryBreakdown(summary) {
-    var out = [];
-    String(summary || '').split('·').forEach(function (seg) {
-      seg = seg.trim(); if (!seg) return;
+  /* v5.5.23: 리포트 요약 문자열을 항목별로 복원 — 라벨 안의 ' · '(예: '기기 화면 읽기 · 혈당 (혈당 81 mg/dL) 1회')를
+     끊지 않고, 같은 활동은 수치와 상관없이 하나로 합산한다 (항목(items)이 없는 과거 리포트용) */
+  function parseSummarySegments(summary) {
+    var parts = String(summary || '').split('·').map(function (x) { return x.trim(); }).filter(function (x) { return !!x; });
+    var out = [], buf = '';
+    parts.forEach(function (p) {
+      var seg = buf ? (buf + ' · ' + p) : p;
       var m = seg.match(/^(.*?)\s*(\d+)\s*회$/);
-      if (m && m[1].trim()) out.push({ label: m[1].trim(), count: parseInt(m[2], 10), firstAt: 0, lastAt: 0 });
-      else out.push({ label: seg, count: null, firstAt: 0, lastAt: 0 });
+      if (m && m[1].trim()) { out.push({ label: m[1].trim(), count: parseInt(m[2], 10) }); buf = ''; }
+      else buf = seg;
     });
-    return out.sort(function (a, b) { return (b.count || 0) - (a.count || 0); });
+    if (buf) out.push({ label: buf, count: null });
+    return out;
+  }
+  function parseSummaryBreakdown(summary) {
+    var groups = {}, order = [];
+    parseSummarySegments(summary).forEach(function (seg) {
+      var l = normActivityLabel(seg.label);
+      if (!groups[l]) { groups[l] = { label: l, count: seg.count, firstAt: 0, lastAt: 0, _cnt: seg.count != null }; order.push(l); }
+      else if (seg.count != null) { groups[l].count = (groups[l]._cnt ? groups[l].count : 0) + seg.count; groups[l]._cnt = true; }
+    });
+    return order.map(function (k) { return groups[k]; }).sort(function (a, b) { return (b.count || 0) - (a.count || 0); });
+  }
+  /** 저장된 요약 문장을 그룹핑·합산한 깔끔한 요약으로 (예: '긴급연락 8회 · 오늘의 건강체크 12회 · 기기 화면 읽기 · 혈당 5회') */
+  function cleanSummaryText(summary) {
+    var raw = String(summary || '');
+    if (!raw.trim()) return '';
+    var bd = parseSummaryBreakdown(raw);
+    var counted = bd.filter(function (b) { return b.count != null; });
+    var others = bd.filter(function (b) { return b.count == null; });
+    if (!counted.length) return raw.trim();
+    return counted.map(function (b) { return b.label + ' ' + b.count + '회'; })
+      .concat(others.map(function (b) { return b.label; })).join(' · ');
   }
   function renderReport() {
     var times = validReportTimes(data.settings.reportTimes);
@@ -2349,16 +2498,16 @@
       elCount.textContent = (rep.count || 0) + '회';
       elFirst.innerHTML = rep.firstAt ? clockPartsHtml(rep.firstAt) : '-';
       elLast.innerHTML = rep.lastAt ? clockPartsHtml(rep.lastAt) : '-';
-      elSum.textContent = rep.count > 0 ? ('주요 이용 내역 · ' + (rep.summary || '기록 없음')) : '오늘은 이용 내역이 없어요.';
-      // 저장된 옛 문구가 남아 있어도 항상 중립적인 '이용 기록' 문구로 표시
+      elSum.textContent = rep.count > 0 ? ('주요 활동 내역 · ' + (cleanSummaryText(rep.summary) || '기록 없음')) : '오늘은 활동 내역이 없어요.';
+      // 저장된 옛 문구가 남아 있어도 항상 중립적인 '활동 기록' 문구로 표시
       elCom.textContent = reportComment(rep.count || 0);
     } else {
-      elStatus.textContent = times.length ? ('오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + (act.count || 0) + '회 이용') : '리포트 시각을 관리 탭에서 정해 주세요';
+      elStatus.textContent = times.length ? ('오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + (act.count || 0) + '회 활동') : '리포트 시각을 관리 탭에서 정해 주세요';
       elCount.textContent = (act.count || 0) + '회';
       elFirst.innerHTML = act.firstAt ? clockPartsHtml(act.firstAt) : '-';
       elLast.innerHTML = act.lastAt ? clockPartsHtml(act.lastAt) : '-';
       var liveItems = activityItemsOf(act);   /* v5.5.20: 카드·세부 활동 포함 요약 */
-      elSum.textContent = ((act.count || 0) > 0 || liveItems.length) ? ('주요 이용 내역 · ' + (summarizeItems(liveItems) || '기록 없음')) : '아직 오늘 테이블 사용 기록이 없어요.';
+      elSum.textContent = ((act.count || 0) > 0 || liveItems.length) ? ('주요 활동 내역 · ' + (summarizeItems(liveItems) || '기록 없음')) : '아직 오늘 활동 기록이 없어요.';
       elCom.textContent = '';
     }
     var keys = Object.keys(data.reports || {}).filter(function (k) { return k !== today; }).sort().reverse().slice(0, 7);
@@ -2369,7 +2518,7 @@
       var dt = fmtDateShort(k);
       return '<div class="rh-row" data-report="' + esc(k) + '"><div class="rh-line">'
         + '<span class="rh-date">' + esc(dt) + '</span><span class="rh-count">' + (r.count || 0) + '회</span>'
-        + '<span class="rh-sum">' + esc(r.summary || reportComment(r.count || 0)) + '</span>'
+        + '<span class="rh-sum">' + esc(cleanSummaryText(r.summary) || reportComment(r.count || 0)) + '</span>'
         + '<button type="button" class="pc-link rh-more" data-report-more="' + esc(k) + '" aria-label="' + esc(dt) + ' 리포트 자세히 보기">자세히 보기 →</button>'
         + '</div></div>';
     }).join('') : '<div class="rh-empty">아직 지난 리포트가 없어요.</div>';
@@ -2401,8 +2550,8 @@
     /* v5.5.20: activity 문서의 items(가족 이벤트) + cardItems(메인 4대 카드·안면체크·두뇌놀이·OCR 등) 를 합쳐 집계 */
     var items = activityItemsOf(act);
     var summary = isPast
-      ? String((rep && rep.summary) || (items.length ? summarizeItems(items) : '') || '')
-      : (liveRep ? String(rep.summary || '') : summarizeItems(items));
+      ? String(cleanSummaryText((rep && rep.summary) || (items.length ? summarizeItems(items) : '') || ''))
+      : (liveRep ? String(cleanSummaryText(rep.summary || '')) : summarizeItems(items));
     var breakdown = items.length ? activityBreakdown(items) : parseSummaryBreakdown(summary);
     var recorded = 0; breakdown.forEach(function (b) { recorded += (Number(b.count) || 0); });
     if (recorded > count) count = recorded;   /* 카드·세부 활동까지 합치면 저장된 횟수보다 많을 수 있음 */
@@ -2421,16 +2570,16 @@
     var status = '';
     if (isPast) {
       if (rep) status = (rep.slot || '10:00') + ' 리포트' + (rep.generatedAt ? ' · ' + fmtClock(rep.generatedAt) + ' 정리' : '');
-      else status = '이 날짜의 리포트는 없고 테이블 이용 기록만 있어요.';
+      else status = '이 날짜의 리포트는 없고 활동 기록만 있어요.';
     } else if (liveRep) {
       status = slot + ' 리포트가 도착했어요 · ' + fmtClock(rep.generatedAt || Date.now()) + ' 정리';
     } else if (times.length) {
-      status = '오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + count + '회 이용';
+      status = '오늘 리포트는 ' + times[0] + '에 전달돼요 · 지금까지 ' + count + '회 활동';
     } else {
       status = '리포트 시각을 관리 탭에서 정해 주세요';
     }
     return {
-      isPast: isPast, date: date, title: isPast ? '지난 이용 리포트' : '오늘의 이용 리포트', count: count,
+      isPast: isPast, date: date, title: isPast ? '지난 활동 리포트' : '오늘의 활동 리포트', count: count,
       firstAt: firstAt, lastAt: lastAt, summary: summary, breakdown: breakdown, basis: basis, recorded: recorded,
       timeline: timeline, status: status, found: !!(rep || act), liveRep: liveRep, slot: slot,
       cards: cards, cardsRaw: cardsRaw, points: points, pointsRaw: pointsRaw
@@ -2446,9 +2595,9 @@
     h += '<div class="rd-date">' + esc(fmtDateShort(m.date)) + (m.isPast ? '' : ' · 오늘') + '</div>';
     h += '<p class="rd-sub" id="rdStatus">' + esc(m.status) + '</p>';
     h += '<div class="rd-stats">'
-      + '<div><small>총 이용 횟수</small><b id="rdCount">' + m.count + '회</b></div>'
-      + '<div><small>첫 이용</small><b id="rdFirst" class="tval">' + (m.firstAt ? clockPartsHtml(m.firstAt) : '-') + '</b></div>'
-      + '<div><small>마지막 이용</small><b id="rdLast" class="tval">' + (m.lastAt ? clockPartsHtml(m.lastAt) : '-') + '</b></div>'
+      + '<div><small>총 활동 횟수</small><b id="rdCount">' + m.count + '회</b></div>'
+      + '<div><small>첫 활동</small><b id="rdFirst" class="tval">' + (m.firstAt ? clockPartsHtml(m.firstAt) : '-') + '</b></div>'
+      + '<div><small>마지막 활동</small><b id="rdLast" class="tval">' + (m.lastAt ? clockPartsHtml(m.lastAt) : '-') + '</b></div>'
       + '</div></section>';
     /* v5.5.15: 카드별 이용 시간 — 4개 카드 고정 순서 · 큰 이용 시간 + 막대 + 진입 횟수 */
     h += '<section class="rd-card" id="rdCardUsage"><h3 class="rd-h3">카드별 이용 시간</h3>';
@@ -2478,17 +2627,17 @@
     h += '<section class="rd-card" id="rdCardPoints"><h3 class="rd-h3">활동 포인트</h3>';
     if (m.points) {
       h += '<div class="rd-pts" id="rdPoints">'
-        + '<div class="rd-pt-box rd-pt-today"><b id="rdPointsToday">' + (m.isPast ? '그날' : '오늘') + ' +' + fmtPts(m.points.today) + ' P</b></div>'
+        + '<div class="rd-pt-box rd-pt-today"><b id="rdPointsToday">오늘 +' + fmtPts(m.points.today) + ' P</b></div>'
         + '<div class="rd-pt-box rd-pt-total"><b id="rdPointsTotal">누적 ' + fmtPts(m.points.total) + ' P</b></div>'
         + '</div>'
-        + (m.isPast ? '<p class="rd-points-note" id="rdPointsNote">※ 지난 리포트의 누적은 그날까지 쌓인 활동 포인트예요.</p>' : '');
+        + (m.isPast ? '<p class="rd-points-note" id="rdPointsNote">※ 지난 리포트의 \'오늘 +P\'는 이 날짜 하루 동안 쌓인 활동 포인트예요.</p>' : '');
     } else {
       h += '<p class="rd-empty" id="rdPointsEmpty">' + (m.pointsRaw ? '아직 활동 포인트 기록이 없어요.' : '활동 포인트 기록이 없어요.') + '</p>';
     }
     h += '</section>';
     /* v5.5.17: 항목별 이용 내역 — 실제 이벤트 기록(breakdown)이 있을 때만 표시, 비어 있으면 섹션 자체를 숨김 */
     if (m.breakdown.length) {
-      h += '<section class="rd-card" id="rdBreakdownCard"><h3 class="rd-h3">항목별 이용 내역' + (m.basis ? '<span class="rd-tag" id="rdBasis">' + esc(m.basis) + '</span>' : '') + '</h3>';
+      h += '<section class="rd-card" id="rdBreakdownCard"><h3 class="rd-h3">항목별 활동 내역' + (m.basis ? '<span class="rd-tag" id="rdBasis">' + esc(m.basis) + '</span>' : '') + '</h3>';
       h += '<ul class="rd-items" id="rdItems">';
       m.breakdown.forEach(function (b) {
         var pct = (m.recorded > 0 && b.count != null) ? Math.round(b.count / m.recorded * 100) : null;
@@ -2750,10 +2899,13 @@
         brief.innerHTML = '<p class="ocr-empty" id="ocrEmpty">아직 OCR로 보낸 건강 체크 기록이 없어요.</p>';
       } else {
         var r = list[0];
-        brief.innerHTML = '<div class="hacc-row" id="haccOcrRow">'
+        /* v5.5.23: 좁은 모바일(390px)에서 뱃지·수치·판정·버튼이 겹치지 않게 2행 구조로 정돈
+           1행: [OCR 시험판] + 수치 · 2행: 판정 뱃지 + 측정 시각 (+ 총 건수) · 버튼은 모바일에서 아래 전체 폭 */
+        brief.innerHTML = '<div class="hacc-row hacc-ocr-row" id="haccOcrRow">'
           + '<div class="hacc-txt">'
-          + '<div class="ocr-brief-main" id="ocrBriefMain"><b><span class="ocr-badge">[OCR 시험판]</span> ' + esc(ocrValueText(r)) + ' ' + ocrVerdictBadgeHtml(r) + '</b></div>'
-          + '<div class="hv-meta"><span class="hv-when" id="ocrBriefWhen">' + esc(vitalDateLabel(r.measuredAt || r.createdAt)) + '</span>'
+          + '<div class="ocr-brief-main" id="ocrBriefMain"><span class="ocr-badge">[OCR 시험판]</span><b class="ocr-brief-val" id="ocrBriefVal">' + esc(ocrValueText(r)) + '</b></div>'
+          + '<div class="ocr-brief-meta" id="ocrBriefMeta">' + ocrVerdictBadgeHtml(r)
+          + '<span class="hv-when" id="ocrBriefWhen">' + esc(vitalDateLabel(r.measuredAt || r.createdAt)) + '</span>'
           + (list.length > 1 ? '<span class="hv-dot">·</span><span class="hv-score">총 ' + list.length + '건</span>' : '') + '</div>'
           + '</div>'
           + '<button type="button" class="hacc-more-btn" id="ocrMoreBtn" aria-label="건강 체크 기록(OCR) 자세히 보기">자세히 보기</button>'
@@ -2945,6 +3097,7 @@
     parent: { card: '#accParent', head: '#accParentHead', body: '#accParentBody' },
     report: { card: '#accReport', head: '#accReportHead', body: '#accReportBody' },
     notify: { card: '#accNotify', head: '#accNotifyHead', body: '#accNotifyBody' },
+    alarmdiag: { card: '#accAlarmDiag', head: '#accAlarmDiagHead', body: '#accAlarmDiagBody' },   /* v5.5.23: 긴급연락 알람 진단 */
     health: { card: '#healthAcc', head: '#healthAccHead', body: '#healthAccBody' }   /* v5.5.17: 건강 체크 통합 펼침 메뉴 */
   };
   var accTimers = {};
@@ -2981,6 +3134,7 @@
     var txt = head.querySelector('.acc-chev-txt'); if (txt) txt.textContent = open ? '접기' : '펼치기';
     if (open) {
       body.hidden = false;
+      if (name === 'alarmdiag' && typeof refreshAlarmDiag === 'function') { try { refreshAlarmDiag(true); } catch (e) { } }
       body.style.maxHeight = '0px';
       void body.offsetHeight;
       requestAnimationFrame(function () {
@@ -3018,6 +3172,13 @@
       }
     }
     renderAccSummaries();
+  }
+  function initAlarmDiag() {
+    var n = getNativeNotify();
+    if (state.native && n && typeof n.getAlarmDiagnostics === 'function') {
+      state.alarmDiagRefresh = function () { return n.getAlarmDiagnostics({}); };
+      refreshAlarmDiag(true);
+    } else setTimeout(function () { refreshAlarmDiag(true); }, 300);
   }
   function refreshNotifyState() {
     var n = getNativeNotify();
@@ -3301,6 +3462,30 @@
     on('#mgKaToggle', 'click', onKeepAliveToggle);
     on('#mgKaBatteryBtn', 'click', onKeepAliveBattery);
     on('#mgSirenTest', 'click', function () { startAlarm({ id: 'test', createdAt: Date.now() }, true); });
+    /* v5.5.23: 긴급연락 알람 진단 카드 이벤트 */
+    on('#adNotiBtn', 'click', function () {
+      var n = getNativeNotify(); if (!(state.native && n)) { showPToast('안드로이드 앱(APK)에서만 설정을 열 수 있어요'); return; }
+      try { if (n.openSettings) n.openSettings({}); } catch (e) { }
+    });
+    on('#adBattBtn', 'click', function () {
+      var n = getNativeNotify(); if (!(state.native && n && n.openBatteryOptimizationSettings)) { showPToast('안드로이드 앱(APK)에서만 설정을 열 수 있어요'); return; }
+      try { var p = n.openBatteryOptimizationSettings({}); if (p && p.catch) p.catch(function () { }); } catch (e) { }
+    });
+    on('#adFsiBtn', 'click', function () {
+      var n = getNativeNotify(); if (!(state.native && n && n.openFullScreenIntentSettings)) { showPToast('안드로이드 앱(APK)에서만 설정을 열 수 있어요'); return; }
+      try { var p = n.openFullScreenIntentSettings({}); if (p && p.catch) p.catch(function () { }); } catch (e) { }
+    });
+    on('#adTestBtn', 'click', function () {
+      var n = getNativeNotify();
+      if (!(state.native && n && typeof n.scheduleTestAlarm === 'function')) { showPToast('안드로이드 앱(APK)에서만 백그라운드 테스트를 할 수 있어요'); return; }
+      var msg = '5초 뒤 알람이 울려요 · 지금 홈으로 나가거나 화면을 꺼 보세요';
+      try {
+        var p = n.scheduleTestAlarm({ delayMs: 5000, title: parentRole() + ' 긴급연락 알람 테스트', body: '5초 뒤에 울려요. 알림의 [✔ 확인]을 누르면 멈춰요.' });
+        if (p && p.then) p.then(function () { showPToast(msg); refreshAlarmDiag(true); }, function () { showPToast('테스트 알람을 예약하지 못했어요'); });
+        else showPToast(msg);
+      } catch (e) { showPToast('테스트 알람을 예약하지 못했어요'); }
+    });
+    if (typeof initAlarmDiag === 'function') initAlarmDiag();
     on('#mgRoomApply', 'click', applyRoomFromInput);
     on('#mgRoomCopy', 'click', copyRoomCode);
     on('#mgElderTrial', 'click', function () { switchView('elder', true); setElderStep('main'); renderElder(); });
@@ -3388,6 +3573,7 @@
       setKeepAliveForeground(vis);
       onPresenceVisibility(vis);
       if (vis && state.tab === 'chat' && familyVisible()) scheduleMarkRead();
+      if (vis) { try { refreshAlarmDiag(true); } catch (e) { } }
     });
     // v5.5.10: 웹/PWA 재진입(pageshow persisted) 시에도 항상 홈·리포트 탭에서 시작
     window.addEventListener('pageshow', function (ev) { if (ev && ev.persisted) goHomeTabFromLauncher(); });

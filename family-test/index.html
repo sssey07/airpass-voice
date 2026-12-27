@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>시니어테이블 가족앱 v5.5.21 — 가족 앱 · 어르신 화면</title>
+<title>시니어테이블 가족앱 v5.5.23 — 가족 앱 · 어르신 화면</title>
 <meta name="theme-color" content="#3D6B52">
-<meta name="description" content="시니어테이블 가족앱 v5.5.21 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분 · 안면 활력 캡처 사진 잘림 없음(object-fit: contain).">
+<meta name="description" content="시니어테이블 가족앱 v5.5.23 — 텍스트 전용 · 홈·리포트 · 대화 · 관리 3탭 · 대표 보호자 · 마음On 시니어테이블 메인 UI 연동 · 할머니비서 2:1 선택 화면 · 무료 백그라운드 상시 수신 · 긴급연락 사이렌 · 매일 리포트 · 테이블 이용 기록 기준 · 4카드 이용 시간·활동 포인트 리포트 · 오늘 온 안부 색 구분 · 안면 활력 캡처 사진 잘림 없음(object-fit: contain).">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -65,7 +65,7 @@
   <header class="demo-bar" id="demoBar">
     <div class="db-brand">
       <span class="logo-tile"><svg class="ic"><use href="#i-heart"/></svg></span>
-      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.21</span>
+      <strong>시니어테이블 가족앱</strong><span class="db-ver">v5.5.23</span>
     </div>
     <div class="db-seg" role="tablist" aria-label="화면 보기">
       <button type="button" data-view-btn="both">나란히 보기(PC)</button>
@@ -107,7 +107,7 @@
                 <em id="eLatestTime"></em>
               </div>
               <p class="e-latest-text" id="eLatestText"></p>
-              <!-- v5.5.21: 최신 메시지에서 바로 음성인식 답장 — [답장하기] → 가족에게 말로 전하기(자동 STT) 화면 -->
+              <!-- v5.5.23: 최신 메시지에서 바로 음성인식 답장 — [답장하기] → 가족에게 말로 전하기(자동 STT) 화면 -->
               <div class="e-latest-actions">
                 <button type="button" class="e-read-btn" id="eReadBtn"><svg class="ic"><use href="#i-speaker"/></svg>읽어 주기</button>
                 <button type="button" class="e-reply-btn" id="eLatestReplyBtn"><svg class="ic"><use href="#i-wave"/></svg>답장하기</button>
@@ -335,19 +335,19 @@
               <div class="safety-main">
                 <span class="safety-ic"><svg class="ic"><use href="#i-shield"/></svg></span>
                 <div class="safety-txt">
-                  <strong id="safetyTitle">어머니 테이블 이용 기록이 있어요</strong>
-                  <small id="safetySub">마지막 이용 기록 · 없음</small>
+                  <strong id="safetyTitle">어머니 활동 기록이 있어요</strong>
+                  <small id="safetySub">마지막 활동 · 없음</small>
                   <!-- v5.5.12: 확인(ack) 완료된 긴급연락은 빨간 응급 카드 대신 이력만 차분히 표시 -->
                   <small class="safety-resolved" id="safetyResolved" hidden></small>
                 </div>
               </div>
-              <span class="safety-badge" id="safetyBadge">이용 확인됨</span>
-              <p class="safety-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
+              <span class="safety-badge" id="safetyBadge">활동 기록 확인됨</span>
+              <p class="safety-note">※ 테이블 활동 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
             <article class="p-card warn" id="inactiveBanner" hidden>
               <div class="warn-txt">
-                <strong id="inactiveTitle">최근 테이블 이용 기록이 적어요</strong>
+                <strong id="inactiveTitle">최근 활동 기록이 적어요</strong>
                 <span id="inactiveSub">시간이 되실 때 안부 연락해 보세요</span>
               </div>
               <button type="button" class="btn-call" id="btnCallElder"><svg class="ic"><use href="#i-phone"/></svg>전화 걸기</button>
@@ -355,22 +355,22 @@
 
             <article class="p-card report" id="reportCard">
               <header class="pc-head">
-                <strong><svg class="ic"><use href="#i-report"/></svg><span id="reportTitle">오늘의 테이블 이용 리포트</span></strong>
+                <strong><svg class="ic"><use href="#i-report"/></svg><span id="reportTitle">오늘의 활동 리포트</span></strong>
                 <span class="rep-badge" id="reportBadge">매일 10:00 · 20:00</span>
               </header>
               <p class="rep-status" id="reportStatus">오늘 리포트를 준비하고 있어요</p>
               <div class="rep-stats">
-                <div><small>이용 횟수</small><b id="repCount">0회</b></div>
-                <div><small>첫 이용</small><b id="repFirst">-</b></div>
-                <div><small>마지막 이용</small><b id="repLast">-</b></div>
+                <div><small>활동 횟수</small><b id="repCount">0회</b></div>
+                <div><small>첫 활동</small><b id="repFirst">-</b></div>
+                <div><small>마지막 활동</small><b id="repLast">-</b></div>
               </div>
               <p class="rep-summary" id="repSummary"></p>
-              <!-- v5.5.12: "오늘 테이블을 N회 이용하셨어요." 행 우측 '자세히 보기 →' (최근 안부 '대화 보기 →'와 동일 pc-link 스타일) -->
+              <!-- v5.5.12: "오늘 활동 기록이 N회예요." 행 우측 '자세히 보기 →' (최근 안부 '대화 보기 →'와 동일 pc-link 스타일) -->
               <div class="rep-foot">
                 <p class="rep-comment" id="repComment"></p>
-                <button type="button" class="pc-link rep-more" id="reportMoreBtn" aria-label="오늘의 테이블 이용 리포트 자세히 보기">자세히 보기 →</button>
+                <button type="button" class="pc-link rep-more" id="reportMoreBtn" aria-label="오늘의 활동 리포트 자세히 보기">자세히 보기 →</button>
               </div>
-              <p class="rep-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
+              <p class="rep-note">※ 테이블 활동 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             </article>
 
             <!-- v5.5.17: 오늘의 안면 활력 체크 + 건강 체크 기록(OCR) 통합 펼침 메뉴(아코디언) — 접힘 상태에서도 두 항목 간략 요약 + 고정 [자세히 보기] 버튼 -->
@@ -508,11 +508,11 @@
                 </div>
                 <div class="two-col">
                   <label class="fld">미활동 기준 (시간)<input id="mgInactiveHours" type="number" min="1" max="24" value="4"></label>
-                  <label class="fld">오늘 최소 이용 (회)<input id="mgMinUses" type="number" min="0" max="20" value="1"></label>
+                  <label class="fld">오늘 최소 활동 (회)<input id="mgMinUses" type="number" min="0" max="20" value="1"></label>
                 </div>
                 <button type="button" class="btn-save" id="mgSaveSettings">저장</button>
                 <p class="form-msg" id="mgSettingsMsg"></p>
-                <p class="hint">정해진 시각이 지나면 그때까지의 테이블 이용 기록을 리포트로 정리해 드려요. 기준에 못 미치면 홈에 안부 확인 배너가 떠요.</p>
+                <p class="hint">정해진 시각이 지나면 그때까지의 테이블 활동 기록을 리포트로 정리해 드려요. 기준에 못 미치면 홈에 안부 확인 배너가 떠요.</p>
               </div>
             </article>
 
@@ -555,6 +555,30 @@
               </div>
             </article>
 
+
+            <!-- v5.5.23: 긴급연락 알람 진단 카드 (관리 탭) -->
+            <article class="p-card acc" data-acc="alarmdiag" id="accAlarmDiag">
+              <button type="button" class="acc-head" id="accAlarmDiagHead" aria-expanded="false" aria-controls="accAlarmDiagBody">
+                <span class="acc-top">
+                  <span class="acc-title"><svg class="ic"><use href="#i-alert"/></svg><strong>긴급연락 알람 진단</strong></span>
+                  <span class="acc-chev"><span class="acc-chev-txt">펼치기</span><svg class="ic"><use href="#i-chev"/></svg></span>
+                </span>
+                <span class="acc-sum" id="accAlarmDiagSum">확인 중…</span>
+              </button>
+              <div class="acc-body" id="accAlarmDiagBody" hidden>
+                <div class="ad-list">
+                  <div class="ad-row"><span class="ad-k">알림 권한</span><b class="ad-v" id="adNotiState">-</b><button type="button" class="ad-mini" id="adNotiBtn">설정</button></div>
+                  <div class="ad-row"><span class="ad-k">배터리 최적화 제외</span><b class="ad-v" id="adBattState">-</b><button type="button" class="ad-mini" id="adBattBtn">설정</button></div>
+                  <div class="ad-row"><span class="ad-k">전체 화면 알림</span><b class="ad-v" id="adFsiState">-</b><button type="button" class="ad-mini" id="adFsiBtn">설정</button></div>
+                  <div class="ad-row"><span class="ad-k">현재 벨소리 모드</span><b class="ad-v" id="adRinger">-</b></div>
+                  <div class="ad-row"><span class="ad-k">알람 볼륨 · 알림 볼륨</span><b class="ad-v" id="adVolumes">-</b></div>
+                </div>
+                <button type="button" class="ad-test-btn" id="adTestBtn">🔔 백그라운드 알람 5초 후 테스트</button>
+                <p class="hint" id="adTestHint">누르면 5초 뒤 <b>앱 밖·화면 꺼짐 상태에서도</b> 응급 알람이 울려요. 바로 홈 버튼을 누르거나 화면을 꺼서 확인해 보세요. 알림의 [✔ 확인 (알람 멈추기)] 또는 알림을 눌러 [확인]을 누르면 멈춰요.</p>
+                <div class="ad-log" id="adLog">최근 알람 기록을 불러오는 중…</div>
+              </div>
+            </article>
+
             <div class="trial-card" id="trialCard">
               <div class="trial-head"><svg class="ic"><use href="#i-wave"/></svg><strong>어르신 화면 미리보기</strong></div>
               <p class="trial-desc">부모님이 실제 시니어테이블에서 보시는 큰 글씨 화면·말로 전하기·긴급연락 버튼을 미리 확인해 볼 수 있어요.</p>
@@ -578,7 +602,7 @@
           </header>
           <div class="rd-body" id="rdBody"></div>
           <div class="rd-foot">
-            <p class="rd-note">※ 테이블 이용 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
+            <p class="rd-note">※ 테이블 활동 기록 기준이며, 건강·안전 상태를 보증하지 않아요.</p>
             <button type="button" class="rd-close" id="rdCloseBtn">닫기</button>
           </div>
         </div>

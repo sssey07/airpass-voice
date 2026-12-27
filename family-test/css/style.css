@@ -1285,3 +1285,34 @@ body.native .app[data-estep="home"] .elder-screen, body.native .app[data-estep="
 }
 .rd-more-btn:active { transform: scale(0.99); }
 .hv-count { display: inline-block; margin-left: 6px; font-size: 11.5px; font-weight: 900; color: var(--ink2); background: var(--cream2); padding: 1px 8px; border-radius: 999px; }
+
+
+/* ===== v5.5.23: 활동 기록 라벨 · 최근 활동 있음(heartbeat 유예) · OCR 요약 2행 · 알람 진단 카드 ===== */
+.app[data-presence="recent"] .live-dot { background: #D99A1E; box-shadow: 0 0 0 3px rgba(217,154,30,.20); }
+.app[data-presence="recent"] .p-head { background: #FFF9EC; border-bottom: 2px solid #EBCB8B; }
+.p-sub.recent { color: #8A5A12; font-weight: 800; }
+.hacc-ocr-row { flex-wrap: wrap; align-items: flex-start; row-gap: 7px; }
+.hacc-ocr-row .hacc-txt { flex: 1 1 190px; gap: 4px; }
+.hacc-ocr-row .hacc-more-btn { flex: 0 0 auto; align-self: center; margin-left: auto; }
+.ocr-brief-main { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; font-size: 15px; line-height: 1.35; }
+.ocr-brief-main .ocr-badge { flex: 0 0 auto; }
+.ocr-brief-main .ocr-brief-val { font-size: 15px; font-weight: 900; color: #23402F; word-break: keep-all; overflow-wrap: anywhere; }
+.ocr-brief-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; min-width: 0; }
+.ocr-brief-meta .ocr-verdict-badge { flex: 0 0 auto; }
+@media (max-width: 430px) {
+  .hacc-ocr-row .hacc-txt { flex: 1 1 100%; }
+  .hacc-ocr-row .hacc-more-btn { margin-left: 0; width: 100%; padding: 9px 12px; }
+}
+/* 긴급연락 알람 진단 카드 */
+.ad-list { display: flex; flex-direction: column; gap: 6px; }
+.ad-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: #FFFDF8; min-width: 0; }
+.ad-row .ad-k { font-size: 12.5px; font-weight: 800; color: var(--ink2); word-break: keep-all; }
+.ad-row .ad-v { font-size: 12.5px; font-weight: 900; color: var(--ink); margin-left: auto; text-align: right; word-break: keep-all; }
+.ad-row .ad-v.ok { color: #1D5C3A; }
+.ad-row .ad-v.warn { color: #B42318; }
+.ad-mini { flex: 0 0 auto; border: 1.5px solid #9CCBB0; background: #EDF6F0; color: #1E4E3A; border-radius: 10px; padding: 6px 10px; min-height: 32px; font-size: 12px; font-weight: 900; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.ad-mini:active { transform: scale(.97); }
+.ad-test-btn { display: block; width: 100%; margin-top: 9px; border: 0; border-radius: 12px; background: #B42318; color: #fff; font-size: 14px; font-weight: 900; padding: 12px 10px; cursor: pointer; font-family: inherit; }
+.ad-test-btn:active { transform: scale(.99); }
+.ad-test-btn:disabled { opacity: .5; }
+.ad-log { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #F6EFE2; font-size: 11.5px; font-weight: 700; color: #5B4E41; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; white-space: pre-line; }
